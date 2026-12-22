@@ -1,0 +1,130 @@
+<p align="center"><img src="docs/logo.png" width="104" alt="Otium logo"></p>
+
+<h1 align="center">Otium</h1>
+
+<p align="center">Everything you watch, play, read and hear, in one place on your PC.</p>
+
+<p align="center">
+  <a href="https://github.com/SpicyFalcon619/otium/releases/latest"><b>Download for Windows</b></a>
+  &nbsp;&middot;&nbsp; <a href="CHANGELOG.md">What is new</a>
+  &nbsp;&middot;&nbsp; <a href="#privacy">Privacy</a>
+  &nbsp;&middot;&nbsp; <a href="#for-developers">For developers</a>
+</p>
+
+![The home screen of Otium](docs/home.jpg)
+
+*Otium* (OH-tee-um) is the Roman word for time that is your own.
+
+Your films are on Letterboxd, your series on Simkl, your anime on MyAnimeList, your games on Steam and your music on Spotify. Otium reads
+them all, puts them together in one library, and shows what is worth your time next. It is a native Windows app. There is no Otium account,
+and your library is a folder on your own computer.
+
+## What it does
+
+- **One library.** Films, series, anime, games, manga, books and music. A title that is on three of your sites appears once, with each site's rating beside it.
+- **A real page for every title.** Seasons and episodes with pictures and scores, trailers, screenshots, posters, cast, reviews, where to watch, the rest of the series and what is like it.
+- **Search that reaches everything.** Ten catalogues at once, for titles, people, artists and albums. Add anything, whether you have an account somewhere or not.
+- **Suggestions with a reason.** Picks from outside your library, based on what you rated, next to what is popular with everybody.
+- **Works without any account.** Say what you like, or just start adding.
+- **Light.** About 110 to 200 MB for the window and 50 to 65 MB for the engine behind it while in use. Minimized, the window gives nearly all of its memory back.
+
+| | |
+|---|---|
+| ![A series with its episodes](docs/series.jpg) | ![How good each episode was](docs/ratings-map.jpg) |
+| Every season and episode | How good each episode was |
+| ![A film and its series](docs/film.jpg) | ![An album](docs/album.jpg) |
+| A film, and what belongs to it | An album you can listen into |
+
+## Install
+
+Download `Otium-Setup-<version>.exe` from the [latest release](https://github.com/SpicyFalcon619/otium/releases/latest) and run it.
+
+- 64-bit Windows 10 (version 2004 or newer) or Windows 11, about 100 MB of disk space.
+- No administrator rights, and nothing else to install first.
+- The installer is not signed yet, so Windows may say it does not know the publisher. *More info*, then *Run anyway*, continues. The SHA-256 of every installer is on its release page, if you want to check the file first.
+
+New versions are fetched in the background and put in when you close the app. You can switch that off, or choose beta versions, under **Accounts**.
+
+To remove it: Windows Settings, Apps, Otium. Your library stays unless you tick the box that says otherwise.
+
+## Connect your accounts
+
+Open your profile (top right), then **Accounts**. Otium never asks for the password of another site.
+
+| Account | How to connect | What you get |
+|---|---|---|
+| Simkl | Press *Connect* and type the short code on simkl.com | Films, series and anime, with ratings and episodes |
+| AniList, MyAnimeList | Type your name there (the list must be public) | Anime and manga |
+| IMDb | Download your lists from IMDb and choose the files | Ratings and watchlist |
+| Letterboxd | *Export your data* in its settings, then choose the ZIP | Films, ratings, dates, likes, watchlist |
+| Steam | Nothing to do: it is read from Steam on this PC | Games, hours, wishlist |
+| Epic Games | Installed games are found by themselves; a text file adds the rest | Your games |
+| Spotify | Paste the link to your profile | Public playlists |
+| Duolingo | Type your name there | Courses and XP |
+| TMDB (optional) | Paste a free key | More about films and people, and where to watch |
+
+### When you change something in Otium
+
+Everything you add, rate or finish is saved in Otium at once. Where it goes from there depends on what each site allows.
+
+| Site | What happens |
+|---|---|
+| Simkl | Sent by itself, once you have switched that on |
+| AniList, MyAnimeList | Prepared, but this version cannot sign in to them yet, so nothing is sent |
+| Letterboxd, IMDb, Steam, Epic Games | They accept no such changes from other apps. One button opens the exact page |
+
+Sending is **off** for every site until you switch it on for that site. Otium never deletes anything on a site.
+
+## Privacy
+
+- Your library, settings and sign-ins are in `%APPDATA%\Otium` on your computer. There is no server of ours, and there are no statistics and no ads.
+- Otium talks to the accounts you connect, to public catalogues and their picture servers, and to GitHub to look for a new version. The catalogues receive what you search for or open: a name, a tag or a public number.
+- A trailer is played by YouTube's own player inside the app, only after you press it.
+
+The full list of services and licences is in [THIRD-PARTY.md](THIRD-PARTY.md).
+
+## Keys
+
+| | |
+|---|---|
+| Arrow keys, Enter, Esc | Move, open, go back |
+| Ctrl+F | Search |
+| 1 to 8 | Home, Movies, TV, Anime, Games, Manga, Books, Music |
+| F11 | Full screen |
+| Right click | Add, rate or set a status without opening the title |
+
+A game controller works everywhere as well.
+
+## Good to know
+
+- Spotify's Liked Songs and play counts are private and cannot be read.
+- IMDb and Letterboxd change only when you choose a newer file.
+- Some networks filter YouTube. A trailer that is refused there says so and offers the next one.
+- Something wrong? `%APPDATA%\Otium\app.log` says what happened. Please leave out anything private when you share it.
+
+## For developers
+
+```
+python -m unittest discover -s tests     run the tests (no internet, no real library)
+native/Otium/build.ps1                   build the app into native/out/app
+python native/pack.py                    build the installer into native/out
+python scripts/sync.py                   update the library from the command line
+```
+
+Building needs Windows, Python 3.10 or newer, the .NET 10 SDK and the C++ build tools of Visual Studio. The engine has no dependencies beyond Python itself.
+
+| Where | What |
+|---|---|
+| `native/Otium` | The window: WinUI 3 and C#, compiled ahead of time. It draws and asks, and stores nothing itself |
+| `tracker.py`, `scripts/` | The engine: Python, standard library only. The window starts it hidden and talks to it on `127.0.0.1:8765` |
+| `scripts/core.py`, `connectors.py`, `accounts.py` | Reading, merging and connecting accounts |
+| `scripts/catalog.py`, `lookup.py`, `episodes.py`, `people.py` | The public catalogues behind search and pages |
+| `scripts/shelves.py`, `pages.py`, `world.py` | What the screens show, and the suggestions |
+| `scripts/updates.py`, `native/Setup`, `native/pack.py` | Updates, the installer, and the script that builds it |
+| `app/` | The browser version from before 3.0. It still runs on the same engine |
+
+`EH_HOME` moves the data folder, `EH_PORT` the port, and `EH_NO_AUTOSYNC=1` keeps a test copy quiet.
+
+## Licence
+
+[MIT](LICENSE). This product uses the TMDB API but is not endorsed or certified by TMDB. Titles, covers and pictures belong to their owners.

@@ -1,0 +1,29 @@
+# For an AI assistant working with this app
+
+When the user asks you to update their entertainment library: run `python scripts/sync.py` from the program folder.
+It prints one line per service and never stops on one failure. Report the counts, and anything skipped or failed with the reason printed.
+
+Where things are (the user's own files are in their data folder, `EH_HOME` or `%APPDATA%\Otium`, not the program folder):
+- `data/library.json`: the merged library. Each item has `ratings` per site on a 10-point scale, `status`, `sources`, `confidence`.
+- `data/overrides.json`: the user's own edits (`my_rating`, `notes`, `favorite`, `tags`, `status`). They outweigh site data.
+- `data/personal.json`: the diary, the Up next queue, goals, today's picks, and `feedback` (`no` = turned down, `yes` = took it).
+- `data/cache/world/<kind>.json`: things the user does not have, refreshed daily by `scripts/world.py`. For "suggest me something", read these, leave out anything in the library or turned down, and give the reason. `data/radar.json`: release dates, unfinished series and free games.
+- `config.json`: usernames and keys. `data/secrets/`: sign-in tokens. Never print, copy or commit either.
+- `exports/`: files the user supplied. Never edit or delete them.
+
+Rules:
+- Unrated does not mean disliked. Hours played do not say whether a game was liked. Low-confidence items are weak signals.
+- Anything that writes to one of the user's accounts (`push-simkl --apply`, switching on sending for a site) needs their clear yes first. The preview (`push-simkl` without `--apply`) is always safe.
+- The window is `native/Otium` (C#), the engine is `tracker.py` with `scripts/`. Test against a copy: set `EH_HOME`, `EH_CONFIG`, `EH_PORT` and `EH_NO_AUTOSYNC=1`. Never try connecting or sending with the real `config.json`.
+- `data/sent.json`: what was sent to which site and how it went.
+- Never read passwords, cookies or session tokens, never bypass a login or a CAPTCHA, and never delete anything on a site.
+
+Releasing a version:
+1. Raise `VERSION`, write its part of `CHANGELOG.md` (the app shows the first lines of it after an update), raise `AGENT` in `scripts/images.py`.
+2. Run the tests, then `python native/pack.py`. Look at the packed app itself, not only at a debug build: it is compiled ahead of time and trimmed, so a missing cast shows only there.
+3. Make a GitHub release named `v<version>` with the installer attached and its SHA-256 in the notes for people who want to check it (the app itself uses the digest GitHub works out for the file). A beta is a pre-release named like `v3.2.0-beta.1`.
+4. `scripts/updates.py` looks for releases of `SpicyFalcon619/otium` without signing in, so installed copies only see them while that repository is public. `OTIUM_FEED` points it at a test feed, `OTIUM_SETUP_ROOT` lets the installer write to a sandbox folder.
+
+Private lists (for example Spotify's play counts and Liked Songs, or a tracker.gg profile) cannot be read through an API. If the user
+has a browser connection available and asks, capture them from their own logged-in tab into `data/captures/` and run
+`python scripts/sync.py spotify_top` or `python scripts/sync.py riot`. Capture only the user's own numbers.

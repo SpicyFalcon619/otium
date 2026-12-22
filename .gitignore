@@ -1,0 +1,22 @@
+# Secrets and keys: never in git, not even in a private repo
+config.json
+data/
+backups/
+*.token
+.env*
+
+# Raw exports from the sites (can hold more than the tracker uses) and files made from them
+exports/**
+!exports/README.md
+
+# Rebuilt on every sync
+__pycache__/
+.taste-skill/
+*.tmp
+dist/
+*.pyc
+
+# Native app build output
+native/**/bin/
+native/**/obj/
+native/out/

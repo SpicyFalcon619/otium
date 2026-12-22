@@ -1,0 +1,46 @@
+# Changelog
+
+## 3.1.0
+- Title pages are new. Series have seasons and episodes with pictures, descriptions and scores, a map of how good every episode was, and one press for "I watched up to here". Manga have their volumes.
+- Trailers, pictures, posters, achievements, reviews, cast, makers and scores from several sites, for every kind of title.
+- What belongs together comes early: the rest of a series, more like it, more by the same maker, more with the same lead.
+- People, artists and albums have pages of their own, and the search finds them. "Faces you know" says where you have seen somebody before.
+- Every section also shows what is popular in general, not only what fits you: this week's top ten, what is new, the best of all time. What you have is ticked.
+- Songs can be heard from any list. Pictures open large and can be kept or set as wallpaper.
+- Movement: covers fly to their page and back, shelves arrive one after the other, numbers count up. All of it stops when Windows animations are off.
+- Add a title from its cover without opening it, and more with a right click.
+- Otium updates itself. New versions are fetched quietly and put in when you close it. Beta versions can be chosen under Accounts.
+- Series are complete without any key, through TVmaze.
+
+## 3.0.0
+- New name and logo: Otium. An existing Entertainment Hub folder is moved over by itself, once.
+- A native Windows app instead of a page in the browser, with a section each for movies, TV, anime, games, manga, books and music.
+- An installer that brings everything it needs. No Python, no administrator rights.
+- A welcome for new people: your name, your accounts, a few favourites. Works without any account too.
+- Accounts screen: each one connects with a code, a public name, a link or a file. They are read side by side, so a slow site no longer holds up the others.
+- Everything can be searched and added, and every title shows where it is on your other sites. Simkl can receive changes by itself; sites that accept none get a button to the right page.
+- Mouse, keyboard and controller. An add can be undone.
+- Covers are asked for in the size they are shown, which is several times faster on a slow line.
+- Light: about 110 to 200 MB for the window and 60 MB for the engine while in use, and almost nothing for the window while minimized.
+- A change made just before closing is finished first, and a note is saved while you type.
+
+## 2.0.0
+- Suggestions from outside your library for seven kinds: films, series, anime, manga, games, books and music. About 2,500 at a time, topped up daily, each with a true reason.
+- New home screen, Today: a pick of every kind each morning, one-press episode counting, Up next, what you never went on with, free games.
+- The deck: flick through suggestions with the arrow keys. "Not for me" is remembered, and every choice can be undone.
+- Help me choose: time and mood in, three options out.
+- Search covers every catalogue, and any title opens inside the app with trailer, screenshots, where to watch and similar titles.
+- Calendar with episodes, sequels and releases that fit your taste. Sale prices for games on your list.
+- Diary, year view and goals under You. They live only on your computer and are backed up daily.
+- 30-second music previews.
+- Games you own now have genres, descriptions and review scores.
+- Fixed: miniseries logged as films on Letterboxd appeared twice; a film and a series sharing a TMDB number could be merged; AniList scores on added titles were stored as IMDb scores; covers could fail to load when many were requested at once.
+
+## 1.0.0
+- One library for films, series, anime, games, music and language courses, merged from Simkl, IMDb, Letterboxd,
+  MyAnimeList, AniList, Steam, Epic Games, Spotify and Duolingo. Every site's rating is kept side by side.
+- Your own status, rating, notes, tags and favourites are kept on top of every update.
+- Connections screen: one card per account, drag-and-drop for export files, automatic background updates.
+- Discover: new films, series and anime recommended from what you rated highest.
+- Optional: send status and rating changes back to Simkl.
+- Everything stays on your computer. Your data lives in its own folder, apart from the program.

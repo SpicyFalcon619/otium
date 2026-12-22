@@ -1,0 +1,353 @@
+"""What the desktop app does with your library: add, change, undo, connect, disconnect, and send only where you allowed it.
+
+Every test works in a new temporary folder and never asks the internet for anything, so no real library or account is in reach.
+"""
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+if "core" not in sys.modules:
+    os.environ["EH_HOME"] = tempfile.mkdtemp(prefix="eh-test-")          # never touch a real library
+sys.path[:0] = [str(Path(__file__).resolve().parent.parent / "scripts"), str(Path(__file__).resolve().parent.parent)]
+
+import accounts as A  # noqa: E402
+import actions as D  # noqa: E402
+import catalog  # noqa: E402
+import core  # noqa: E402
+import images  # noqa: E402
+import me  # noqa: E402
+import pages  # noqa: E402
+import shelves as S  # noqa: E402
+import tracker  # noqa: E402
+import world as W  # noqa: E402
+
+SAFE = str(core.HOME).startswith(tempfile.gettempdir()) or "eh-test-" in str(core.HOME)
+FILM = {"key": "movie-1", "medium": "movie", "title": "A Quiet Film", "year": 2020, "genres": ["Drama"], "ids": {"tmdb": "1", "imdb": "tt1"}, "score": 8, "votes": 900, "source": "TMDB", "tags": [], "because": [], "s": 1}
+SHOW = {**FILM, "key": "tv-2", "medium": "tv", "title": "A Long Show", "ids": {"tmdb": "2"}, "eps": 3}
+GAME = {**FILM, "key": "game-3", "medium": "game", "title": "A Small Game", "ids": {"steam": "33"}, "source": "Steam"}
+CARDS = {c["key"]: c for c in (FILM, SHOW, GAME)}
+
+
+@unittest.skipUnless(SAFE, "refuses to run on anything but a temporary folder")
+class Clean(unittest.TestCase):
+    def setUp(self):
+        for p in (core.MANUAL, core.OVERRIDES, A.SENT, core.CONFIG, *core.SOURCES.glob("*.json")):
+            p.unlink(missing_ok=True)
+        core.build_library()
+        self.sent = []
+        self.nowhere = mock.patch("urllib.request.urlopen", side_effect=AssertionError("a test asked the internet"))
+        self.nowhere.start()
+        self.addCleanup(self.nowhere.stop)
+
+    def do(self, **b):
+        return D.do(b, CARDS.get, self.sent.append)
+
+    def site(self, name, *items):
+        core.save_json(core.SOURCES / f"{name}.json", {"source": name, "count": len(items), "retrieved": core.now_iso(), "items": [core.make_item(name, **i) for i in items]})
+        core.build_library()
+
+
+class Doing(Clean):
+    def test_add_then_undo_leaves_nothing_behind(self):
+        a = self.do(op="add", key="movie-1")
+        self.assertEqual((D.item(a["id"])["status"], self.sent), ("planned", [a["id"]]))
+        self.assertTrue(self.do(op="undo", key="movie-1", uid=a["uid"])["ok"])
+        self.assertIsNone(D.item(a["id"]))
+
+    def test_undo_without_a_mark_removes_nothing(self):
+        a = self.do(op="add", key="movie-1")
+        self.do(op="undo", key="movie-1")
+        self.assertTrue(D.item(a["id"]))
+
+    def test_adding_twice_gives_the_same_title(self):
+        a, b = self.do(op="add", key="movie-1"), self.do(op="add", key="movie-1")
+        self.assertEqual(a["id"], b["id"])
+        self.assertTrue(b["already"])
+
+    def test_i_have_seen_it_adds_it_as_watched(self):
+        a = self.do(op="set", key="movie-1", status="completed")
+        self.assertEqual(D.item(a["id"])["status"], "completed")
+
+    def test_a_rating_means_you_saw_it_and_zero_takes_it_back(self):
+        a = self.do(op="add", key="movie-1")
+        self.do(op="set", id=a["id"], rating=9)
+        self.assertEqual((D.item(a["id"])["rating"], D.item(a["id"])["status"]), (9, "completed"))
+        self.do(op="set", id=a["id"], rating=0)
+        self.assertFalse(D.item(a["id"]).get("rating"))
+
+    def test_a_rating_does_not_finish_a_game(self):
+        a = self.do(op="add", key="game-3")
+        self.do(op="set", id=a["id"], rating=9)
+        self.assertEqual(D.item(a["id"])["status"], "planned")
+
+    def test_the_last_episode_finishes_the_series(self):
+        a = self.do(op="add", key="tv-2")
+        got = [self.do(op="step", id=a["id"])["finished"] for _ in range(3)]
+        self.assertEqual((got, D.item(a["id"])["status"]), ([False, False, True], "completed"))
+        self.do(op="step", id=a["id"], by=-1)
+        self.assertEqual(D.item(a["id"])["progress"]["done"], 2)
+
+    def test_removing_deletes_your_own_and_only_hides_what_a_site_gave(self):
+        a = self.do(op="add", key="movie-1")
+        self.assertFalse(self.do(op="remove", id=a["id"])["hidden"])
+        self.assertIsNone(D.item(a["id"]))
+        self.site("simkl", {"medium": "movie", "title": "From Simkl", "year": 2001, "status": "completed", "ids": {"simkl": 5}})
+        ref = core.load_json(core.LIBRARY)["items"][0]["id"]
+        self.assertTrue(self.do(op="remove", id=ref)["hidden"])
+        self.assertTrue(D.item(ref)["hidden"])
+        self.do(op="restore", id=ref)
+        self.assertFalse(D.item(ref).get("hidden"))
+
+    def test_a_key_nobody_knows_is_an_answer_not_a_crash(self):
+        self.assertIn("error", self.do(op="add", key="nope"))
+
+
+class Connecting(Clean):
+    def state(self, s):
+        return next(a for a in A.overview() if a["key"] == s)
+
+    def test_a_name_connects_and_disconnecting_forgets_it(self):
+        started = []
+        self.assertEqual(self.state("anilist")["state"], "todo")
+        A.connect("anilist", "https://anilist.co/user/somebody/", started.append)
+        self.assertEqual((core.load_config()["anilist"]["username"], started), ("somebody", ["anilist"]))
+        self.site("anilist", {"medium": "anime", "title": "An Anime", "status": "completed", "ids": {"anilist": 9}})
+        self.assertEqual((self.state("anilist")["state"], self.state("anilist")["count"]), ("ok", 1))
+        A.disconnect("anilist")
+        self.assertEqual((self.state("anilist")["state"], core.load_json(core.LIBRARY)["items"]), ("todo", []))
+        self.assertNotIn("username", core.load_config()["anilist"])
+
+    def test_your_own_rating_survives_disconnecting(self):
+        a = self.do(op="set", key="movie-1", rating=8)
+        self.site("simkl", {"medium": "movie", "title": "A Quiet Film", "year": 2020, "status": "completed", "ids": {"tmdb": "1"}})
+        A.disconnect("simkl")
+        self.assertEqual(D.item(a["id"])["rating"], 8)
+
+    def test_an_empty_name_is_refused_in_plain_words(self):
+        with self.assertRaisesRegex(ValueError, "Type the name first"):
+            A.connect("mal", " ", lambda s: self.fail("nothing should start"))
+
+    def test_the_wrong_kind_of_file_is_refused_and_the_right_one_is_copied(self):
+        d = Path(tempfile.mkdtemp(prefix="eh-test-"))
+        (d / "list.pdf").write_text("x")
+        (d / "ratings.csv").write_text("Const,Your Rating\n")
+        with self.assertRaisesRegex(ValueError, "IMDb gives"):
+            A.take_file("imdb", str(d / "list.pdf"), lambda s: None)
+        A.take_file("imdb", str(d / "ratings.csv"), lambda s: None)
+        self.assertTrue((core.EXPORTS / "imdb" / "ratings.csv").exists() and (d / "ratings.csv").exists())
+
+    def test_keys_are_never_shown_again(self):
+        core.save_json(core.CONFIG, {"tmdb": {"api_key": "SECRET"}, "steam": {"api_key": "SECRET"}})
+        self.assertNotIn("SECRET", json.dumps(A.overview()))
+
+    def test_a_sign_in_you_did_not_start_is_refused(self):
+        A.CODES.clear()
+        with self.assertRaises(ValueError):
+            A.signin_end("anilist", {"access_token": "x"})
+
+
+    def test_an_account_is_usable_before_covers_are_looked_for(self):
+        import connectors
+        import sync
+        one = lambda cfg: ([core.make_item("anilist", medium="anime", title="An Anime", status="completed", ids={"anilist": 9})], [], None)  # noqa: E731
+        broken = mock.Mock(side_effect=RuntimeError("HTTP Error 503"))
+        with mock.patch.dict(connectors.CONNECTORS, {"anilist": one, "mal": broken}):
+            sync.read(["anilist"], say=lambda s: None)
+            self.assertEqual(self.state("anilist")["state"], "ok")
+            core.save_json(core.CONFIG, {"myanimelist": {"username": "x"}})
+            sync.read(["mal"], say=lambda s: None)
+        self.assertEqual((self.state("mal")["state"], self.state("anilist")["state"]), ("bad", "ok"))
+
+    def test_a_disconnected_account_is_never_read(self):
+        import connectors
+        import sync
+        A.disconnect("anilist")
+        with mock.patch.dict(connectors.CONNECTORS, {"anilist": mock.Mock(side_effect=AssertionError)}):
+            self.assertEqual(sync.read(["anilist"], say=lambda s: None), [])
+
+
+class Sending(Clean):
+    def on(self, *sites):
+        return mock.patch.object(A, "signed_in", lambda s: s in sites)
+
+    def test_nothing_is_sent_until_you_switch_it_on(self):
+        a = self.do(op="add", key="movie-1")
+        with self.on("simkl"):
+            self.assertEqual(A.spread(a["id"]), [])
+            self.assertEqual([p["state"] for p in A.places(D.item(a["id"])) if p["key"] == "simkl"], ["off"])
+
+    def test_one_add_goes_to_every_site_you_allowed_and_takes_its_kind(self):
+        a, went = self.do(op="add", key="movie-1"), []
+        with self.on("simkl", "anilist", "mal"), mock.patch.object(A.threading, "Thread", lambda target, daemon: mock.Mock(start=target)), \
+                mock.patch.dict(A.SENDERS, {"simkl": (lambda it: went.append(it["title"]) or {"ok": True}, A.SENDERS["simkl"][1])}):
+            for s in ("simkl", "anilist"):
+                A.set_sending(s, True)
+            self.assertEqual(A.spread(a["id"]), ["simkl"])              # a film has no place on AniList
+        self.assertEqual(went, ["A Quiet Film"])
+        self.assertEqual(core.load_json(A.SENT)[a["id"]]["simkl"]["state"], "sent")
+
+    def test_sending_needs_a_sign_in(self):
+        with self.on(), self.assertRaises(ValueError):
+            A.set_sending("mal", True)
+
+    def test_sites_without_a_door_get_a_button_to_the_exact_page(self):
+        self.site("letterboxd", {"medium": "movie", "title": "Another", "year": 1999, "status": "completed", "ids": {"letterboxd": "x"}})
+        a = self.do(op="add", key="movie-1")
+        spot = next(p for p in A.places(D.item(a["id"])) if p["key"] == "letterboxd")
+        self.assertEqual((spot["url"], spot["state"]), ("https://letterboxd.com/tmdb/1", "open"))
+        A.opened(a["id"], "letterboxd")
+        self.assertIn("Opened", next(p for p in A.places(D.item(a["id"])) if p["key"] == "letterboxd")["text"])
+
+
+class Line:
+    """A connection that either answers or stays silent."""
+    made = []
+
+    def __init__(self, host="", silent=False, **_):
+        self.silent, self.asked, self.sock, self.closed = silent, 0, mock.Mock(), False
+        Line.made.append(self)
+
+    def request(self, *a, **k):
+        self.asked += 1
+
+    def getresponse(self):
+        if self.silent:
+            raise TimeoutError("nothing came")
+        return mock.Mock(status=200, will_close=False, read=lambda: b"picture", headers={})
+
+    def close(self):
+        self.closed = True
+
+
+class Pictures(unittest.TestCase):
+    def setUp(self):
+        images.IDLE.clear()
+        Line.made = []
+        p = mock.patch("http.client.HTTPSConnection", Line)
+        p.start()
+        self.addCleanup(p.stop)
+        self.addCleanup(images.IDLE.clear)
+
+    def test_a_connection_that_died_quietly_is_replaced_not_waited_for(self):
+        dead = Line(silent=True)
+        images.IDLE["a.b"] = [(dead, time.monotonic())]
+        self.assertEqual(images._ask("a.b", "/x")[1], b"picture")
+        self.assertTrue(dead.closed)
+
+    def test_an_old_idle_connection_is_not_used_again(self):
+        old = Line()
+        images.IDLE["a.b"] = [(old, time.monotonic() - images.FRESH - 1)]
+        images._ask("a.b", "/x")
+        self.assertEqual((old.asked, old.closed), (0, True))
+
+    def test_a_picture_that_does_not_exist_is_not_asked_for_again(self):
+        url = "https://image.tmdb.org/t/p/w342/none.jpg"
+        with mock.patch.object(images, "_download", side_effect=images.Missing("HTTP 404")) as asked:
+            for _ in range(3):
+                with self.assertRaises(images.Missing):
+                    images.fetch(url)
+        self.assertEqual(asked.call_count, 1)
+        images.path(url).with_suffix(".none").unlink()
+
+    def test_a_steam_game_with_a_new_address_still_gets_its_picture(self):
+        old, new = "https://cdn.cloudflare.steamstatic.com/steam/apps/77/header.jpg", "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/77/abc/header.jpg"
+        answer = mock.Mock(status=200), json.dumps({"77": {"data": {"header_image": new}}}).encode()
+        with mock.patch.object(images, "_download", side_effect=lambda u: (b"p", "image/jpeg") if u == new else (_ for _ in ()).throw(images.Missing("HTTP 404"))), mock.patch.object(images, "_ask", return_value=answer):
+            self.assertEqual(images.fetch(old)[0], b"p")
+        self.assertTrue(images.path(old).exists())
+        images.path(old).unlink()
+
+    def test_a_site_that_never_answers_is_an_error_after_two_tries(self):
+        with mock.patch("http.client.HTTPSConnection", lambda *a, **k: Line(silent=True)), self.assertRaises(TimeoutError):
+            images._ask("a.b", "/x")
+        self.assertEqual(len(Line.made), 2)
+
+
+class Leaving(unittest.TestCase):
+    def test_a_change_in_progress_is_finished_before_the_engine_leaves(self):
+        tracker.DOING[0] = 1
+        done = []
+
+        def change():
+            time.sleep(0.4)
+            done.append(1)
+            tracker.DOING[0] = 0
+        threading.Thread(target=change).start()
+        tracker.finish_changes()
+        self.assertEqual(done, [1])
+
+    def test_leaving_never_takes_long(self):
+        tracker.DOING[0] = 1
+        try:
+            t = time.time()
+            tracker.finish_changes(most=0.3)
+            self.assertLess(time.time() - t, 1)
+        finally:
+            tracker.DOING[0] = 0
+
+
+class Moving(unittest.TestCase):
+    def test_the_old_folder_moves_over_whole_and_only_once(self):
+        base = Path(tempfile.mkdtemp(prefix="eh-test-"))
+        (base / "Entertainment Hub" / "data").mkdir(parents=True)
+        (base / "Entertainment Hub" / "config.json").write_text("{}")
+        (base / "Otium").mkdir()
+        (base / "Otium" / "app.log").write_text("x")
+        with mock.patch.dict(os.environ, {"APPDATA": str(base)}), mock.patch.object(core, "ROOT", base / "nowhere"):
+            os.environ.pop("EH_HOME", None)
+            self.assertEqual(core._home(), base / "Otium")
+            self.assertTrue((base / "Otium" / "config.json").exists() and not (base / "Entertainment Hub").exists())
+            (base / "Entertainment Hub" / "data").mkdir(parents=True)
+            self.assertEqual(core._home(), base / "Otium")                  # what is there now is never overwritten
+            self.assertTrue((base / "Entertainment Hub" / "data").exists())
+
+
+class Screens(Clean):
+    def test_every_section_opens_on_an_empty_library(self):
+        lib = core.load_json(core.LIBRARY)
+        with mock.patch.object(catalog, "music_genres", return_value=[]):
+            for m in S.MODES:
+                got = S.build(m, lib, [FILM, SHOW, GAME], {}, {})
+                self.assertEqual(set(got) >= {"features", "counts", "rows"}, True, m)
+
+    def test_a_suggestion_is_not_shown_twice_on_one_screen_of_picks(self):
+        cards = [{**FILM, "key": f"movie-{n}", "title": f"Film {n}", "genres": ["Drama", "Comedy"], "s": 1 - n / 200, "ids": {"tmdb": str(n)}} for n in range(120)]
+        rows = S.build("movie", core.load_json(core.LIBRARY), cards, {}, {})["rows"]
+        seen = [t["key"] for r in rows if r["shape"] == "tall" for t in r["tiles"]]
+        self.assertEqual(len(seen), len(set(seen)))
+
+    def test_lists_filter_and_say_how_many(self):
+        self.do(op="add", key="movie-1")
+        got = pages.listing({"kind": "movie", "src": "mine", "status": "planned"}, [])
+        self.assertEqual((len(got["tiles"]), got["note"]), (1, "1 title"))
+        self.assertEqual(pages.listing({"kind": "movie", "src": "mine", "q": "zzz"}, [])["tiles"], [])
+        with self.assertRaises(ValueError):
+            pages.listing({"kind": "nonsense"}, [])
+
+    def test_search_shows_yours_first_and_in_its_own_kind_with_a_tick(self):
+        self.do(op="add", key="movie-1")
+        other = {**FILM, "key": "movie-9", "title": "A Quiet Film Too", "ids": {"tmdb": "9"}}
+        with mock.patch.object(catalog, "search", lambda q, key, have, kind, patience: {"items": [{**c, "in": have.find(c)} for c in (FILM, other)], "more": False, "missing": []}):
+            got = pages.search({"q": "quiet film"})
+        self.assertEqual([(r["title"], len(r["tiles"])) for r in got["rows"]], [("In your library", 1), ("Movies", 2)])
+        self.assertEqual([t["title"] for t in got["rows"][1]["tiles"] if t.get("mine")], ["A Quiet Film"])
+        self.assertTrue(got["best"]["mine"])
+
+    def test_an_empty_search_offers_genres(self):
+        with mock.patch.object(catalog, "music_genres", return_value=[]):
+            got = pages.search({"q": ""}, lambda: [FILM, SHOW, GAME])
+        self.assertTrue(all(r["shape"] == "chip" and all(t["more"] for t in r["tiles"]) for r in got["rows"]))
+
+    def test_the_profile_opens_for_somebody_new(self):
+        got = pages.profile(A.overview())
+        self.assertEqual((got["rated"], got["accounts"]), (0, []))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Today · Otium</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23000'/%3E%3Cg fill='%235fe3c0'%3E%3Crect x='5' y='7' width='2.6' height='12'/%3E%3Crect x='8.6' y='4.5' width='2.6' height='14.5'/%3E%3Crect x='12.2' y='8' width='2.6' height='11'/%3E%3Crect x='16.4' y='6' width='2.6' height='13' transform='rotate(14 17.7 19)'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="world.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></symbol>
+    <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></symbol>
+    <symbol id="i-rows" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 7h3.5c2.8 0 4.2 1.4 5.5 5s2.7 5 5.5 5H21M3 17h3.5c1.7 0 2.9-.5 3.8-1.6M21 7h-3.5c-1.7 0-2.9.5-3.8 1.6M18 4l3 3-3 3M18 14l3 3-3 3"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5.5v13M16 5.5v13" stroke-width="3"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  </defs>
+</svg>
+
+<header class="bar" id="bar">
+  <div class="bar-in">
+    <a class="brand" href="#overview" aria-label="Otium, today">
+      <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="3.2" height="13"/><rect x="7.4" y="4" width="3.2" height="16"/><rect x="11.8" y="8.5" width="3.2" height="11.5"/><rect x="16.6" y="6" width="3.2" height="14" transform="rotate(14 18.2 20)"/></svg>
+      <span class="brand-name">Otium</span>
+      <span class="brand-scope" id="scope"></span>
+    </a>
+    <nav class="links" id="links" aria-label="Screens">
+      <a href="#overview" data-nav="overview">Today</a>
+      <a href="#discover" data-nav="discover">Discover</a>
+      <a href="#calendar" data-nav="calendar">Calendar</a>
+      <a href="#library" data-nav="library">Library</a>
+      <a href="#you" data-nav="you">You</a>
+    </nav>
+    <div class="bar-right">
+      <div class="search" role="search"><svg><use href="#i-search"/></svg><input id="q" type="search" placeholder="Search anything" autocomplete="off" aria-label="Search your library and everything else" aria-controls="sPop"><kbd>/</kbd><div class="s-pop" id="sPop" role="listbox" aria-label="Results" hidden></div></div>
+      <div class="chip-wrap">
+        <button class="chip" id="chip" data-state="idle" aria-haspopup="dialog" aria-expanded="false"><i class="dot"></i><span id="chipText">Not updated yet</span></button>
+        <div class="chip-pop" id="chipPop" role="dialog" aria-label="Update status" hidden></div>
+      </div>
+      <a class="icon-btn gear" href="#connections" data-nav="connections" aria-label="Connections" title="Connections"><svg><use href="#i-gear"/></svg></a>
+      <button class="icon-btn menu-btn" id="menuBtn" aria-label="Menu" aria-expanded="false"><svg><use href="#i-menu"/></svg></button>
+    </div>
+  </div>
+  <div class="progress" id="progress" hidden><i></i></div>
+</header>
+
+<div class="sheet" id="sheet" hidden>
+  <nav aria-label="Screens">
+    <a href="#overview">Today</a><a href="#discover">Discover</a><a href="#deck">The deck</a><a href="#calendar">Calendar</a><a href="#library">Library</a><a href="#you">You</a><a href="#connections">Connections</a>
+  </nav>
+</div>
+
+<main class="col" id="view" tabindex="-1"></main>
+
+<dialog id="loginDlg" class="dlg">
+  <div class="dlg-head"><h2>Connect Simkl</h2><button class="icon-btn" id="loginClose" aria-label="Close" onclick="this.closest('dialog').close()"><svg><use href="#i-close"/></svg></button></div>
+  <div class="login-body"><p id="loginMsg" class="cx-note">Getting a code from Simkl…</p><div class="login-code" id="loginCode" aria-live="polite">…</div>
+    <a class="pill primary" id="loginGo" href="https://simkl.com/pin" target="_blank" rel="noopener noreferrer" hidden>Open Simkl and enter it</a></div>
+</dialog>
+<dialog id="decideDlg" class="dlg wide" aria-labelledby="h-dec2">
+  <div class="dlg-head"><h2 id="h-dec2">What have you got time for?</h2><button class="icon-btn" aria-label="Close" onclick="this.closest('dialog').close()"><svg><use href="#i-close"/></svg></button></div>
+  <div id="decideBody"></div>
+</dialog>
+<dialog id="rateDlg" class="dlg" aria-labelledby="rateTitle">
+  <div class="dlg-head"><h2 id="rateTitle"></h2><button class="icon-btn" aria-label="Cancel" onclick="this.closest('dialog').close('cancel')"><svg><use href="#i-close"/></svg></button></div>
+  <div class="rate-b"><p>How was it?</p><div class="rate" id="rateBtns" role="group" aria-label="Your rating"></div></div>
+  <div class="dlg-foot"><button class="pill" data-rate="0">Add without a rating</button></div>
+</dialog>
+<dialog id="addDlg" class="dlg">
+  <form method="dialog" id="addForm">
+    <div class="dlg-head"><h2>Add a title</h2><button class="icon-btn" value="cancel" aria-label="Close"><svg><use href="#i-close"/></svg></button></div>
+    <div class="form">
+      <label class="wide">Title<input name="title" required autocomplete="off"></label>
+      <label>Kind<select name="medium"></select></label>
+      <label>Year<input name="year" inputmode="numeric" pattern="\d{4}" placeholder="Optional"></label>
+      <label>Status<select name="status"></select></label>
+      <label>Your rating, 1 to 10<input name="rating" type="number" min="1" max="10" step="0.5" placeholder="Optional"></label>
+      <label class="wide">IMDb, MyAnimeList or Steam id<input name="extid" placeholder="tt0111161 · mal:5114 · steam:892970" aria-describedby="extidHelp"><small id="extidHelp">Optional. It lets the sync match this title to the same one on other sites.</small></label>
+    </div>
+    <div class="dlg-foot"><button class="pill" value="cancel">Cancel</button><button class="pill primary" value="ok" id="addOk">Add to library</button></div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+<script src="world.js"></script>
+</body>
+</html>

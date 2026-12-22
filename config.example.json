@@ -1,0 +1,12 @@
+{
+  "_help": "The app writes this file for you (Connections screen). Edit by hand only if you like. It stays on your computer.",
+  "profile": { "name": "" },
+  "simkl": { "client_id": "", "write_through": "" },
+  "letterboxd": { "username": "" },
+  "myanimelist": { "username": "" },
+  "anilist": { "username": "" },
+  "steam": { "api_key": "", "local_account_ids": [] },
+  "spotify": { "user_id": "", "playlists": [] },
+  "duolingo": { "username": "" },
+  "tmdb": { "api_key": "" }
+}

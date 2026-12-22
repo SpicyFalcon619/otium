@@ -1,0 +1,100 @@
+"""Run with:  python -m unittest discover -s tests
+
+These cover the parts where a silent mistake would damage a library: merging the same title from several sites,
+keeping every site's rating, applying the user's own edits, and what gets sent back to Simkl.
+"""
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+os.environ["EH_HOME"] = tempfile.mkdtemp(prefix="eh-test-")          # never touch a real library
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+
+import core  # noqa: E402
+import crosssync  # noqa: E402
+
+
+def item(source, title, **kw):
+    return core.make_item(source, medium=kw.pop("medium", "movie"), title=title, **kw)
+
+
+class Merge(unittest.TestCase):
+    def test_same_film_on_two_sites_becomes_one_title_with_both_ratings(self):
+        a = item("imdb", "Inception", year=2010, status="completed", rating=9, ids={"imdb": "tt1375666"})
+        b = item("letterboxd", "Inception", year=2010, status="completed", rating=8, ids={})
+        (m,) = core.merge([a, b])
+        self.assertEqual(sorted((r["source"], r["value"]) for r in m["ratings"]), [("imdb", 9.0), ("letterboxd", 8.0)])
+        self.assertEqual(len(m["sources"]), 2)
+
+    def test_matching_ids_win_over_different_spellings(self):
+        a = item("simkl", "Kimetsu no Yaiba", medium="anime", ids={"mal": "38000"})
+        b = item("mal", "Demon Slayer: Kimetsu no Yaiba", medium="anime", ids={"mal": "38000"})
+        self.assertEqual(len(core.merge([a, b])), 1)
+
+    def test_remakes_are_not_merged(self):
+        a = item("imdb", "Dune", year=1984, ids={"imdb": "tt0087182"})
+        b = item("imdb", "Dune", year=2021, ids={"imdb": "tt1160419"})
+        self.assertEqual(len(core.merge([a, b])), 2)
+
+    def test_same_name_different_kind_is_not_merged(self):
+        self.assertEqual(len(core.merge([item("steam", "Control", medium="game"), item("imdb", "Control", year=2019)])), 2)
+
+    def test_games_match_by_name_alone_across_stores(self):
+        a = item("steam", "Valheim", medium="game", ids={"steam": "892970"})
+        b = item("epic", "Valheim", medium="game")
+        self.assertEqual(len(core.merge([a, b])), 1)
+
+    def test_a_rating_is_never_lost_or_averaged(self):
+        a = item("imdb", "Heat", year=1995, rating=10, ids={"imdb": "tt0113277"})
+        b = item("simkl", "Heat", year=1995, rating=6, ids={"imdb": "tt0113277"})
+        (m,) = core.merge([a, b])
+        self.assertEqual({r["value"] for r in m["ratings"]}, {10.0, 6.0})
+
+
+class Titles(unittest.TestCase):
+    def test_trademark_signs_and_case_do_not_matter(self):
+        self.assertEqual(core.norm_title("Batman™: Arkham Knight"), core.norm_title("batman: arkham knight"))
+        self.assertEqual(core.norm_title("The Matrix"), core.norm_title("Matrix"))
+
+
+class Edits(unittest.TestCase):
+    def test_your_edit_beats_the_site_and_survives_a_rebuild(self):
+        (m,) = core.merge([item("imdb", "Heat", year=1995, status="planned", ids={"imdb": "tt0113277"})])
+        out = core.apply_overrides([m], {m["id"]: {"keys": m["keys"], "fields": {"status": "completed", "my_rating": 9, "favorite": True}}})
+        self.assertEqual((out[0]["status"], out[0]["my_rating"], out[0]["favorite"]), ("completed", 9, True))
+
+    def test_an_edit_cannot_set_fields_it_should_not(self):
+        (m,) = core.merge([item("imdb", "Heat", year=1995, ids={"imdb": "tt0113277"})])
+        out = core.apply_overrides([m], {m["id"]: {"keys": m["keys"], "fields": {"sources": [], "ids": {}}}})
+        self.assertTrue(out[0]["sources"])
+
+
+class SimklSafety(unittest.TestCase):
+    def lib_item(self, **kw):
+        base = {"medium": "anime", "title": "Steins;Gate 0", "year": 2018, "status": "completed", "ids": {"simkl": "1", "mal": "30484"}}
+        base.update(kw)
+        return base
+
+    def test_a_title_simkl_has_gets_status_and_rating(self):
+        bucket, entry, rate, _ = crosssync.item_payload(self.lib_item(my_rating=9))
+        self.assertEqual((bucket, entry["to"], rate["rating"]), ("shows", "completed", 9))
+
+    def test_a_title_simkl_files_under_a_series_is_never_rated(self):
+        _, entry, rate, notes = crosssync.item_payload(self.lib_item(ids={"mal": "30484"}, my_rating=9))
+        self.assertIsNotNone(entry)
+        self.assertIsNone(rate)
+        self.assertTrue(notes)
+
+    def test_games_and_music_are_never_sent(self):
+        bucket, entry, rate, _ = crosssync.item_payload(self.lib_item(medium="game"))
+        self.assertEqual((bucket, entry, rate), (None, None, None))
+
+    def test_a_film_cannot_be_marked_as_watching(self):
+        _, entry, _, _ = crosssync.item_payload(self.lib_item(medium="movie", status="in_progress"))
+        self.assertEqual(entry["to"], "plantowatch")
+
+
+if __name__ == "__main__":
+    unittest.main()
