@@ -118,7 +118,7 @@ def app_state(q=None):
     cfg, lib = load_config(), library()
     who = cfg.get("profile") or {}
     log = (load_json(SYNC_LOG, []) or [{}])[0]
-    return {"name": who.get("name") or "", "kinds": who.get("kinds") or list(world.KINDS), "img": str(images.DIR), "version": VERSION, "count": len(lib["items"]),
+    return {"name": who.get("name") or "", "kinds": who.get("kinds") or list(world.KINDS), "img": str(images.DIR), "home": str(HOME), "version": VERSION, "count": len(lib["items"]),
             "fresh": not who.get("welcomed") and not any(s["count"] for s in lib["sources"] if s["name"] not in FOUND_ALONE),
             "busy": JOB["running"] or bool(accounts.BUSY), "building": bool(world.STATE["running"]), "bad": sum(1 for a in accounts.overview() if a["state"] == "bad") if q and q.get("full") else 0, "at": log.get("at") or ""}
 

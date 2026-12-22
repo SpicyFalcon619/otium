@@ -80,13 +80,15 @@ public sealed partial class AccountRow : UserControl
     }
     void Steps()
     {
-        var list = new StackPanel { Spacing = 10 }; var n = 0;
+        // one grid for all steps, so the numbers stand level with their words and the buttons under each other
+        var list = new Grid { ColumnSpacing = 14, RowSpacing = 10 }; var n = 0; foreach (var w in new[] { new GridLength(18), new(1, GridUnitType.Star), GridLength.Auto }) list.ColumnDefinitions.Add(new() { Width = w });
+        void Put(FrameworkElement e, int column) { e.VerticalAlignment = VerticalAlignment.Center; Grid.SetRow(e, n); Grid.SetColumn(e, column); list.Children.Add(e); }
         foreach (var s in a.Steps)
         {
-            var g = new Grid { ColumnSpacing = 14 }; g.ColumnDefinitions.Add(new() { Width = new(18) }); g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); g.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            g.Children.Add(new TextBlock { Text = (++n).ToString(), FontFamily = Look.Poster, FontSize = 20, Opacity = 0.6 }); var t = new TextBlock { Text = s.Text, FontSize = 15, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(t, 1); g.Children.Add(t);
-            if (s.Url != "") { var b = Look.Button(s.Label, "Small", () => Look.Browse(s.Url)); Grid.SetColumn(b, 2); g.Children.Add(b); }
-            list.Children.Add(g);
+            list.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            Put(new TextBlock { Text = (n + 1).ToString(), FontFamily = Look.Poster, FontSize = 20, Opacity = 0.6 }, 0); Put(new TextBlock { Text = s.Text, FontSize = 15, TextWrapping = TextWrapping.Wrap }, 1);
+            if (s.Url != "") Put(Look.Button(s.Label, "Small", () => Look.Browse(s.Url)), 2);
+            n++;
         }
         more.Children.Add(list);
     }
@@ -156,7 +158,8 @@ public sealed partial class AccountsView : UserControl, IScreen
         name.LostFocus += async (_, _) => { if (name.Text.Trim() != MainWindow.Now.State.Name) { await Engine.Post("profile", new Ask { Name = name.Text }); await MainWindow.Now.Refresh(); MainWindow.Now.Say("Name saved"); } };
         all.Children.Add(Part("Your name", name));
         all.Children.Add(Part("Sections to show", new TextBlock { Text = "Switch off what you never look at.", Style = Look.Of("Soft") }, Kinds(async k => { await Engine.Post("profile", new Ask { Kinds = k }); await MainWindow.Now.Refresh(); })));
-        var up = Look.Button("Update every account now", "Small", async () => { await Engine.Post("sync", new Ask()); MainWindow.Now.Say("Updating everything. This takes a minute or two."); }); var fold = Look.Button("Open my data folder", "Small", async () => await Engine.Post("open-data", new Ask()));
+        var up = Look.Button("Update every account now", "Small", async () => MainWindow.Now.Say(await Engine.Post("sync", new Ask()) is null ? "The app's engine did not answer. Try again." : "Updating everything. This takes a minute or two."));
+        var fold = Look.Button("Open my data folder", "Small", () => Look.Folder(MainWindow.Now.State.Home));
         all.Children.Add(Newer());
         all.Children.Add(Part("Your data", new TextBlock { Text = "Everything is kept on this PC, in your own folder. Accounts update by themselves twice a day while the app is used.", Style = Look.Of("Soft") }, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { up, fold } }));
         all.Children.Add(Part("About", Look.Mark(44), new TextBlock { Style = Look.Of("Soft"), MaxWidth = 720, HorizontalAlignment = HorizontalAlignment.Left, Text = $"Otium {MainWindow.Now.State.Version}. Otium is the Latin word for time that is your own.\n\nThis product uses the TMDB API but is not endorsed or certified by TMDB. Titles, episodes, covers and descriptions also come from Simkl, TVmaze (CC BY-SA), AniList, Kitsu, Steam, Open Library, Apple Books, Deezer and Wikipedia. Trailers are played by YouTube and Steam. Each belongs to its owner." }));
@@ -170,12 +173,12 @@ public sealed partial class AccountsView : UserControl, IScreen
         if (u is null) return; if (u.State is "checking" or "downloading") look.Start(); else look.Stop();
         newer.Children.Clear(); newer.Children.Add(new TextBlock { Text = "Updates", Style = Look.Of("Head") });
         var big = u.State switch { "none" => $"Version {u.Now} is the newest", "checking" => "Looking for a newer version", "found" => $"Version {u.Version} is here", "downloading" => $"Getting version {u.Version}, {(u.Size > 0 ? u.Done / u.Size : 0):P0}", "ready" => $"Version {u.Version} is ready", _ => $"You have version {u.Now}" };
-        var small = u.State switch { "ready" => "It goes in when you close the app. Your library and settings stay as they are.", "failed" => u.Problem, "found" => $"You have {u.Now}.", _ => "New versions come from the public releases on GitHub. Nothing about you is sent." };
+        var small = u.State switch { "ready" => u.Stuck != "" ? $"It did not go in last time: {u.Stuck.TrimEnd('.')}. Your library and settings are untouched." : "It goes in when you close the app. Your library and settings stay as they are.", "failed" => u.Problem, "found" => $"You have {u.Now}.", _ => "New versions come from the public releases on GitHub. Nothing about you is sent." };
         newer.Children.Add(new StackPanel { Spacing = 2, Children = { new TextBlock { Text = big, FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold }, new TextBlock { Text = small, Style = Look.Of("Soft") } } });
         if (u.State == "downloading") newer.Children.Add(new ProgressBar { Maximum = Math.Max(1, u.Size), Value = u.Done, Width = 420, HorizontalAlignment = HorizontalAlignment.Left });
         async void Ask_(Ask a) { await Engine.Post("update", a); Draw(await Updates.Read()); look.Start(); }
         var acts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        if (u.State == "ready") acts.Children.Add(Look.Button("Restart now", "Small", () => _ = Updates.Restart())); else if (u.State == "found") acts.Children.Add(Look.Button("Get it", "Small", () => Ask_(new Ask { Op = "get" }))); else if (u.State is not ("checking" or "downloading")) acts.Children.Add(Look.Button("Check now", "Small", () => Ask_(new Ask { Op = "check" })));
+        if (u.State == "ready") acts.Children.Add(u.Stuck != "" ? Look.Button("Install it now", "Small", () => _ = Updates.ByHand()) : Look.Button("Restart now", "Small", () => _ = Updates.Restart())); else if (u.State == "found") acts.Children.Add(Look.Button("Get it", "Small", () => Ask_(new Ask { Op = "get" }))); else if (u.State is not ("checking" or "downloading")) acts.Children.Add(Look.Button("Check now", "Small", () => Ask_(new Ask { Op = "check" })));
         if (u.News.Count > 0) acts.Children.Add(Look.Button($"What is new in {u.Now}", "Small", () => MainWindow.Now.News(u))); newer.Children.Add(acts);
         var auto = new ToggleSwitch { Header = "Put new versions in by themselves", IsOn = u.Auto, OnContent = "On", OffContent = "Off" }; auto.Toggled += (_, _) => Ask_(new Ask { Op = "set", On = auto.IsOn }); newer.Children.Add(auto);
         var kinds = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -188,8 +191,7 @@ public sealed partial class AccountsView : UserControl, IScreen
         var on = MainWindow.Now.State.Kinds.ToHashSet(); var g = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         foreach (var (k, l) in MainWindow.Sections)
         {
-            var b = new Microsoft.UI.Xaml.Controls.Primitives.ToggleButton { Content = l, IsChecked = on.Contains(k), CornerRadius = new(17), Padding = new(16, 7, 16, 8), FontSize = 13.5, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, BorderThickness = new(0) };
-            b.Resources["ToggleButtonBackgroundChecked"] = b.Resources["ToggleButtonBackgroundCheckedPointerOver"] = b.Resources["ToggleButtonBackgroundCheckedPressed"] = new SolidColorBrush(Microsoft.UI.Colors.White); b.Resources["ToggleButtonForegroundChecked"] = b.Resources["ToggleButtonForegroundCheckedPointerOver"] = b.Resources["ToggleButtonForegroundCheckedPressed"] = new SolidColorBrush(Color.FromArgb(255, 11, 11, 14));
+            var b = new Microsoft.UI.Xaml.Controls.Primitives.ToggleButton { Content = l, IsChecked = on.Contains(k), Style = Look.Of("Chip") };
             b.Click += (_, _) => { if (b.IsChecked == true) on.Add(k); else on.Remove(k); if (on.Count == 0) { on.Add(k); b.IsChecked = true; } changed([.. MainWindow.Sections.Select(s => s.Key).Where(on.Contains)]); };
             g.Children.Add(b);
         }

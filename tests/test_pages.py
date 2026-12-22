@@ -169,6 +169,15 @@ class Pages(unittest.TestCase):
             got = pages.title({"id": ref, "full": "1"})
         self.assertEqual((got["key"], got["hear"], got["facts"][0]["value"]), ("deezer-77", "77", "L"))
 
+    def test_a_series_without_a_shared_number_is_found_by_name_and_year(self):
+        shows = [{"key": "maze-tv-1", "medium": "tv", "title": "The Flash", "year": 1990, "votes": 9}, {"key": "maze-tv-2", "medium": "tv", "title": "The Flash", "year": 2014, "votes": 5}, {"key": "maze-tv-3", "medium": "tv", "title": "The Flashback", "year": 2014, "votes": 99}, None]
+        with mock.patch.object(catalog, "maze_search", return_value=shows), mock.patch.object(lookup, "title", side_effect=lambda key, _: {"card": {"key": key}}):
+            self.assertEqual(lookup.spare({"medium": "tv", "title": "The Flash", "year": 2014, "ids": {"tmdb": "60735"}})["card"]["key"], "maze-tv-2")
+            self.assertIsNone(lookup.spare({"medium": "tv", "title": "The Flash", "year": 2030, "ids": {}}))       # better nothing than another series
+            self.assertIsNone(lookup.spare({"medium": "tv", "title": "The Flash", "year": None, "ids": {}}))
+            self.assertIsNone(lookup.spare({"medium": "movie", "title": "The Flash", "year": 2014, "ids": {}}))
+            self.assertIsNone(lookup.spare(None))
+
     def test_a_series_page_comes_from_tvmaze_when_the_usual_site_is_down(self):
         core.save_json(core.MANUAL, {"source": "manual", "items": [core.make_item("manual", medium="tv", title="Dragon House", year=2022, status="completed", ids={"simkl": "19", "imdb": "tt11"})]})
         ref = next(i["id"] for i in core.build_library()["items"] if i["title"] == "Dragon House")
@@ -316,6 +325,11 @@ class Downloading(unittest.TestCase):
         self.assertEqual(Path(got["url"]).read_bytes(), self.BYTES)
         U.STATE.update(state="idle")                      # the app was closed and opened again
         self.assertEqual(U.page()["state"], "ready")
+        self.assertNotIn("stuck", U.page())
+        U.STUCK.write_text("The folder is in use.\n", encoding="utf-8")         # what the installer leaves when it had to give up
+        self.assertEqual(U.page()["stuck"], "The folder is in use.")
+        U.act({"op": "take"}, None)                       # another try starts clean
+        self.assertNotIn("stuck", U.page())
         Path(got["url"]).write_bytes(b"something else")
         self.assertIn("error", U.act({"op": "take"}, None))
         U.check(get=True)                                 # the damaged one is gone, so it is fetched anew

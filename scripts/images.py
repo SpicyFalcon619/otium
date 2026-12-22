@@ -116,6 +116,11 @@ STEAM = re.compile(r"steamstatic\.com/steam/apps/(\d+)/")
 
 
 NOTHING: dict = {}                    # Deezer's own "no cover" picture, by size
+EMPTY = "d41d8cd98f00b204e9800998ecf8427e"               # where Deezer sends everybody who asks for a cover it does not have
+# The forms of that picture seen so far, by length: what earlier versions kept is known by these
+KNOWN = {2858: "a79624f4e2d095240d7f1d0d621cbf57", 6602: "c435ceb5d9a2c8f7e02f0ec947a020f3",
+         17986: "f75ba0ba49d9cd2604be97e7b6964817", 3836: "7fbac1efc8ad44d5ec6fa1e3e989bc50",
+         10154: "49f43c59b4b479c3a477dc7a1fec2bc9", 32906: "7b6c4073e2b00ce7606c3c217f70e46d"}
 
 
 def _pixels(data):
@@ -136,11 +141,11 @@ def flat(data):
 def _stand_in(url, data):
     """The grey note Deezer sends for songs without a cover."""
     m = re.match(r"(https://[^/]*dzcdn\.net/images/\w+/)\w+(/.+)", url)
-    if not m or len(data) > 12000:
+    if not m or len(data) > 50000:
         return False
     if m[2] not in NOTHING:
         try:
-            NOTHING[m[2]] = _download(m[1] + "d41d8cd98f00b204e9800998ecf8427e" + m[2])[0]          # the cover of nothing
+            NOTHING[m[2]] = _download(m[1] + EMPTY + m[2])[0]          # the cover of nothing
         except (OSError, ValueError, http.client.HTTPException):
             return False
     return data == NOTHING[m[2]]
@@ -155,16 +160,19 @@ def _real(url):
 
 def sweep():
     """Empty pictures that earlier versions kept, thrown out once. The window reads the files itself, so they must not be there."""
-    done = DIR / "swept"
+    done = DIR / "swept-2"                # 2: the large notes too
     if done.exists() or not DIR.exists():
         return
-    few = {p: p.read_bytes() for p in DIR.glob("*.img") if p.stat().st_size < 12000}
-    if few:
+    sizes = {p: p.stat().st_size for p in DIR.glob("*.img")}
+    if sizes:
         for size in ("264x264", "500x500", "1000x1000"):
             _stand_in(f"https://cdn-images.dzcdn.net/images/cover/x/{size}-000000-80-0-0.jpg", b"")
-    for p, data in few.items():
-        if flat(data) or data in NOTHING.values():
-            p.unlink(missing_ok=True)
+    notes = {len(d) for d in NOTHING.values()} | set(KNOWN)
+    for p, size in sizes.items():
+        if size < 12000 or size in notes:
+            data = p.read_bytes()
+            if flat(data) or data in NOTHING.values() or hashlib.md5(data, usedforsecurity=False).hexdigest() == KNOWN.get(size):
+                p.unlink(missing_ok=True)
     done.touch()
 
 
@@ -196,6 +204,8 @@ def _download(url):
                 continue
         if r.status in (301, 302, 303, 307, 308):
             to = urljoin(url, r.headers.get("Location") or "")
+            if EMPTY in to and EMPTY not in url:
+                raise Missing("Deezer has no cover for it")
             if not allowed(to):
                 raise ValueError("sent to an unknown place")
             t = urlsplit(to)
@@ -209,6 +219,11 @@ def _download(url):
             raise ValueError(f"HTTP {r.status}")
         return data, r.headers.get("Content-Type", "")
     raise ValueError("sent around in circles")
+
+
+def missing(url):
+    """It was asked for lately, in one of its sizes, and the site has none."""
+    return any(path(u).with_suffix(".none").exists() for u in {url, small(url), small(url, wide=True)} if u)
 
 
 def fetch(url, front=True):

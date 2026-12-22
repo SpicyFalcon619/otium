@@ -443,11 +443,15 @@ def title(key, tmdb_key):
 
 
 def spare(it):
-    """The usual site does not answer: a series is also on TVmaze."""
-    ids = (it or {}).get("ids") or {}
-    if (it or {}).get("medium") == "tv" and (ids.get("imdb") or ids.get("tvdb")):
+    """The usual site does not answer: a series is also on TVmaze, by its number or else by the same name and year."""
+    it = it or {}
+    ids, name, year = it.get("ids") or {}, W.norm_title(it.get("title") or ""), it.get("year")
+    if it.get("medium") != "tv":
+        return None
+    if ids.get("imdb") or ids.get("tvdb"):
         return title(f"maze-tv-{catalog.maze_show(imdb=ids.get('imdb'), tvdb=ids.get('tvdb'))['id']}", None)
-    return None
+    same = [c for c in catalog.maze_search(it.get("title") or "") if c and W.norm_title(c["title"]) == name and year and c.get("year") and abs(int(year) - c["year"]) <= 1]
+    return title(max(same, key=lambda c: (c["year"] == year, c.get("votes") or 0))["key"], None) if same else None
 
 
 def key_for(it, tmdb_key=True):

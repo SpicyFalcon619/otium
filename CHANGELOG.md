@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.1.2
+- Updates go in again. Opened from the Start menu or the desktop, 3.1.0 and 3.1.1 could fetch a new version but never put it in place. This version installs over them by itself.
+- "Restart now" closes the app properly instead of crashing on the way out, and if an update cannot go in, the app says why and offers to install it by hand.
+- Buttons keep their text when the mouse is on them. "Restart now" and "Undo" turned white on white, and the Search and profile buttons lost their colour.
+- Every button, tab, switch and list answers to the mouse in the same way, and Windows' own blue is replaced by Otium's colours.
+- "Open my data folder" opens your data folder.
+- Search, profile and the window's own buttons stay visible on bright pictures, and the steps under Accounts line up.
+- Deezer's grey "no cover" picture is recognised in every size, and a song without a cover no longer gets the big picture at the top.
+- When Simkl does not answer, more series still have their seasons and episodes, through TVmaze.
+
 ## 3.1.1
 - The mouse wheel no longer stops on a row of covers: the page keeps moving, wherever the pointer is. Shift and the wheel move the row.
 - Games now have their year, kinds, maker, score and description, not only the ones you opened. The year is the one it came out in, not the year it came to Steam. What a shop files under games but is a gift, a pack or an app says so.

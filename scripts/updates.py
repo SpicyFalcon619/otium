@@ -23,6 +23,7 @@ TEST = os.environ.get("OTIUM_FEED")                       # tests bring their ow
 FEED = TEST or f"https://api.github.com/repos/{REPO}/releases?per_page=20"
 HOSTS = ("github.com", "githubusercontent.com")
 DIR = DATA / "cache" / "update"
+STUCK = DIR / "problem.txt"                               # why the last installer gave up, in its own words
 EVERY = 4 * 3600
 LOCK = threading.Lock()
 STATE = {"state": "idle", "version": "", "notes": "", "done": 0, "size": 0, "problem": "", "at": 0.0}
@@ -98,7 +99,7 @@ def _sweep():
     """The installer of the version that is running now, or of an older one, has done its work."""
     d = load_json(DIR / "ready.json", {}) or {}
     if d.get("version") and order(d["version"]) and order(d["version"]) <= order(VERSION):
-        for f in (DIR / Path(d.get("file") or "-").name, DIR / "ready.json"):
+        for f in (DIR / Path(d.get("file") or "-").name, DIR / "ready.json", STUCK):
             f.unlink(missing_ok=True)
 
 
@@ -143,7 +144,7 @@ def _fetch(version, notes, file):
         raise ValueError("the release has no checksum, so it was not downloaded")
     DIR.mkdir(parents=True, exist_ok=True)
     for f in DIR.iterdir():                               # only ever our own earlier downloads
-        if f.name.startswith("Otium-Setup-") or f.name == "ready.json":
+        if f.name.startswith("Otium-Setup-") or f.name in ("ready.json", STUCK.name):
             f.unlink(missing_ok=True)
     part, h = DIR / (file["name"] + ".part"), hashlib.sha256()
     STATE["state"] = "downloading"
@@ -174,6 +175,8 @@ def page(q=None):
     out = {**{k: v for k, v in STATE.items() if k != "at"}, **p, "now": VERSION, "notes": STATE["notes"][:4000]}
     if old and STATE["state"] in ("idle", "none", "failed"):
         out.update(state="ready", version=old["version"], notes=old["notes"][:4000])
+    if out["state"] == "ready" and STUCK.is_file():
+        out["stuck"] = STUCK.read_text(encoding="utf-8", errors="replace").strip()[:300] or "Windows gave no reason"
     cfg = load_config()
     seen = (cfg.get("updates") or {}).get("seen")
     if seen and seen != VERSION and order(VERSION) > (order(seen) or order(VERSION)):
@@ -193,6 +196,7 @@ def act(b, config):
                 (DIR / "ready.json").unlink(missing_ok=True)
             STATE.update(state="idle", at=0.0)            # so the next look brings it again
             return {"error": "The download is no longer whole. It will be fetched again."}
+        STUCK.unlink(missing_ok=True)
         return {"ok": True, "url": str(old["path"])}
     if op == "set":
         def put(cfg):

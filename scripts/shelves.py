@@ -443,10 +443,10 @@ def features(p, mode):
         if t.get("back") and t.get("act") == "step" and len(out) < 2:
             out.append(t)
     if mode == "music":
-        songs = _spread([c for c in p.cards if c["medium"] == "music" and W.BLANK not in (c.get("poster") or W.BLANK)], 20)
+        songs = _spread([c for c in p.cards if c["medium"] == "music" and W.BLANK not in (c.get("poster") or W.BLANK) and not images.missing(c["poster"])], 20)        # no empty stage
         rnd.shuffle(songs)
         return [from_card(c, eyebrow="A song for you") for c in songs[:5]]
-    each = {k: [c for c in _spread([c for c in p.cards if c["medium"] == k], 24) if c.get("bd") or k in ("book", "manga")] for k in kinds}
+    each = {k: [c for c in _spread([c for c in p.cards if c["medium"] == k], 24) if c.get("bd") or k in ("book", "manga") and c.get("poster") and not images.missing(c["poster"])] for k in kinds}
     for k in each:
         rnd.shuffle(each[k])
     while len(out) < 6 and any(each.values()):

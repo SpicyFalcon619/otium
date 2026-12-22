@@ -31,9 +31,8 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         ExtendsContentIntoTitleBar = true; SetTitleBar(Drag);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
-        AppWindow.TitleBar.ButtonForegroundColor = Color.FromArgb(255, 255, 255, 255);
-        AppWindow.TitleBar.ButtonHoverBackgroundColor = Color.FromArgb(48, 255, 255, 255);
-        AppWindow.TitleBar.ButtonHoverForegroundColor = Color.FromArgb(255, 255, 255, 255);
+        var bar = AppWindow.TitleBar; bar.ButtonBackgroundColor = bar.ButtonInactiveBackgroundColor = Color.FromArgb(0, 0, 0, 0); bar.ButtonInactiveForegroundColor = Color.FromArgb(255, 160, 160, 168);
+        bar.ButtonForegroundColor = bar.ButtonHoverForegroundColor = bar.ButtonPressedForegroundColor = Color.FromArgb(255, 255, 255, 255); bar.ButtonHoverBackgroundColor = Color.FromArgb(48, 255, 255, 255); bar.ButtonPressedBackgroundColor = Color.FromArgb(80, 255, 255, 255);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "otium.ico"));
         var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
@@ -44,14 +43,16 @@ public sealed partial class MainWindow : Window
         hush.Tick += (_, _) => Quiet();
         Activated += (_, e) => active = e.WindowActivationState != WindowActivationState.Deactivated;
         VisibilityChanged += (_, e) => { if (e.Visible) Wake(); else Sleep(); };
-        AppWindow.Closing += async (w, e) =>
-        {
-            e.Cancel = true; w.Hide(); Sound.Stop();
-            if (view is TitleView t) await Task.WhenAny(t.Save(), Task.Delay(2000));    // a note you were still typing
-            await Task.WhenAny(Updates.Leaving(), Task.Delay(4000));
-            TerminateProcess(GetCurrentProcess(), 0);   // the engine finishes on its own. Taking the screens apart one by one could fail on pictures still arriving
-        };
+        AppWindow.Closing += (w, e) => { e.Cancel = true; _ = Leave(); };
         _ = Begin();
+    }
+    /// The only way out, for the X and for a restart alike. Window.Close() skips the Closing event and crashes on pictures that are still arriving.
+    public async Task Leave()
+    {
+        AppWindow.Hide(); Sound.Stop();
+        if (view is TitleView t) await Task.WhenAny(t.Save(), Task.Delay(2000));    // a note you were still typing
+        await Task.WhenAny(Updates.Leaving(), Task.Delay(4000));
+        TerminateProcess(GetCurrentProcess(), 0);       // the engine finishes on its own
     }
 
     async Task Begin()
@@ -60,6 +61,9 @@ public sealed partial class MainWindow : Window
         if (await Engine.Start() is { } problem) { Message.Text = problem; return; }
         await Refresh(); Message.Text = "";
         if (State.Fresh) { Put(new WelcomeView()); return; }
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("EH_AUDIT") is { } where) { Home(); await Tour(where); return; }
+#endif
         Home(); Updates.Begin();
     }
     public async Task Refresh()
@@ -216,11 +220,11 @@ public sealed partial class MainWindow : Window
     {
         if (u is null) return; var list = new StackPanel { Spacing = 10, Width = 480 };
         foreach (var n in u.News.Count > 0 ? u.News : ["Small repairs."]) list.Children.Add(new TextBlock { Text = n.StartsWith("- ") ? n[2..] : n.TrimStart('#', ' '), TextWrapping = TextWrapping.Wrap, FontSize = 14.5, LineHeight = 22, FontWeight = n.StartsWith('#') ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal });
-        await new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = ElementTheme.Dark, Title = "New in " + u.Now, Content = new ScrollViewer { Content = list, MaxHeight = 460, Padding = new(0, 0, 14, 0) }, CloseButtonText = "Close", CornerRadius = new(14) }.ShowAsync();
+        await new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = ElementTheme.Dark, Title = "New in " + u.Now, Content = new ScrollViewer { Content = list, MaxHeight = 460, Padding = new(0, 0, 14, 0) }, CloseButtonText = "Close", CloseButtonStyle = Look.Of("Act"), CornerRadius = new(18) }.ShowAsync();
     }
     public async Task<bool> Sure(string title, string text, string yes)
     {
-        var d = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = ElementTheme.Dark, Title = title, Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 14.5 }, PrimaryButtonText = yes, CloseButtonText = "Not now", DefaultButton = ContentDialogButton.Primary, CornerRadius = new(14) };
+        var d = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = ElementTheme.Dark, Title = title, Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 14.5 }, PrimaryButtonText = yes, CloseButtonText = "Not now", PrimaryButtonStyle = Look.Of("Lead"), CloseButtonStyle = Look.Of("Act"), CornerRadius = new(18) };
         return await d.ShowAsync() == ContentDialogResult.Primary;
     }
 

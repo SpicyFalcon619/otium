@@ -38,8 +38,9 @@ static unsafe class Program
         }
         catch (Exception e)
         {
+            if (quiet) Leave_Word(Why(e));
             if (quiet && args.Any(a => a.Equals("/open", StringComparison.OrdinalIgnoreCase)) && File.Exists(Path.Combine(Home, Exe))) Process.Start(new ProcessStartInfo(Path.Combine(Home, Exe)) { UseShellExecute = true })?.Dispose();      // the old version still works
-            if (!quiet) Box.Tell(Name, "That did not work", e.Message + "\n\nNothing was changed. If Otium is open, close it and try again.", true);
+            if (!quiet) Box.Tell(Name, "That did not work", Why(e) + "\n\nNothing was changed. If Otium is open, close it and try again.", true);
             return 1;
         }
     }
@@ -79,8 +80,26 @@ static unsafe class Program
     }
 
     // ------------------------------------------------------------ installing
+    /// Nobody sees a quiet update fail, so the app finds a line about it next to the download and tells it.
+    static void Leave_Word(string why)
+    {
+        try { var dir = Path.GetDirectoryName(Me)!; if (File.Exists(Path.Combine(dir, "ready.json"))) File.WriteAllText(Path.Combine(dir, "problem.txt"), why); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+    /// The small build carries no texts for Windows' own errors, only their names, and those help nobody.
+    static string Why(Exception e) => (e.HResult & 0xFFFF, e.Message.Contains(' ')) switch
+    {
+        (32 or 33, _) => "Another program is using one of Otium's files.",
+        (5, _) when e is IOException or UnauthorizedAccessException => "Windows did not allow Otium's files to be replaced. Another program may be using them.",
+        (39 or 112, _) => "There is not enough room on the disk.",
+        (_, true) => e.Message,
+        _ => $"Windows reported error {e.HResult:X8}."
+    };
     static int Install(bool quiet, bool open)
     {
+        // The Start menu opens the app inside its own folder, and whatever the app starts begins there too. Windows moves no folder that a program stands in,
+        // so an installer that stayed there would block itself.
+        Environment.CurrentDirectory = Path.GetTempPath();
         using var pack = Open(out var version, out var total, out var count) ?? throw new Exception("This installer is not complete. Download it again.");
         if (Environment.OSVersion.Version.Build < 19041) throw new Exception("Otium needs Windows 10 version 2004 or newer.");
         var update = File.Exists(Path.Combine(Home, Exe)); var icon = true;
@@ -90,7 +109,7 @@ static unsafe class Program
         void Work(Action<int> at)
         {
             try { Unpack(pack, count, total, at); Register(version, total, !update && icon && !quiet); ok = true; }
-            catch (Exception e) { why = e.Message; }
+            catch (Exception e) { why = Why(e); }
         }
         if (quiet) Work(_ => { }); else Box.Progress(Name + " Setup", update ? "Updating" : "Installing", Work);
         if (!ok) throw new Exception(why ?? "The files could not be written.");
@@ -117,9 +136,9 @@ static unsafe class Program
         }
         File.WriteAllBytes(Path.Combine(next, "Uninstall.exe"), Program_Only());
         CloseApp(Home); at(97);
-        if (Directory.Exists(Home)) Retry(() => Directory.Move(Home, old));
-        try { Retry(() => Directory.Move(next, Home)); }
-        catch { if (Directory.Exists(old) && !Directory.Exists(Home)) Directory.Move(old, Home); throw; }
+        if (Directory.Exists(Home)) Shift(Home, old);
+        try { Shift(next, Home); }
+        catch { if (Directory.Exists(old) && !File.Exists(Path.Combine(Home, Exe))) Shift(old, Home); throw; }
         try { Clear(old); } catch { }                   // a file still in use goes with the next update
         at(100);
     }
@@ -130,7 +149,16 @@ static unsafe class Program
         if (!Path.GetFileName(dir).StartsWith(Name, StringComparison.Ordinal)) throw new Exception("Refusing to delete " + dir);
         Retry(() => Directory.Delete(dir, true));
     }
-    static void Retry(Action a) { for (var i = 0; ; i++) try { a(); return; } catch (Exception) when (i < 24) { Thread.Sleep(250); } }
+    static void Retry(Action a, int times = 24) { for (var i = 0; ; i++) try { a(); return; } catch (Exception) when (i < times) { Thread.Sleep(250); } }
+    /// Moves a folder. When some other program stands in it (a browser or a terminal opened from the app), what is inside moves instead, all of it or nothing.
+    static void Shift(string from, string to)
+    {
+        if (!Directory.Exists(to)) try { Retry(() => Directory.Move(from, to), 6); return; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        Directory.CreateDirectory(to); var moved = new List<string>();
+        try { foreach (var x in Directory.GetFileSystemEntries(from)) { var name = Path.GetFileName(x); Retry(() => Directory.Move(x, Path.Combine(to, name))); moved.Add(name); } }
+        catch { foreach (var name in moved) Directory.Move(Path.Combine(to, name), Path.Combine(from, name)); throw; }
+        try { Directory.Delete(from); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
     static bool closed;                                 // a window was open and had to go
     static void CloseApp(string home)
     {

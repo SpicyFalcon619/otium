@@ -255,7 +255,6 @@ public sealed partial class TitleView : UserControl, IScreen
             for (var n = 1; n <= 10; n++)
             {
                 var v = n; var b = new Button { Content = n.ToString(), Width = 36, Height = 36, Padding = new(0), CornerRadius = new(18), BorderThickness = new(0), FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
-                b.Resources["ButtonBackgroundPointerOver"] = b.Resources["ButtonBackgroundPressed"] = full; b.Resources["ButtonForegroundPointerOver"] = b.Resources["ButtonForegroundPressed"] = dark;
                 Called(b, $"Rate it {n} of 10"); ToolTipService.SetToolTip(b, null); b.PointerEntered += (_, _) => { Fill(v, true); Motion.Spring(b, 1.14f); }; b.PointerExited += (_, _) => Motion.Spring(b, 1, 0.8f); b.GotFocus += (_, _) => { if (b.FocusState == FocusState.Keyboard) Fill(v, true); }; b.LostFocus += (_, _) => Fill(d.MyRating, false);
                 b.Click += (_, _) => { Motion.Pop(b); Do(new Ask { Op = "set", Rating = Math.Round(d.MyRating) == v ? 0 : v }, Math.Round(d.MyRating) == v ? "Rating removed" : $"You gave it {v}"); }; dots.Add(b); rate.Children.Add(b);
             }

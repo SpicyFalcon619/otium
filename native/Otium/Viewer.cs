@@ -86,7 +86,7 @@ public sealed partial class Viewer : UserControl, IOver
                 var b = new byte[12]; using (var f = File.OpenRead(src)) f.ReadExactly(b); var ext = b[0] == 0x89 ? ".png" : b[0] == (byte)'R' && b[8] == (byte)'W' ? ".webp" : ".jpg";
                 var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Otium"); Directory.CreateDirectory(dir);
                 var clean = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? ' ' : c)).Trim(); var to = Path.Combine(dir, $"{clean} {at + 1}{ext}"); File.Copy(src, to, true);
-                if (!wall) { MainWindow.Now.Say("Saved in your Pictures, in the folder Otium", () => { System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{to}\""); return Task.CompletedTask; }, "Show it"); return; }
+                if (!wall) { MainWindow.Now.Say("Saved in your Pictures, in the folder Otium", () => { Look.Folder(to, true); return Task.CompletedTask; }, "Show it"); return; }
                 MainWindow.Now.Say(SystemParametersInfoW(20, 0, to, 3) != 0 ? "This is your wallpaper now" : "Windows did not take this picture as a wallpaper");
             }
             catch (IOException e) { MainWindow.Now.Say("It could not be saved: " + e.Message); }

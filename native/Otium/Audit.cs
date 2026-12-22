@@ -1,0 +1,256 @@
+#if DEBUG
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.WindowsRuntime;
+using System.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.Foundation;
+using Windows.Graphics.Imaging;
+
+namespace Otium;
+
+/// Test builds only. Set EH_AUDIT to a folder: the app walks through its own screens, puts every control into each of its states, takes a real picture
+/// and writes down what cannot be read, what does not react to the mouse, what is cut off and what lies on top of something else.
+public sealed partial class MainWindow
+{
+    sealed record Pic(byte[] Px, int W, int H, double Scale);
+    readonly Dictionary<string, (int N, string Line)> faults = []; string folder = ""; int looked; readonly HashSet<string> kindsSeen = [];
+
+    async Task Tour(string where)
+    {
+        folder = where; Directory.CreateDirectory(folder); var only = Environment.GetEnvironmentVariable("EH_AUDIT_ONLY")?.Split(','); var kinds = Environment.GetEnvironmentVariable("EH_AUDIT_KINDS")?.Split(',') ?? ["movie", "tv", "anime", "game", "manga", "book", "music"];
+        if (Environment.GetEnvironmentVariable("EH_AUDIT_SIZE")?.Split('x') is [var w, var h]) { var k = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0; AppWindow.Resize(new((int)(int.Parse(w) * k), (int)(int.Parse(h) * k))); }
+        async Task Part(string name, Func<Task> go) { if (only is not null && !only.Contains(name)) return; try { await go(); } catch (Exception e) { Note("broke", name, name + ": " + e.GetType().Name + " " + e.Message + " " + e.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains("MainWindow"))?.Trim()); } }
+        async Task Clean() { foreach (var p in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot)) p.IsOpen = false; Shut(); while (past.Count > 0) Back(); await Task.Delay(500); }
+        async Task Find(string q) { Push(new SearchView("")); await Task.Delay(700); Under<TextBox>(view!).First().Text = q; await Task.Delay(12000); }
+        await Task.Delay(4000);
+        // A tour that finds nothing must prove that it can: one button is spoiled on purpose, and that has to be noticed.
+        Say("Spoiled on purpose", () => Task.CompletedTask, "Cannot be read"); var ink = ToastButton.Foreground; ToastButton.Foreground = Toast.Background; await Task.Delay(900); await Look_("self"); ToastButton.Foreground = ink; Quiet(); await Task.Delay(400);
+        var saw = faults.Any(f => f.Value.Line.Contains("Cannot be read")); faults.Clear(); if (!saw) Note("broke", "self", "the tour does not see a button whose text has the colour of its ground");
+        await Part("sections", async () => { foreach (var s in kinds.Prepend("home")) { Go(s); await Task.Delay(3500); await Walk(s, 2); } });
+        await Part("bar", async () =>
+        {
+            Go("home"); await Task.Delay(2500);
+            Say("Version 9.9.9 is ready. It goes in when you close the app", () => Task.CompletedTask, "Restart now"); await Task.Delay(900); await Look_("toast with a button");
+            Say("Brooklyn Nine-Nine is on your plan", () => Task.CompletedTask); await Task.Delay(900); await Look_("toast with undo"); Quiet(); await Task.Delay(500);
+        });
+        foreach (var src in new[] { "mine", "find" }) await Part("pages " + src, async () =>
+        {
+            foreach (var k in kinds)
+                {
+                    if ((await Engine.Get($"list?kind={k}&src={src}", Wire.Default.ListData))?.Tiles.FirstOrDefault(t => (t.Id ?? t.Key) is not null) is not { } t) continue;
+                    Page(t); await Task.Delay(9000); await Walk($"page {k} {src}", 7); await Clean();
+                }
+        });
+        await Part("people", async () =>
+        {
+            await Find("christopher nolan"); await Walk("search person", 1);
+            if (Under<ItemsRepeater>(view!).SelectMany(r => r.ItemsSource as IEnumerable<Row> ?? []).SelectMany(r => r.Tiles).FirstOrDefault(t => t.Key?.StartsWith("person") == true) is { } who) { Page(who); await Task.Delay(8000); await Walk("page person", 3); }
+            await Clean();
+        });
+        await Part("search", async () => { Push(new SearchView("")); await Task.Delay(1500); await Walk("search empty", 1); await Clean(); await Find("dark"); await Walk("search", 2); await Clean(); await Find("qqzzxxyy"); await Walk("search nothing", 1); await Clean(); });
+        await Part("lists", async () =>
+        {
+            foreach (var q in new[] { "kind=game&src=mine", "kind=movie&src=all" })
+            {
+                List(q); await Task.Delay(5000); await Walk("list " + q, 1);
+                if (Under<ComboBox>(view!).FirstOrDefault() is { } c) { c.IsDropDownOpen = true; await Task.Delay(700); await Look_("drop-down"); c.IsDropDownOpen = false; await Task.Delay(300); }
+                await Clean();
+            }
+        });
+        await Part("you", async () =>
+        {
+            Push(new ProfileView()); await Task.Delay(4000); await Walk("profile", 6);
+            if (Under<Button>(view!).FirstOrDefault(b => b.Flyout is not null) is { } g) { g.StartBringIntoView(); await Task.Delay(700); g.Flyout.ShowAt(g); await Task.Delay(700); await Look_("goal box"); g.Flyout.Hide(); }
+            await Clean(); Accounts(); await Task.Delay(3000); await Walk("accounts", 4);
+            foreach (var r in Under<AccountRow>(view!).ToList()) { r.Expand(); r.StartBringIntoView(new() { VerticalAlignmentRatio = 0.2, AnimationDesired = false }); await Task.Delay(500); await Look_("account " + (Under<TextBlock>(r).FirstOrDefault()?.Text ?? "")); }
+            await Clean();
+        });
+        await Part("boxes", async () =>
+        {
+            Go("home"); await Task.Delay(2500);
+            void Hide() { foreach (var p in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot)) foreach (var d in Under<ContentDialog>(p.Child).Prepend(p.Child as ContentDialog)) d?.Hide(); }
+            News(new UpdateData { Now = "9.9.9", News = ["- Something is better now, and this line is long enough to need a second one in a box of this width.", "- Another thing."] }); await Task.Delay(1200); await Look_("dialog news"); Hide(); await Task.Delay(700);
+            _ = Sure("Take it out of your library?", "It stays on your other sites. You can add it again at any time.", "Take it out"); await Task.Delay(1200); await Look_("dialog question"); Hide(); await Task.Delay(700);
+            var m = Look.Menu(new Tile { Title = "Something", Kind = "movie", Key = "tmdb-movie-1" }); m.ShowAt(Root, new Point(300, 200)); await Task.Delay(700); await Look_("menu"); m.Hide(); await Task.Delay(400);
+            var tip = new ToolTip { Content = "Your profile and accounts" }; ToolTipService.SetToolTip(Drag, tip); tip.IsOpen = true; await Task.Delay(600); await Look_("tooltip"); tip.IsOpen = false; ToolTipService.SetToolTip(Drag, null);
+        });
+        await Part("viewer", async () =>
+        {
+            var all = Enumerable.Range(1, 3).Select(n => new Tile { Title = "Picture " + n, Poster = "https://image.tmdb.org/t/p/w500/x.jpg", Url = "https://image.tmdb.org/t/p/w500/x.jpg" }).ToList();
+            Viewer.Open(all, all[1], "Pictures"); await Task.Delay(1500); await Look_("viewer"); Shut(); await Task.Delay(400);
+        });
+        await Part("welcome", async () =>
+        {
+            await Clean(); Bar.Visibility = Visibility.Collapsed; Host.Children.Clear(); Put(new WelcomeView()); await Task.Delay(6000); await Look_("welcome 1");
+            foreach (var n in new[] { "welcome 2", "welcome 3" }) { if (Under<Button>(view!).FirstOrDefault(b => b.Content is string s && s is "Begin" or "Continue" or "Next" or "Start" || Equals(b.Style, Look.Of("Act"))) is { } go) Press(go); await Task.Delay(6000); await Walk(n, 2); }
+            Bar.Visibility = Visibility.Visible;
+        });
+        var text = new StringBuilder().AppendLine($"{looked} pictures, {kindsSeen.Count} kinds of control: {string.Join(", ", kindsSeen.Order())}");
+        foreach (var g in faults.OrderBy(f => f.Key)) text.AppendLine($"{g.Value.N,4}x {g.Value.Line}");
+        await File.WriteAllTextAsync(Path.Combine(folder, "report.txt"), text.ToString()); TerminateProcess(GetCurrentProcess(), 0);
+    }
+
+    static IEnumerable<T> Under<T>(DependencyObject? at) where T : DependencyObject
+    {
+        if (at is null) yield break;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++) { var c = VisualTreeHelper.GetChild(at, i); if (c is T t) yield return t; foreach (var d in Under<T>(c)) yield return d; }
+    }
+    void Note(string what, string key, string line) { var k = what + "|" + key; faults[k] = faults.TryGetValue(k, out var was) ? (was.N + 1, was.Line) : (1, $"{what}: {line}"); }
+
+    /// A screen from top to bottom.
+    async Task Walk(string name, int steps)
+    {
+        await Look_(name);
+        var s = Under<ScrollViewer>(view).FirstOrDefault(v => v.ScrollableHeight > 20 && v.ActualHeight > 300);
+        for (var i = 1; i < steps && s is not null && s.VerticalOffset < s.ScrollableHeight - 5; i++) { s.ChangeView(null, s.VerticalOffset + s.ViewportHeight * 0.82, null, true); await Task.Delay(1500); await Look_($"{name} {i + 1}"); }
+    }
+
+    async Task Look_(string name)
+    {
+        looked++; var pops = VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Where(p => p.Child is FrameworkElement { ActualWidth: > 20 }).ToList();
+        if (pops.Count > 0) { await Pop(name, pops); return; }
+        UIElement stage = over is not null ? Above : Root; var parts = All(stage).ToList();
+        var ctl = parts.OfType<Control>().Where(c => Moves(c) && In(c, stage)).ToList();
+        foreach (var c in ctl) kindsSeen.Add(c.GetType().Name);
+        var rest = await Shoot(); await Save(rest, name); Words_(name, parts, stage, rest);
+        foreach (var state in new[] { "PointerOver", "Pressed", "Focused" })
+        {
+            var mine = ctl.Where(c => Has(c, state)).ToList(); if (mine.Count == 0) continue;
+            foreach (var c in mine) To(c, state);
+            await Task.Delay(420); var now = await Shoot(); await Save(now, $"{name} - {state}");
+            foreach (var c in mine) Compare(name, c, state, rest, now, Box(c, stage));
+            foreach (var c in mine) To(c, null);
+        }
+        await Task.Delay(420); var end = await Shoot();
+        foreach (var c in ctl.Where(c => c is not (TextBox or PasswordBox))) if (Far(rest, end, Box(c, stage)) is > 1.5 and < 90) Note("stays lit", Who(c), $"{Who(c)} after the mouse has left ({name})");
+    }
+    static bool Moves(Control c) => c is ButtonBase or ToggleSwitch or ComboBox or TextBox or PasswordBox or MenuFlyoutItemBase or ComboBoxItem or Slider && c is not (RepeatButton or MenuFlyoutSeparator) && c.IsEnabled && !ReferenceEquals(c.Style, Look.Of("TileButton"));
+    static bool Has(Control c, string state) => c is TextBox or PasswordBox ? state != "Pressed" : state != "Focused" || c is ComboBox;
+    static void To(Control c, string? state)
+    {
+        if (state is null && c is TextBox or PasswordBox or ComboBox) VisualStateManager.GoToState(c, c.FocusState == FocusState.Unfocused ? "Unfocused" : "Focused", false);
+        VisualStateManager.GoToState(c, state ?? "Normal", false);
+        if (c is ToggleButton { IsChecked: true } and not RadioButton) VisualStateManager.GoToState(c, "Checked" + state, false);
+        if (c is ComboBoxItem { IsSelected: true }) VisualStateManager.GoToState(c, "Selected" + state, false);
+    }
+    void Compare(string name, Control c, string state, Pic rest, Pic now, Rect r)
+    {
+                var (a, b) = (Read(rest, r), Read(now, r)); if (a is null || b is null) return; var who = Who(c);
+                if (b.Value.Ink < 3 && a.Value.Ink >= 2) Note("cannot be read", who + state, $"{who}, {state}: text contrast {a.Value.Ink:0.0} becomes {b.Value.Ink:0.0} on {Hex(b.Value.Ground)} ({name})");
+                else if (state != "Focused" && Far(rest, now, r) < 1.2) Note("does not react", who + state, $"{who}, {state} ({name})");
+                if (Math.Abs(Lum(a.Value.Ground) - Lum(b.Value.Ground)) > 0.45) Note("jumps", who + state, $"{who}, {state}: {Hex(a.Value.Ground)} turns into {Hex(b.Value.Ground)} ({name})");
+                if (Blue(now, r) > 0.01 && Blue(rest, r) <= 0.01) Note("Windows blue", who + state, $"{who}, {state} ({name})");
+    }
+    /// Menus, lists that drop down, dialogs and hints are windows of their own: every piece is drawn by itself, on the ground these have.
+    async Task Pop(string name, List<Popup> pops)
+    {
+        foreach (var p in pops) await Save(await Alone((FrameworkElement)p.Child), name + (p == pops[0] ? "" : " b"));
+        var parts = pops.SelectMany(p => All(p.Child)).ToList(); var ctl = parts.OfType<Control>().Where(c => Moves(c) && c.ActualWidth > 4 && Seen_(c) > 0.12).ToList(); var rest = new Dictionary<Control, Pic>();
+        foreach (var c in ctl) { kindsSeen.Add(c.GetType().Name); rest[c] = await Alone(c); }
+        foreach (var t in parts.OfType<TextBlock>().Where(t => !string.IsNullOrWhiteSpace(t.Text) && t.ActualWidth > 2 && Seen_(t) > 0.12 && Up<Control>(t)?.IsEnabled != false))
+        {
+            var says = t.Text.Length > 34 ? t.Text[..34] : t.Text; if (t.IsTextTrimmed) Note("cut short", name + says, $"\"{says}\" ({name})");
+            if (Up<ButtonBase>(t) is null && await Alone(t) is { } x && Read(x, new(0, 0, t.ActualWidth, t.ActualHeight)) is { } y && y.Ink < 4.5) Note("faint words", name + says, $"\"{says}\" {t.FontSize:0.#}px, contrast {y.Ink:0.0} on {Hex(y.Ground)} ({name})");
+        }
+        foreach (var state in new[] { "PointerOver", "Pressed", "Focused" })
+        {
+            var mine = ctl.Where(c => Has(c, state)).ToList(); if (mine.Count == 0) continue; foreach (var c in mine) To(c, state); await Task.Delay(420);
+            await Save(await Alone((FrameworkElement)pops[0].Child), $"{name} - {state}"); foreach (var c in mine) Compare(name, c, state, rest[c], await Alone(c), new(0, 0, c.ActualWidth, c.ActualHeight)); foreach (var c in mine) To(c, null);
+        }
+    }
+    static async Task<Pic> Alone(FrameworkElement e)
+    {
+        var t = new RenderTargetBitmap(); await t.RenderAsync(e); var px = (await t.GetPixelsAsync()).ToArray(); byte[] ground = [0x22, 0x1C, 0x1C];
+        for (var i = 0; i + 3 < px.Length; i += 4) { var a = 255 - px[i + 3]; for (var c = 0; c < 3; c++) px[i + c] = (byte)Math.Min(255, px[i + c] + ground[c] * a / 255); px[i + 3] = 255; }
+        return new(px, t.PixelWidth, t.PixelHeight, e.XamlRoot.RasterizationScale);
+    }
+
+    /// Words in their normal state: readable, whole, inside what holds them, not on top of other words.
+    void Words_(string name, List<DependencyObject> parts, UIElement stage, Pic pic)
+    {
+        var words = parts.OfType<TextBlock>().Where(t => !string.IsNullOrWhiteSpace(t.Text) && t.ActualWidth > 2 && In(t, stage) && Seen_(t) > 0.12 && Up<Control>(t)?.IsEnabled != false && t.FontSize != 54 && !(Up<Hero>(t) is not null && Up<ScrollViewer>(t) is { VerticalOffset: > 0 })).ToList();      // initials under a missing face are only decoration, and the banner fades as it leaves
+        foreach (var t in words)
+        {
+            var r = Box(t, stage); var tile = Up<Button>(t) is { } b && ReferenceEquals(b.Style, Look.Of("TileButton")); var says = t.Text.Length > 34 ? t.Text[..34] : t.Text; var big = t.FontSize >= 22 || t.Text is [> '\uE000' and < '\uF8FF'];
+            if (!tile || t.Opacity > 0.2) if (Read(pic, r) is { } x && x.Ink < (big ? 3 : 4.5)) Note("faint words", name + says, $"\"{says}\" {t.FontSize:0.#}px, contrast {x.Ink:0.0} on {Hex(x.Ground)} ({name})");
+            if (t.IsTextTrimmed && !tile) Note("cut short", name + says, $"\"{says}\" ({name})");
+            if (Up<ButtonBase>(t) is { } h && !tile) { var o = Box(h, stage); if (r.Left < o.Left - 1 || r.Right > o.Right + 1 || r.Top < o.Top - 1 || r.Bottom > o.Bottom + 1) Note("sticks out", name + says, $"\"{says}\" of its button ({name})"); }
+            if (r.Right > ((FrameworkElement)stage).ActualWidth + 1 && Across(t) is null) Note("leaves the window", name + says, $"\"{says}\" ({name})");
+        }
+        var free = words.Where(t => !(Up<Button>(t) is { } b && ReferenceEquals(b.Style, Look.Of("TileButton")))).Select(t => (t, r: Box(t, stage))).ToList();
+        for (var i = 0; i < free.Count; i++) for (var j = i + 1; j < free.Count; j++)
+        {
+            var (a, b) = (free[i].r, free[j].r); var w = Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left); var h = Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Top, b.Top);
+            if (w > 4 && h > 6 && !Inside(free[i].t, Bar) && !Inside(free[j].t, Bar)) Note("words on words", name + free[i].t.Text + free[j].t.Text, $"\"{free[i].t.Text}\" and \"{free[j].t.Text}\" by {w:0}x{h:0} ({name})");
+        }
+        foreach (var c in parts.OfType<Control>().Where(c => c is ToggleSwitch or ProgressBar or RadioButton or CheckBox or Slider && In(c, stage))) if (Blue(pic, Box(c, stage)) > 0.01) Note("Windows blue", Who(c), $"{Who(c)}, at rest ({name})");
+    }
+
+    static IEnumerable<DependencyObject> All(DependencyObject at) { yield return at; if (at is UIElement { Visibility: Visibility.Collapsed }) yield break; for (var i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++) foreach (var d in All(VisualTreeHelper.GetChild(at, i))) yield return d; }
+    static T? Up<T>(DependencyObject at) where T : DependencyObject { for (var p = VisualTreeHelper.GetParent(at); p is not null; p = VisualTreeHelper.GetParent(p)) if (p is T t) return t; return null; }
+    static ScrollViewer? Across(DependencyObject at) { for (var p = Up<ScrollViewer>(at); p is not null; p = Up<ScrollViewer>(p)) if (p.HorizontalScrollMode != ScrollMode.Disabled) return p; return null; }
+    static double Seen_(UIElement e) { var o = e.Opacity; for (var p = VisualTreeHelper.GetParent(e); p is not null; p = VisualTreeHelper.GetParent(p)) if (p is UIElement u) { if (u.Visibility == Visibility.Collapsed) return 0; o *= u.Opacity; } return o; }
+    /// A text that is centred or set to the right says only how wide its letters are, not where they stand in the room it has.
+    static Rect Box(FrameworkElement e, UIElement stage) => e.TransformToVisual(stage).TransformBounds(new(0, 0, e is TextBlock { TextAlignment: not TextAlignment.Left } ? Math.Max(e.ActualWidth, LayoutInformation.GetLayoutSlot(e).Width - e.Margin.Left - e.Margin.Right) : e.ActualWidth, e.ActualHeight));
+    /// Wholly on screen, and not under the bar at the top or scrolled out of its row.
+    bool In(FrameworkElement e, UIElement stage)
+    {
+        if (e.ActualWidth < 4 || Seen_(e) < 0.12) return false; var r = Box(e, stage); var s = (FrameworkElement)stage;
+        if (r.Left < 0 || r.Top < 0 || r.Right > s.ActualWidth + 40 || r.Bottom > s.ActualHeight) return false;
+        if (ReferenceEquals(stage, Root) && !Inside(e, Bar) && !Inside(e, Toast) && (r.Top < 52 || Toast.Visibility == Visibility.Visible && r.Bottom > Root.ActualHeight - 90)) return false;
+        for (var p = Up<ScrollViewer>(e); p is not null; p = Up<ScrollViewer>(p)) { var v = Box(p, stage); if (r.Left < v.Left - 1 || r.Right > v.Right + 1 || r.Top < v.Top - 1 || r.Bottom > v.Bottom + 1) return false; }
+        return true;
+    }
+    static string Who(Control c)
+    {
+        var style = new[] { "Act", "Small", "Link", "Icon", "Tab", "Pill", "Field" }.FirstOrDefault(s => ReferenceEquals(c.Style, Look.Of(s)));
+        var says = c switch { ContentControl { Content: string s } => s, ToggleSwitch t => t.OnContent as string ?? "", TextBox b => b.PlaceholderText, MenuFlyoutItem m => m.Text, _ => "" }; if (says is [> '\uE000' and < '\uF8FF']) says = Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(c);
+        return $"{c.GetType().Name} {style} \"{(says.Length > 30 ? says[..30] : says)}\"";
+    }
+
+    /* ------------------------------------------------ pixels */
+    static double Lum((byte R, byte G, byte B) c) { static double L(byte v) { var x = v / 255.0; return x <= 0.03928 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4); } return 0.2126 * L(c.R) + 0.7152 * L(c.G) + 0.0722 * L(c.B); }
+    static string Hex((byte R, byte G, byte B) c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+    static (int X0, int Y0, int X1, int Y1) Cut(Pic p, Rect r) => (Math.Max(0, (int)(r.Left * p.Scale) + 1), Math.Max(0, (int)(r.Top * p.Scale) + 1), Math.Min(p.W, (int)(r.Right * p.Scale) - 1), Math.Min(p.H, (int)(r.Bottom * p.Scale) - 1));
+    /// The colour most of it has, and how well the strongest part of the writing stands out from that.
+    static (double Ink, (byte R, byte G, byte B) Ground)? Read(Pic p, Rect r)
+    {
+        var (x0, y0, x1, y1) = Cut(p, r); if (x1 - x0 < 4 || y1 - y0 < 4) return null; var bins = new Dictionary<int, (int N, int R, int G, int B)>();
+        for (var y = y0; y < y1; y++) for (var x = x0; x < x1; x++) { var i = (y * p.W + x) * 4; int b = p.Px[i], g = p.Px[i + 1], d = p.Px[i + 2]; var k = d >> 4 << 8 | g >> 4 << 4 | b >> 4; var v = bins.GetValueOrDefault(k); bins[k] = (v.N + 1, v.R + d, v.G + g, v.B + b); }
+        var most = bins.Values.MaxBy(v => v.N); (byte, byte, byte) ground = ((byte)(most.R / most.N), (byte)(most.G / most.N), (byte)(most.B / most.N)); var l = Lum(ground);
+        var need = Math.Clamp((x1 - x0) * (y1 - y0) / 250, 4, 10); var got = 0; foreach (var (c, n) in bins.Values.Select(v => (c: Ratio(l, Lum(((byte)(v.R / v.N), (byte)(v.G / v.N), (byte)(v.B / v.N)))), v.N)).OrderByDescending(v => v.c)) { got += n; if (got >= need) return (c, ground); }
+        return (1, ground);
+    }
+    static double Ratio(double a, double b) => (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+    static double Far(Pic a, Pic b, Rect r) { var (x0, y0, x1, y1) = Cut(a, r); double sum = 0; var n = 0; for (var y = y0; y < y1; y++) for (var x = x0; x < x1; x++) { var i = (y * a.W + x) * 4; if (i + 2 >= b.Px.Length) continue; sum += Math.Abs(a.Px[i] - b.Px[i]) + Math.Abs(a.Px[i + 1] - b.Px[i + 1]) + Math.Abs(a.Px[i + 2] - b.Px[i + 2]); n++; } return n == 0 ? 99 : sum / n / 3; }
+    static double Blue(Pic p, Rect r) { var (x0, y0, x1, y1) = Cut(p, r); int n = 0, all = 0; for (var y = y0; y < y1; y++) for (var x = x0; x < x1; x++) { var i = (y * p.W + x) * 4; int b = p.Px[i], g = p.Px[i + 1], d = p.Px[i + 2]; all++; if (b > 150 && b - d > 90 && g > 90) n++; } return all == 0 ? 0 : (double)n / all; }
+
+    async Task<Pic> Shoot()
+    {
+        var scale = Root.XamlRoot.RasterizationScale;
+        var h = WinRT.Interop.WindowNative.GetWindowHandle(this); GetWindowRect(h, out var o); var at = new P(); ClientToScreen(h, ref at); int w = o.Right - o.Left, e = o.Bottom - o.Top, dx = at.X - o.Left, dy = at.Y - o.Top;
+        var all = await Task.Run(() =>
+        {
+            var info = new Info { Size = 40, W = w, H = -e, Planes = 1, Bits = 32 }; var dc = CreateCompatibleDC(0); var bmp = CreateDIBSection(dc, ref info, 0, out var bits, 0, 0); var was = SelectObject(dc, bmp); PrintWindow(h, dc, 2);
+            var b = new byte[w * e * 4]; Marshal.Copy(bits, b, 0, b.Length); SelectObject(dc, was); DeleteObject(bmp); DeleteDC(dc); return b;
+        });
+        int cw = (int)Math.Round(Root.ActualWidth * scale), ch = (int)Math.Round(Root.ActualHeight * scale); var cut = new byte[cw * ch * 4];
+        for (var y = 0; y < ch && y + dy < e; y++) Array.Copy(all, ((y + dy) * w + dx) * 4, cut, y * cw * 4, Math.Min(cw, w - dx) * 4); for (var i = 3; i < cut.Length; i += 4) cut[i] = 255;
+        return new(cut, cw, ch, scale);
+    }
+    async Task Save(Pic p, string name)
+    {
+        if (p.W == 0 || p.H == 0) return;
+        using var s = new Windows.Storage.Streams.InMemoryRandomAccessStream(); var enc = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, s);
+        enc.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, (uint)p.W, (uint)p.H, 96, 96, p.Px); await enc.FlushAsync(); s.Seek(0); var b = new byte[s.Size]; await s.ReadAsync(b.AsBuffer(), (uint)s.Size, Windows.Storage.Streams.InputStreamOptions.None);
+        await File.WriteAllBytesAsync(Path.Combine(folder, $"{looked:000} {string.Concat(name.Select(c => char.IsLetterOrDigit(c) || c is ' ' or '-' ? c : '_'))}.jpg"), b);
+    }
+    struct P { public int X, Y; } struct Edge { public int Left, Top, Right, Bottom; } struct Info { public int Size, W, H; public short Planes, Bits; public int Kind, Bytes, Px, Py, Used, Main; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(nint h, out Edge r); [DllImport("user32.dll")] static extern bool ClientToScreen(nint h, ref P p); [DllImport("user32.dll")] static extern bool PrintWindow(nint h, nint dc, uint how);
+    [DllImport("gdi32.dll")] static extern nint CreateCompatibleDC(nint dc); [DllImport("gdi32.dll")] static extern nint CreateDIBSection(nint dc, ref Info i, uint use, out nint bits, nint s, uint o); [DllImport("gdi32.dll")] static extern nint SelectObject(nint dc, nint o); [DllImport("gdi32.dll")] static extern bool DeleteObject(nint o); [DllImport("gdi32.dll")] static extern bool DeleteDC(nint dc);
+}
+#endif

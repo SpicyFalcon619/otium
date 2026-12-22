@@ -16,7 +16,7 @@ public sealed partial class Look : ResourceDictionary
     // These arrive from Windows as "some object". Ahead-of-time compiling would drop their descriptions, and every cast to them would fail.
     [DynamicDependency(All, typeof(Style)), DynamicDependency(All, typeof(DataTemplate)), DynamicDependency(All, typeof(FontFamily)), DynamicDependency(All, typeof(SolidColorBrush))]
     [DynamicDependency(All, typeof(Image)), DynamicDependency(All, typeof(Border)), DynamicDependency(All, typeof(Grid)), DynamicDependency(All, typeof(StackPanel)), DynamicDependency(All, typeof(Microsoft.UI.Xaml.Shapes.Ellipse)), DynamicDependency(All, typeof(MenuFlyoutItem)), DynamicDependency(All, typeof(MenuFlyoutSubItem))]
-    [DynamicDependency(All, typeof(Button)), DynamicDependency(All, typeof(RadioButton)), DynamicDependency(All, typeof(TextBox)), DynamicDependency(All, typeof(PasswordBox)), DynamicDependency(All, typeof(ScrollViewer))]
+    [DynamicDependency(All, typeof(Button)), DynamicDependency(All, typeof(ToggleButton)), DynamicDependency(All, typeof(ControlTemplate)), DynamicDependency(All, typeof(RadioButton)), DynamicDependency(All, typeof(TextBox)), DynamicDependency(All, typeof(PasswordBox)), DynamicDependency(All, typeof(ScrollViewer))]
     [DynamicDependency(All, typeof(Microsoft.UI.Windowing.OverlappedPresenter)), DynamicDependency(All, typeof(Windows.Storage.StorageFile))]
     public Look() => InitializeComponent();
     const DynamicallyAccessedMemberTypes All = DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors;
@@ -50,7 +50,6 @@ public sealed partial class Look : ResourceDictionary
         if (t.CanAdd && t.Shape is not ("thumb" or "round") && Cover((UIElement)sender) is { } cover && !cover.Children.OfType<Button>().Any())
         {
             var plus = new Button { Style = Of("Icon"), Width = 36, Height = 36, CornerRadius = new(18), Content = "\uE710", FontSize = 14, IsTabStop = false, Background = new SolidColorBrush(Microsoft.UI.Colors.White), Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 11, 11, 14)), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(8) };
-            plus.Resources["ButtonForegroundPointerOver"] = plus.Resources["ButtonForegroundPressed"] = plus.Foreground; plus.Resources["ButtonBackgroundPointerOver"] = plus.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 180, 84));
             var what = t.Kind == "music" ? "Save it" : t.Kind == "game" ? "Add to wishlist" : "Add to plan"; ToolTipService.SetToolTip(plus, what); Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(plus, what);
             plus.Click += (_, _) => { cover.Children.Remove(plus); _ = Quick(t, new Ask { Op = "add" }); };
             cover.Children.Add(plus); Otium.Motion.FadeIn(plus, 160);
@@ -84,6 +83,11 @@ public sealed partial class Look : ResourceDictionary
     void OnTileMenu(UIElement sender, ContextRequestedEventArgs e)
     {
         if (At(sender) is not { IsTitle: true } t) return;
+        var m = Menu(t); if (e.TryGetPosition(sender, out var at)) m.ShowAt(sender, at); else m.ShowAt((FrameworkElement)sender);
+        e.Handled = true;
+    }
+    public static MenuFlyout Menu(Tile t)
+    {
         var m = new MenuFlyout(); void Item(MenuFlyoutItemBase i) => m.Items.Add(i);
         MenuFlyoutItem One(string text, Action go) { var i = new MenuFlyoutItem { Text = text }; i.Click += (_, _) => go(); return i; }
         Item(One("Open", () => MainWindow.Now.Page(t)));
@@ -96,8 +100,7 @@ public sealed partial class Look : ResourceDictionary
             var rate = new MenuFlyoutSubItem { Text = "Rate it" }; for (var n = 10; n > 0; n--) { var v = n; rate.Items.Add(One(n.ToString(), () => _ = Quick(t, new Ask { Op = "set", Rating = v }, $"You gave {t.Title} {v}"))); } Item(rate);
         }
         if (!t.Mine && t.Key is not null) { Item(new MenuFlyoutSeparator()); Item(One("Not for me", async () => { await Engine.Post("do", new Ask { Op = "no", Key = t.Key }); MainWindow.Now.Stale(); MainWindow.Now.Say($"{t.Title} will not be suggested again", async () => await Engine.Post("do", new Ask { Op = "forget", Key = t.Key })); })); }
-        if (e.TryGetPosition(sender, out var at)) m.ShowAt(sender, at); else m.ShowAt((FrameworkElement)sender);
-        e.Handled = true;
+        return m;
     }
 
     public static async void Ready(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs e)
@@ -182,6 +185,12 @@ public sealed partial class Look : ResourceDictionary
     public static SolidColorBrush Ink(byte alpha) => new(Windows.UI.Color.FromArgb(alpha, 255, 255, 255));
     public static void Put(TextBlock b, string? s) { b.Text = s ?? ""; b.Visibility = string.IsNullOrEmpty(s) ? Visibility.Collapsed : Visibility.Visible; }
     public static void Show(UIElement e, bool on) => e.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+    /// Opens a folder in Explorer, or shows one file in it.
+    public static void Folder(string path, bool one = false)
+    {
+        if (one ? File.Exists(path) : Directory.Exists(path)) using (System.Diagnostics.Process.Start("explorer.exe", one ? $"/select,\"{path}\"" : $"\"{path}\"")) { }
+        else MainWindow.Now.Say("That folder is not there any more.");
+    }
     public static async void Browse(string? url)
     {
         if (Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "https" or "steam" or "spotify") await Launcher.LaunchUriAsync(u!);

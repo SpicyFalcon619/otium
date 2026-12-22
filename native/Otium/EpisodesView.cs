@@ -163,7 +163,7 @@ public sealed partial class EpisodesView : UserControl
         else if (!Seen(e))
         {
             var b = Look.Button(e.At == Done + 1 ? "I watched it" : "I watched up to here", "Act", () => Count(e.At)); var c = accent();
-            b.Background = new SolidColorBrush(c); b.Foreground = new SolidColorBrush(Color.FromArgb(255, 11, 11, 14)); b.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Color.FromArgb(225, c.R, c.G, c.B)); b.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Color.FromArgb(190, c.R, c.G, c.B)); b.Resources["ButtonForegroundPointerOver"] = b.Resources["ButtonForegroundPressed"] = b.Foreground;
+            b.Background = new SolidColorBrush(c); b.Foreground = new SolidColorBrush(Color.FromArgb(255, 11, 11, 14));
             acts.Children.Add(b);
         }
     }
@@ -208,8 +208,7 @@ public sealed partial class EpisodesView : UserControl
                 {
                     var l = Level(e.Score); var none = e.Score <= 0; var back = none ? Color.FromArgb(0x12, 255, 255, 255) : Steps[l]; var ink = new SolidColorBrush(l >= 3 && !none ? Color.FromArgb(255, 20, 14, 6) : Color.FromArgb(255, 255, 246, 232));
                     var b = new Button { Width = cell, Height = high, Padding = new(0), CornerRadius = new(4), BorderThickness = new(0), Background = new SolidColorBrush(back), Foreground = ink, Content = none ? "" : $"{e.Score:0.0}", FontSize = 13, FontWeight = FontWeights.SemiBold };
-                    b.Resources["ButtonBackgroundPointerOver"] = b.Resources["ButtonBackgroundPressed"] = b.Background; b.Resources["ButtonForegroundPointerOver"] = b.Resources["ButtonForegroundPressed"] = ink;
-                    if (Seen(e)) { b.BorderThickness = new(0, 0, 0, 3); b.BorderBrush = Look.Ink(255); b.Resources["ButtonBorderBrushPointerOver"] = b.Resources["ButtonBorderBrushPressed"] = b.BorderBrush; }
+                    if (Seen(e)) { b.BorderThickness = new(0, 0, 0, 3); b.BorderBrush = Look.Ink(255); }
                     Called(b, $"{p.Label}, episode {e.N}{(Veil(e) ? "" : $": {e.Title}")}{(none ? ", not rated yet" : $". {e.Score:0.0} of 10")}{(Seen(e) ? ". Seen" : "")}");
                     b.PointerEntered += (_, _) => Motion.Spring(b, 1.12f); b.PointerExited += (_, _) => Motion.Spring(b, 1, 0.8f);
                     b.Click += (_, _) => { ((RadioButton)tools.Children[0]).IsChecked = true; Season(p, e, false); }; row.Children.Add(b);

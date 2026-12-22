@@ -141,7 +141,7 @@ public sealed class Section { public List<Tile> Features { get; set; } = []; pub
 public sealed class AppState
 {
     public string Name { get; set; } = ""; public List<string> Kinds { get; set; } = []; public string Img { get; set; } = ""; public string Version { get; set; } = "";
-    public int Count { get; set; } public bool Fresh { get; set; } public bool Busy { get; set; } public bool Building { get; set; } public int Bad { get; set; }
+    public int Count { get; set; } public bool Fresh { get; set; } public bool Busy { get; set; } public bool Building { get; set; } public int Bad { get; set; } public string Home { get; set; } = "";
 }
 public sealed class ListData
 {
@@ -175,7 +175,7 @@ public sealed class Episode
 public sealed class UpdateData
 {
     public string State { get; set; } = ""; public string Version { get; set; } = ""; public string Notes { get; set; } = ""; public double Done { get; set; } public double Size { get; set; } public string Problem { get; set; } = "";
-    public bool Auto { get; set; } public string Channel { get; set; } = "stable"; public string Now { get; set; } = ""; public bool Fresh { get; set; } public List<string> News { get; set; } = [];
+    public bool Auto { get; set; } public string Channel { get; set; } = "stable"; public string Now { get; set; } = ""; public bool Fresh { get; set; } public List<string> News { get; set; } = []; public string Stuck { get; set; } = "";
 }
 public sealed class Figure { public string Label { get; set; } = ""; public double N { get; set; } public double Share { get; set; } [JsonPropertyName("note")] public string Hint { get; set; } = ""; public string Kind { get; set; } = ""; public int Done { get; set; } }
 public sealed class ProfileData

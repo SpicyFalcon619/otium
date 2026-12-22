@@ -41,7 +41,7 @@ public sealed partial class WelcomeView : UserControl, IScreen
     }
     static TextBlock Big(string t) => new() { Text = t, FontFamily = Look.Poster, FontSize = 72, LineHeight = 70, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextWrapping = TextWrapping.Wrap };
     static TextBlock Words(string t) => new() { Text = t, FontSize = 16, LineHeight = 25, Opacity = 0.86, TextWrapping = TextWrapping.Wrap };
-    Button Lead(string t, Action a) { var b = Look.Button(t, "Act", a); b.Background = new SolidColorBrush(Microsoft.UI.Colors.White); b.Foreground = new SolidColorBrush(Ground); b.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Color.FromArgb(225, 255, 255, 255)); b.Resources["ButtonForegroundPointerOver"] = b.Resources["ButtonForegroundPressed"] = b.Foreground; return b; }
+    Button Lead(string t, Action a) { var b = Look.Button(t, "Act", a); b.Background = new SolidColorBrush(Microsoft.UI.Colors.White); b.Foreground = new SolidColorBrush(Ground); return b; }
 
     void Hello()
     {

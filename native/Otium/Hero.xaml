@@ -6,7 +6,7 @@
         <Image x:Name="BackB" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"/>
       </Grid>
       <Rectangle><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop x:Name="L0" Offset="0" Color="#E60B0B0E"/><GradientStop x:Name="L1" Offset="0.36" Color="#990B0B0E"/><GradientStop x:Name="L2" Offset="0.72" Color="#000B0B0E"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
-      <Rectangle><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Offset="0" Color="#99000000"/><GradientStop Offset="0.18" Color="#00000000"/><GradientStop x:Name="B0" Offset="0.52" Color="#000B0B0E"/><GradientStop x:Name="B1" Offset="0.86" Color="#D90B0B0E"/><GradientStop x:Name="B2" Offset="1" Color="#FF0B0B0E"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+      <Rectangle><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Offset="0" Color="#CC000000"/><GradientStop Offset="0.07" Color="#8C000000"/><GradientStop Offset="0.22" Color="#00000000"/><GradientStop x:Name="B0" Offset="0.52" Color="#000B0B0E"/><GradientStop x:Name="B1" Offset="0.86" Color="#D90B0B0E"/><GradientStop x:Name="B2" Offset="1" Color="#FF0B0B0E"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
     </Grid>
     <Grid x:Name="Front" Margin="56,48,56,26">
       <Grid.ColumnDefinitions><ColumnDefinition x:Name="TextSide" Width="*" MaxWidth="640"/><ColumnDefinition x:Name="ArtSide" Width="*"/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>

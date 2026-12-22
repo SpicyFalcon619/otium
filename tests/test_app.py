@@ -4,6 +4,7 @@ Every test works in a new temporary folder and never asks the internet for anyth
 """
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -290,11 +291,30 @@ class Pictures(unittest.TestCase):
                     shown.append(False)
             self.assertEqual(shown, [False, True, False, False, True])
             images.path(old).write_bytes(grey)                      # kept by an earlier version
-            (images.DIR / "swept").unlink(missing_ok=True)
+            (images.DIR / "swept-2").unlink(missing_ok=True)
             with mock.patch.object(images, "_stand_in"):
                 images.sweep()
         self.assertFalse(images.path(old).exists())
         self.assertTrue(images.path("https://i.scdn.co/image/dark").exists())
+
+    def test_the_big_picture_never_goes_to_a_title_without_one(self):
+        def card(n, kind):
+            return {"key": f"deezer-{n}", "medium": kind, "title": f"T{n}", "creator": f"Maker {n}", "poster": f"https://cdn-images.dzcdn.net/images/cover/{n:032d}/1000x1000-0.jpg", "genres": [], "source": "X", "ids": {}, "s": 1.0}
+        images.DIR.mkdir(parents=True, exist_ok=True)
+        for kind in ("music", "book"):
+            cards = [card(n, kind) for n in range(1, 4)]
+            gone = images.path(images.small(cards[1]["poster"])).with_suffix(".none")
+            gone.touch()
+            self.addCleanup(gone.unlink, missing_ok=True)
+            got = [t["title"] for t in S.features(S.Page({"items": [], "sources": []}, cards, {}, {}), kind)]
+            self.assertEqual(sorted(got), ["T1", "T3"], kind)
+
+    def test_a_cover_deezer_does_not_have_is_known_by_where_it_sends_us(self):
+        """Its grey note comes in several sizes and forms. The large one was once shown as a cover."""
+        there = mock.Mock(status=302, headers={"Location": f"/images/cover/{images.EMPTY}/1000x1000-0.jpg"})
+        with mock.patch.object(images, "_ask", return_value=(there, b"")), self.assertRaises(images.Missing):
+            images._download("https://cdn-images.dzcdn.net/images/cover/abc/1000x1000-0.jpg")
+        self.assertTrue(all(len(h) == 32 and set(h) <= set("0123456789abcdef") for h in images.KNOWN.values()))
 
     def test_a_site_that_is_down_is_given_up_quickly_and_left_alone(self):
         import connectors as C
@@ -390,6 +410,17 @@ class Moving(unittest.TestCase):
 
 
 class Screens(Clean):
+    def test_every_button_of_the_window_has_something_behind_it(self):
+        """The app once asked for "open-data", which the engine never had: the button did nothing and nobody was told."""
+        root = Path(__file__).resolve().parent.parent
+        code = "".join(f.read_text(encoding="utf-8-sig") for f in (root / "native" / "Otium").glob("*.cs"))
+        asked = set(re.findall(r'(?:Engine|owner)\.(Post|Get)(?:<[^>]*>)?\(\$?"([a-z/-]+)', code))
+        asked |= {("Post", w) for w in re.findall(r'\bGo\("([a-z-]+)"', (root / "native" / "Otium" / "AccountsView.cs").read_text(encoding="utf-8-sig"))}
+        self.assertGreater(len(asked), 15)
+        there = {"Get": {k[5:] for k in tracker.READ}, "Post": {k[5:] for k in tracker.WRITE} | set(re.findall(r'p == "/api/([a-z/-]+)"', (root / "tracker.py").read_text(encoding="utf-8")))}
+        self.assertEqual([a for a in sorted(asked) if a[1] not in there[a[0]]], [])
+        self.assertTrue(Path(tracker.app_state()["home"]).is_absolute())
+
     def test_every_section_opens_on_an_empty_library(self):
         lib = core.load_json(core.LIBRARY)
         with mock.patch.object(catalog, "music_genres", return_value=[]):

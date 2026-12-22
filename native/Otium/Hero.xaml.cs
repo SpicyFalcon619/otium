@@ -141,8 +141,7 @@ public sealed partial class Hero : UserControl
     {
         if (Lead is null) return;
         var c = Accent; Lead.Background = new SolidColorBrush(c);
-        Lead.Resources["ButtonBackgroundPointerOver"] = new SolidColorBrush(Color.FromArgb(225, c.R, c.G, c.B)); Lead.Resources["ButtonBackgroundPressed"] = new SolidColorBrush(Color.FromArgb(190, c.R, c.G, c.B));
-        Lead.Foreground = new SolidColorBrush(Color.FromArgb(255, 11, 11, 14)); Lead.Resources["ButtonForegroundPointerOver"] = Lead.Resources["ButtonForegroundPressed"] = Lead.Foreground;
+        Lead.Foreground = new SolidColorBrush(Color.FromArgb(255, 11, 11, 14));
     }
 
     public void Sleep() { asleep = true; turn++; BackA.Source = BackB.Source = CoverArt.Source = Mark.Source = hold.Source = null; Strip.ItemsSource = null; Play(false); }

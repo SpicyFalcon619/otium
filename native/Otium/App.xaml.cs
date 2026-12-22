@@ -15,6 +15,7 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         if (!Alone()) { Environment.Exit(0); return; }
+        Environment.CurrentDirectory = Path.GetTempPath();      // whatever is started from here must not stand in the app's folder: an update could not replace it
         try { window = new MainWindow(); window.Activate(); }
         catch (Exception e) { Log(e.ToString()); throw; }
     }
