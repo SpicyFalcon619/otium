@@ -206,6 +206,55 @@ class Sending(Clean):
         self.assertIn("Opened", next(p for p in A.places(D.item(a["id"])) if p["key"] == "letterboxd")["text"])
 
 
+    def sender(self, answer):
+        """Simkl, played by a stand-in. Every title it is handed is written down."""
+        self.went = []
+        p = mock.patch.dict(A.SENDERS, {"simkl": (lambda it: self.went.append((it["title"], it.get("rating"))) or answer(), A.SENDERS["simkl"][1])})
+        p.start()
+        self.addCleanup(p.stop)
+
+    def spot(self, ref):
+        return next(p for p in A.places(D.item(ref)) if p["key"] == "simkl")
+
+    def test_a_site_out_of_reach_gets_it_later_as_it_is_by_then(self):
+        a, up = self.do(op="set", key="movie-1", rating=7), []
+        self.sender(lambda: {"ok": True} if up else {"ok": False, "why": "could not reach Simkl: timed out"})
+        with self.on("simkl"), mock.patch.object(A.threading, "Thread", lambda target, daemon: mock.Mock(start=target)):
+            A.set_sending("simkl", True)
+            A.spread(a["id"])
+            got = self.spot(a["id"])
+            self.assertEqual(got["state"], "waiting")
+            self.assertIn("sent by itself", got["text"])
+            self.assertEqual(A.retry_sends(), 0)                        # still out of reach: it goes on waiting
+            self.do(op="set", id=a["id"], rating=9)
+            up.append(True)
+            self.assertEqual((A.retry_sends(), self.went[-1], self.spot(a["id"])["text"]), (1, ("A Quiet Film", 9), "Sent"))
+            self.assertEqual((A.retry_sends(), len(self.went)), (0, 3))    # once is enough
+
+    def test_what_waits_goes_only_where_you_still_allow_it(self):
+        a, b = self.do(op="add", key="movie-1"), self.do(op="add", key="tv-2")
+        self.sender(lambda: {"ok": False, "why": "HTTP 503"})
+        for ref in (a["id"], b["id"]):
+            A._note(ref, "simkl", state="waiting")
+        with self.on("simkl"):
+            A.retry_sends()
+            self.assertEqual(self.went, [])                             # sending is off
+            A.set_sending("simkl", True)
+            A.retry_sends()
+            self.assertEqual(len(self.went), 1)                         # it did not answer, so the second one is not tried in this round
+            D.do({"op": "remove", "id": a["id"]}, CARDS.get)
+            self.sender(lambda: {"ok": True})
+            A.retry_sends()
+        self.assertEqual((self.went, A.waiting()), ([("A Long Show", None)], []))     # the removed one is let go
+
+    def test_what_was_cut_short_or_failed_before_is_sent_too(self):
+        a, b, c = (self.do(op="add", key=k)["id"] for k in ("movie-1", "tv-2", "game-3"))
+        A._note(a, "simkl", state="sending")                            # the app was closed while it was on its way
+        A._note(b, "simkl", state="failed", why="Simkl did not answer. It will be tried again by itself.")
+        A._note(c, "simkl", state="failed", why="Simkl does not know this title.")       # an answer is an answer
+        self.assertEqual(sorted(A.waiting()), sorted([(a, "simkl"), (b, "simkl")]))
+
+
 class Line:
     """A connection that either answers or stays silent."""
     made = []

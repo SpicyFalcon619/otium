@@ -139,10 +139,10 @@ public sealed partial class AccountsView : UserControl, IScreen
         if (got is null) return;
         if (list.Children.Count != got.Accounts.Count) { list.Children.Clear(); foreach (var _ in got.Accounts) list.Children.Add(new AccountRow(this)); }
         for (var i = 0; i < got.Accounts.Count; i++) ((AccountRow)list.Children[i]).Fill(got.Accounts[i]);
-        var done = got.Accounts.Count(a => a.State == "ok"); if (done != Connected) { Connected = done; MainWindow.Now.Stale(); }
+        var done = got.Accounts.Count(a => a.State == "ok"); if (done != Connected) { var had = Connected; Connected = done; if (seen) { MainWindow.Now.Changed(this); if (done > had) _ = MainWindow.Now.Watch(false); } } seen = true;
         if (got.Accounts.Any(a => a.State == "busy") || waitForSite > Environment.TickCount64) poll.Start(); else poll.Stop();
     }
-    long waitForSite;
+    long waitForSite; bool seen;
     public async Task<Answer?> Post(string what, Ask body)
     {
         var a = await Engine.Post(what, body);
@@ -155,10 +155,10 @@ public sealed partial class AccountsView : UserControl, IScreen
         var all = new StackPanel { Spacing = 34, Margin = new(0, 44, 0, 0) };
         StackPanel Part(string head, params UIElement[] body) { var p = new StackPanel { Spacing = 12 }; p.Children.Add(new TextBlock { Text = head, Style = Look.Of("Head") }); foreach (var b in body) p.Children.Add(b); return p; }
         var name = new TextBox { Text = MainWindow.Now.State.Name, PlaceholderText = "Your name", Width = 300, Style = Look.Of("Field"), HorizontalAlignment = HorizontalAlignment.Left };
-        name.LostFocus += async (_, _) => { if (name.Text.Trim() != MainWindow.Now.State.Name) { await Engine.Post("profile", new Ask { Name = name.Text }); await MainWindow.Now.Refresh(); MainWindow.Now.Say("Name saved"); } };
+        name.LostFocus += async (_, _) => { if (name.Text.Trim() != MainWindow.Now.State.Name) { await Engine.Post("profile", new Ask { Name = name.Text }); await MainWindow.Now.Refresh(); MainWindow.Now.Changed(this); MainWindow.Now.Say("Name saved"); } };
         all.Children.Add(Part("Your name", name));
         all.Children.Add(Part("Sections to show", new TextBlock { Text = "Switch off what you never look at.", Style = Look.Of("Soft") }, Kinds(async k => { await Engine.Post("profile", new Ask { Kinds = k }); await MainWindow.Now.Refresh(); })));
-        var up = Look.Button("Update every account now", "Small", async () => MainWindow.Now.Say(await Engine.Post("sync", new Ask()) is null ? "The app's engine did not answer. Try again." : "Updating everything. This takes a minute or two."));
+        var up = Look.Button("Update every account now", "Small", async () => { if (await Engine.Post("sync", new Ask()) is null) { MainWindow.Now.Say("The app's engine did not answer. Try again."); return; } MainWindow.Now.Say("Updating everything. This takes a minute or two."); _ = MainWindow.Now.Watch(true); });
         var fold = Look.Button("Open my data folder", "Small", () => Look.Folder(MainWindow.Now.State.Home));
         all.Children.Add(Newer());
         all.Children.Add(Part("Your data", new TextBlock { Text = "Everything is kept on this PC, in your own folder. Accounts update by themselves twice a day while the app is used.", Style = Look.Of("Soft") }, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { up, fold } }));
@@ -197,6 +197,7 @@ public sealed partial class AccountsView : UserControl, IScreen
         }
         return g;
     }
+    public Task Fresh() => Load();
     public void Land() { }
     public void Sleep() => poll.Stop();
     public void Wake() => _ = Load();

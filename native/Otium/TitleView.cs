@@ -14,11 +14,11 @@ public sealed partial class TitleView : UserControl, IScreen
     readonly Grid root = new(), two = Pair(), foot = Pair();
     readonly Hero hero = new() { Page = true };
     readonly StackPanel left = new() { Spacing = 30 }, right = new() { Spacing = 28 }, footLeft = new() { Spacing = 28 }, footRight = new() { Spacing = 28 }, songs = new() { Margin = new(56, 6, 56, 34), Visibility = Visibility.Collapsed }, reviews = new() { Margin = new(0, 0, 0, 34), Visibility = Visibility.Collapsed };
-    readonly ItemsRepeater early = new() { ItemTemplate = Look.RowT, VerticalCacheLength = 0.5 }, rows = new() { ItemTemplate = Look.RowT, VerticalCacheLength = 0.5 }, late = new() { ItemTemplate = Look.RowT, VerticalCacheLength = 0.5 };
+    readonly ItemsRepeater early = new() { ItemTemplate = Look.RowT, VerticalCacheLength = 0.5, Layout = new Shelving() }, rows = new() { ItemTemplate = Look.RowT, VerticalCacheLength = 0.5, Layout = new Shelving() }, late = new() { ItemTemplate = Look.RowT, VerticalCacheLength = 0.5, Layout = new Shelving() };
     readonly TextBlock message = new() { FontSize = 16, Opacity = 0.75, Margin = new(56, 0, 56, 40), TextWrapping = TextWrapping.Wrap };
     readonly EpisodesView eps;
-    string? id, key; TitleData? data; readonly ObservableCollection<Row> first = [], people = [], near = []; bool asleep, busy, asked, met; double wasAt;
-    readonly string? hear;
+    string? id, key; TitleData? data; readonly ObservableCollection<Row> first = [], people = [], near = []; bool asleep, asked, met; double wasAt;
+    readonly string? hear; readonly Tile from;          // the cover this page was opened from
     public Color Ground => hero.Ground;
     public double Down => scroll.VerticalOffset;
     public UIElement? Face => scroll.VerticalOffset < 300 ? hero.Art_ : null;       // the cover that flies back to its shelf
@@ -31,7 +31,7 @@ public sealed partial class TitleView : UserControl, IScreen
     }
     public TitleView(Tile t)
     {
-        (id, key, hear) = (t.Id, t.Key, t.Hear); eps = new(() => data, (a, say) => Do(a, say), () => hero.Accent);
+        (id, key, hear, from) = (t.Id, t.Key, t.Hear, t); eps = new(() => data, (a, say) => Do(a, say), () => hero.Accent);
         two.Children.Add(left); two.Children.Add(right); Grid.SetColumn(right, 1); foot.Children.Add(footLeft); foot.Children.Add(footRight); Grid.SetColumn(footRight, 1);
         var page = new StackPanel(); foreach (var x in new UIElement[] { hero, songs, eps, early, two, rows, reviews, late, foot, message }) page.Children.Add(x);
         foreach (var r in new[] { early, rows, late }) r.ElementPrepared += Look.RowReady;
@@ -42,7 +42,8 @@ public sealed partial class TitleView : UserControl, IScreen
         {
             hero.Fit(e.NewSize.Height); if (narrow != (narrow = e.NewSize.Width < 980)) Sides();
         };
-        hero.Painted += () => { root.Background = new SolidColorBrush(hero.Ground); Moved?.Invoke(); };
+        hero.Painted += () => { root.Background = new SolidColorBrush(hero.Ground); if (data is not null) own?.Show(data); Moved?.Invoke(); };
+        Look.Hold(scroll); foreach (var part in new UIElement[] { songs, eps, reviews, foot }) part.CanBeScrollAnchor = true;
         var small = t.Shape is "wide" or "thumb" or "chip" ? null : t.Picture; var shape = t.Shape;
         Loaded += (_, _) => { if (arrived) return; arrived = true; hero.Follow(scroll); hero.Start(small); UpdateLayout(); if (!hero.Land(shape)) Motion.Give("cover", null); };
         Loaded += (_, _) => Sound.Changed += Heard; Unloaded += (_, _) => Sound.Changed -= Heard;
@@ -61,48 +62,64 @@ public sealed partial class TitleView : UserControl, IScreen
         }
     }
 
-    string Which => id is not null ? "id=" + Uri.EscapeDataString(id) : "key=" + Uri.EscapeDataString(key ?? "");
+    string Which => (id is null ? "" : "id=" + Uri.EscapeDataString(id) + "&") + (key is null ? "" : "key=" + Uri.EscapeDataString(key));
+    int changes;
+    /// What you did while an answer was on its way is newer than the answer.
+    async Task<TitleData?> Read(bool full)
+    {
+        var me = changes; var d = await Engine.Get((full ? "page?full=1&" : "page?") + Which, Wire.Default.TitleData);
+        if (me != changes && d is { Error: null } && data is { } now) d.Own(now); return d;
+    }
     async Task Load()
     {
-        var quick = await Engine.Get("page?" + Which, Wire.Default.TitleData);
-        if (quick is { Error: null, Wait: false }) await Fill(quick, true);
+        var quick = await Read(false);
+        if (quick is { Error: null, Wait: false }) await Fill(quick);
         if (quick is null or { Loading: true } or { Wait: true })
         {
             message.Text = "Getting the details";
-            var full = await Engine.Get("page?full=1&" + Which, Wire.Default.TitleData);
+            var full = await Read(true);
             message.Text = "";
-            if (full is { Error: null, Wait: false }) await Fill(full, true); else if (data is null) message.Text = full?.Error ?? "This title could not be read just now. Check your connection and try again.";
+            if (full is { Error: null, Wait: false }) await Fill(full); else if (data is null) message.Text = full?.Error ?? "This title could not be read just now. Check your connection and try again.";
         }
     }
-    /// After a change: the same page again with fresh facts, without moving anything.
-    async Task Again() { if (await Engine.Get("page?full=1&" + Which, Wire.Default.TitleData) is { Error: null, Wait: false } d) { await Fill(d, false); eps.Again(); } }
+    /// After a change: your part of the page, as it is kept now. Only this PC is asked, never the internet, and the rest of the page stays as it is.
+    async Task Again()
+    {
+        var me = changes; if (data is null || await Engine.Get((Person ? "page?full=1&" : "page?") + Which, Wire.Default.TitleData) is not { Error: null, Wait: false } d || me != changes || data is not { } now) return;
+        id = d.Id; now.Own(d); if (Person || d is { Loading: false, Rows.Count: > 0 }) now.Rows = d.Rows;
+        if (asleep) return;
+        Yours(foot: true); Shelves(now);
+        static string Marks(TitleData t) => string.Concat(t.Songs.Concat(t.Top).Select(s => s.Mine ? '1' : '0')); if (Marks(d) is { Length: > 0 } fresh && fresh != Marks(now)) { (now.Songs, now.Top) = (d.Songs, d.Top); Songs(now); }
+    }
+    /// Something changed on another screen: also the rows that came later are asked again.
+    public async Task Fresh() { await Again(); if (asleep || data?.Key is not { } k) return; if (known is not null) _ = Known(k); if (more) _ = Also(k); }
+    /// What is about you: the line over the name, the buttons, your rating, the episodes you have seen.
+    void Yours(bool clicked = false, bool foot = false) { if (asleep || data is not { } d) return; _ = hero.Show(Banner(d), true); Hold(() => { Top(d, clicked); Left(d); if (foot) Foot(d); Sides(); }); eps.Again(); }
+    Tile Banner(TitleData d) => new() { Title = d.Title, Eyebrow = d.Mine ? d.Sub ?? Label(d.Status) ?? "In your library" : Person ? d.Sub : d.Why, Meta = d.Meta, Blurb = d.Tagline, Back = d.Back ?? (d.Kind == "game" ? d.Wide : null), Poster = d.Poster, Logo = d.Logo };
+    /// The cover you came from learns what happened here, before you are back at it.
+    public void Tell(Tile t)
+    {
+        if (data is not { } d || Person) return;
+        if (d.Mine && !t.Mine && t.Id is null) { (t.Id, t.AddedUid) = (id, added ?? ""); t.Own(true); if (t.Holder is UIElement el) Look.Tick(el); } else if (!d.Mine && t.AddedUid is not null) Lost();
+    }
+    void Lost() { from.AddedUid = null; from.Id = null; from.Own(false); }
+    string? added;
 
     bool Person => data?.Kind is "person" or "album";
-    async Task Fill(TitleData d, bool shelvesToo)
+    async Task Fill(TitleData d)
     {
         data = d; id = d.Id ?? id; key = d.Key ?? key;
         if (asleep) return;
-        await Task.WhenAny(hero.Show(new Tile { Title = d.Title, Eyebrow = d.Mine ? d.Sub ?? Label(d.Status) ?? "In your library" : Person ? d.Sub : d.Why, Meta = d.Meta, Blurb = d.Tagline, Back = d.Back ?? (d.Kind == "game" ? d.Wide : null), Poster = d.Poster, Logo = d.Logo }, true), Task.Delay(1));
+        await Task.WhenAny(hero.Show(Banner(d), true), Task.Delay(1));
         hero.Scores(d.Scores); if (d.Kind is "music" or "album") hero.Record(hero.Accent); Heard();
         Hold(() => { Top(d); Left(d); Right(d); Foot(d); Sides(); });
         if (d.HasEpisodes && !asked && d.Key is { } k) { asked = true; _ = eps.Load(k); }
-        if (!shelvesToo) return;
         Shelves(d); Reviews(d); Songs(d);
         if (!met && !d.Loading && d.Cast.Count > 2 && d.Kind is "movie" or "tv" or "anime" && d.Key is { } who) { met = true; _ = Known(who); }
         if (!more && !d.Loading && !Person && d.Kind is not ("music" or "learning") && d.Key is { } of) { more = true; _ = Also(of); }
     }
     string? Label(string status) => data?.Statuses.FirstOrDefault(s => s.Value == status)?.Label;
 
-    /// Rows that are already there stay as they are, so nothing jumps when the rest arrives.
-    static void Lay(ObservableCollection<Row> to, List<Row> want)
-    {
-        for (var i = 0; i < want.Count; i++)
-        {
-            if (i < to.Count && to[i].Title == want[i].Title && to[i].Tiles.Count == want[i].Tiles.Count) continue;
-            if (i < to.Count && to[i].Title == want[i].Title) to[i] = want[i]; else to.Insert(i, want[i]);
-        }
-        while (to.Count > want.Count) to.RemoveAt(to.Count - 1);
-    }
     /// What is close to a title comes early: the rest of its series right under it, then what is like it, then more of its people.
     void Shelves(TitleData d)
     {
@@ -115,10 +132,10 @@ public sealed partial class TitleView : UserControl, IScreen
         if (known is not null) cast.Add(known);
         if (d.Makers.Count > 0) cast.Add(new Row { Title = "Made by", Shape = "round", Tiles = d.Makers }.Ready());
         List<Row> series = [.. d.Rows.Where(r => r.Near).Select(r => r.Ready())], like = [.. d.Rows.Where(r => !r.Near).Select(r => r.Ready()), .. also];
-        if (Person) { Lay(first, like); Lay(people, cast); Lay(near, pictures); }
-        else if (game) { Lay(first, [.. see, .. pictures]); Lay(people, [.. like, .. series]); Lay(near, cast); }
-        else if (d.Kind == "music") { Lay(first, []); Lay(people, [.. like, .. cast]); Lay(near, pictures); }
-        else { Lay(first, series); Lay(people, [.. see, .. like.Take(1), .. pictures.Take(1), .. cast.Take(1), .. like.Skip(1)]); Lay(near, [.. cast.Skip(1), .. pictures.Skip(1)]); }
+        if (Person) { Merge.Rows(first, like); Merge.Rows(people, cast); Merge.Rows(near, pictures); }
+        else if (game) { Merge.Rows(first, [.. see, .. pictures]); Merge.Rows(people, [.. like, .. series]); Merge.Rows(near, cast); }
+        else if (d.Kind == "music") { Merge.Rows(first, []); Merge.Rows(people, [.. like, .. cast]); Merge.Rows(near, pictures); }
+        else { Merge.Rows(first, series); Merge.Rows(people, [.. see, .. like.Take(1), .. pictures.Take(1), .. cast.Take(1), .. like.Skip(1)]); Merge.Rows(near, [.. cast.Skip(1), .. pictures.Skip(1)]); }
     }
     List<Row> also = []; bool more;
     async Task Also(string k)
@@ -158,7 +175,8 @@ public sealed partial class TitleView : UserControl, IScreen
         var name = new Button { Content = new TextBlock { Text = t.Title, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis }, Style = Look.Of("Link"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center }; name.Click += (_, _) => MainWindow.Now.Page(t); Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(name, t.Title);
         var sub = new TextBlock { Text = t.Sub ?? "", FontSize = 13, Opacity = 0.66, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 280, TextTrimming = TextTrimming.CharacterEllipsis };
         var add = new Button { Style = Look.Of("Icon"), Content = t.Mine ? "\uE73E" : "\uE710", VerticalAlignment = VerticalAlignment.Center, IsEnabled = !t.Mine }; Called(add, t.Mine ? "Saved" : $"Save {t.Title}");
-        add.Click += async (_, _) => { add.IsEnabled = false; if (await Engine.Post("do", new Ask { Op = "add", Key = t.Key }) is { Ok: true } a) { t.Mine = true; t.Id = a.Id; add.Content = "\uE73E"; Motion.Pop(add); await MainWindow.Now.Added(a, t.Title, "music", null, t.Key, () => { t.Mine = false; t.Id = null; add.Content = "\uE710"; add.IsEnabled = true; }); } else { add.IsEnabled = true; MainWindow.Now.Say("That did not work. Try again."); } };
+        void Mark(bool on) { t.Mine = on; add.Content = on ? "\uE73E" : "\uE710"; add.IsEnabled = !on; if (!on) t.Id = null; }
+        add.Click += async (_, _) => { Mark(true); Motion.Pop(add); if (await Engine.Post("do", new Ask { Op = "add", Key = t.Key }) is { Ok: true } a) { t.Id = a.Id; MainWindow.Now.Added(a, t.Title, "music", null, t.Key, () => Mark(false), this); } else { Mark(false); MainWindow.Now.Say("That did not work. Try again."); } };
         var all = new FrameworkElement[] { n, play, name, sub, add }; for (var i = 0; i < all.Length; i++) { Grid.SetColumn(all[i], i); g.Children.Add(all[i]); }
         return g;
     }
@@ -194,96 +212,93 @@ public sealed partial class TitleView : UserControl, IScreen
     }
 
     // ---------------------------------------------------------------- buttons on the picture
-    void Top(TitleData d)
+    sealed record Deed(string Role, string Text, Action Go, bool Lead = false, string? Tip = null);
+    List<Deed> deeds = []; long made;
+    IEnumerable<Deed> Deeds(TitleData d)
     {
-        hero.Buttons.Clear(); hero.Lead = null; listen = null; if (Person) { Hear(); Out(); return; } var game = d.Kind == "game"; var music = d.Kind == "music";
-        void Add(Button b, bool lead = false) { hero.Buttons.Add(b); if (lead) { hero.Lead = b; hero.Dress(); } }
-        if (d.Play is not null) Add(Look.Button("Play", "Act", () => { Look.Browse(d.Play); MainWindow.Now.Say($"Steam is starting {d.Title}"); }), true);
-        if (d.Mine && d.Unit is not null && d.Status is "in_progress" or "planned" or "paused" && d.Unit is not null && (d.Total == 0 || d.Done < d.Total)) Add(Look.Button(d.Unit == "chapters" ? $"I read chapter {d.Done + 1}" : $"I watched episode {d.Done + 1}", "Act", () => Do(new Ask { Op = "step" })), true);
-        else if (d.Mine && d.Status == "planned" && !game && !music) Add(Look.Button(d.Kind is "book" or "manga" ? "I read it" : "I watched it", "Act", () => Do(new Ask { Op = "set", Status = "completed" }, "Marked as finished")), true);
-        else if (!d.Mine) Add(Look.Button(music ? "Save it" : game ? "Add to wishlist" : "Add to plan", "Act", () => Do(new Ask { Op = "add" })), true);
-        if (!d.Mine && !music) Add(Look.Button(game ? "I played it" : d.Kind is "book" or "manga" ? "I read it" : "I've seen it", "Act", () => Do(new Ask { Op = "set", Status = "completed" }, "Added as finished. Rate it below if you like.")));
-        if (d.Videos.Count > 0) Add(Look.Button("Trailer", "Act", () => Theatre.Open(d.Videos, d.Videos[0]))); else if (d.Trailer is not null) Add(Look.Button("Trailer", "Act", () => Look.Browse(d.Trailer)));
-        Hear();
-        if (d.Mine)
+        var (game, music, read) = (d.Kind == "game", d.Kind == "music", d.Kind is "book" or "manga"); var h = hear ?? d.Hear ?? d.Songs.FirstOrDefault()?.Hear; var listens = h is null ? null : new Deed("hear", Sound.Now == h ? "Stop" : "Hear 30 seconds", () => Sound.Toggle(h));
+        var site = d.Url is not null && Uri.TryCreate(d.Url, UriKind.Absolute, out var u) ? new Deed("site", "Open on " + Site(u.Host), () => Look.Browse(d.Url)) : null;
+        if (Person) { if (listens is not null) yield return listens; if (site is not null) yield return site; yield break; }
+        if (d.Play is not null) yield return new("play", "Play", () => { Look.Browse(d.Play); MainWindow.Now.Say($"Steam is starting {d.Title}"); }, true);
+        if (d.Mine && d.Unit is not null && d.Status is "in_progress" or "planned" or "paused" && d.Unit is not null && (d.Total == 0 || d.Done < d.Total)) yield return new("step", d.Unit == "chapters" ? $"I read chapter {d.Done + 1}" : $"I watched episode {d.Done + 1}", () => Do(new Ask { Op = "step" }), true);
+        else if (d.Mine && d.Status == "planned" && !game && !music) yield return new("done", read ? "I read it" : "I watched it", () => Do(new Ask { Op = "set", Status = "completed" }, "Marked as finished"), true);
+        else if (!d.Mine) yield return new("add", music ? "Save it" : game ? "Add to wishlist" : "Add to plan", () => Do(new Ask { Op = "add" }), true);
+        if (!d.Mine && !music) yield return new("seen", game ? "I played it" : read ? "I read it" : "I've seen it", () => Do(new Ask { Op = "set", Status = "completed" }, "Added as finished. Rate it below if you like."));
+        if (d.Videos.Count > 0) yield return new("trailer", "Trailer", () => Theatre.Open(d.Videos, d.Videos[0])); else if (d.Trailer is not null) yield return new("trailer", "Trailer", () => Look.Browse(d.Trailer));
+        if (listens is not null) yield return listens;
+        if (d.Mine) yield return new("heart", d.Favorite ? "\uEB52" : "\uEB51", () => Do(new Ask { Op = "set", Favorite = !d.Favorite }, d.Favorite ? "No longer a favourite" : "One of your favourites"), Tip: d.Favorite ? "Remove from favourites" : "Add to favourites");
+        else if (d.Feedback == "no") yield return new("again", "Suggest it again", async () =>
         {
-            var heart = new Button { Style = Look.Of("Act"), Width = 42, Padding = new(0), Content = new FontIcon { Glyph = d.Favorite ? "\uEB52" : "\uEB51", FontSize = 17 } };
-            Called(heart, d.Favorite ? "Remove from favourites" : "Add to favourites"); heart.Click += (_, _) => Do(new Ask { Op = "set", Favorite = !d.Favorite }, d.Favorite ? "No longer a favourite" : "One of your favourites"); Add(heart);
+            if (await Engine.Post("do", new Ask { Op = "forget", Key = d.Key }) is not { Ok: true }) { MainWindow.Now.Say("That did not work. Try again."); return; }
+            d.Feedback = null; Yours(true); MainWindow.Now.Say($"{d.Title} can be suggested again"); MainWindow.Now.Changed(this);
+        }, Tip: "You said it is not for you");
+        else yield return new("no", "Not for me", () => { var (k, name) = (d.Key, d.Title); MainWindow.Now.Back(); _ = MainWindow.Now.Never(k, name); });
+        if (site is not null) yield return site;
+    }
+    /// The same buttons only get their new words. New ones take no click for a moment, so the second click of a double click never lands on a button that has just come.
+    void Top(TitleData d, bool clicked = false)
+    {
+        var want = Deeds(d).ToList(); var stay = hero.Buttons.Count == want.Count && want.Select(w => w.Role).SequenceEqual(deeds.Select(w => w.Role)); deeds = want;
+        if (!stay) { hero.Buttons.Clear(); hero.Lead = null; listen = null; if (clicked) made = Environment.TickCount64; }
+        for (var i = 0; i < want.Count; i++)
+        {
+            var (w, n) = (want[i], i);
+            if (!stay)
+            {
+                var b = w.Role == "heart" ? new Button { Style = Look.Of("Act"), Width = 42, Padding = new(0), Content = new FontIcon { FontSize = 17 } } : new Button { Style = Look.Of("Act") }; Look.Press(b);
+                b.Click += (_, _) => { if (Environment.TickCount64 - made > 450 && n < deeds.Count) deeds[n].Go(); }; hero.Buttons.Add(b); if (w.Lead && hero.Lead is null) { hero.Lead = b; hero.Dress(); } if (w.Role == "hear") listen = b;
+            }
+            var at = (Button)hero.Buttons[i]; if (at.Content is FontIcon icon) icon.Glyph = w.Text; else if (at.Content as string != w.Text) at.Content = w.Text; if (w.Tip is not null) Called(at, w.Tip);
         }
-        else Add(Look.Button("Not for me", "Act", async () => { await Engine.Post("do", new Ask { Op = "no", Key = d.Key }); MainWindow.Now.Say($"{d.Title} will not be suggested again", async () => await Engine.Post("do", new Ask { Op = "forget", Key = d.Key })); MainWindow.Now.Back(); }));
-        Out();
-        void Hear() { if ((hear ?? d.Hear ?? d.Songs.FirstOrDefault()?.Hear) is { } h) { listen = Look.Button("Hear 30 seconds", "Act", () => Sound.Toggle(h)); hero.Buttons.Add(listen); if (Sound.Now == h) listen.Content = "Stop"; } }
-        void Out() { if (d.Url is not null && Uri.TryCreate(d.Url, UriKind.Absolute, out var u)) hero.Buttons.Add(Look.Button("Open on " + Site(u.Host), "Act", () => Look.Browse(d.Url))); }
     }
     static readonly (string Part, string Name)[] Sites = [("steam", "Steam"), ("spotify", "Spotify"), ("wikipedia", "Wikipedia"), ("themoviedb", "TMDB"), ("simkl", "Simkl"), ("anilist", "AniList"), ("myanimelist", "MyAnimeList"), ("openlibrary", "Open Library"), ("apple", "Apple Books"), ("deezer", "Deezer"), ("letterboxd", "Letterboxd"), ("imdb", "IMDb"), ("epicgames", "Epic Games"), ("tvmaze", "TVmaze")];
     static string Site(string host) => Sites.FirstOrDefault(s => host.Contains(s.Part)).Name ?? host.Replace("www.", "");
     static void Called(FrameworkElement e, string text) { Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(e, text); ToolTipService.SetToolTip(e, text); }
 
+    readonly SemaphoreSlim line = new(1); int waiting; bool polling;
+    /// The page shows it at the click. Keeping it, and asking what is kept now, happens behind that; several clicks are done one after the other and none is lost.
     async void Do(Ask a, string? say = null)
     {
-        if (busy || data is not { } d) return;
-        busy = true; a.Id = d.Id; if (d.Id is null) a.Key = d.Key;
-        var got = await Engine.Post("do", a);
-        busy = false;
-        if (got is not { Ok: true }) { MainWindow.Now.Say(got?.Error ?? "That did not work. Try again."); return; }
-        var fresh = d.Id is null;
-        id = got.Id ?? id;
-        if (fresh) await MainWindow.Now.Added(got, d.Title, d.Kind, say, d.Key, () => { id = null; key = d.Key; _ = Again(); });
-        else if (a.Op == "step") MainWindow.Now.Say(got.Finished ? $"Finished {d.Title}. How was it? Rate it below." : a.By is > 1 ? $"Counted {a.By} episodes" : a.By is < 0 ? "Set back" : "Counted");
-        else if (say is not null) MainWindow.Now.Say(say);
-        await Again(); MainWindow.Now.Stale();
-        if (data?.Places.Any(p => p.State == "sending") == true) { await Task.Delay(3500); await Again(); }
+        if (data is not { } d) return;
+        var (was, fresh, title) = (d.Mine_(), !d.Mine, d.Title); d.Guess(a); changes++; Yours(true);
+        if (a.Op == "step") say = d.Status == "completed" && was.Status != "completed" ? $"Finished {title}. How was it? Rate it below." : a.By is > 1 ? $"Counted {a.By} episodes" : a.By is < 0 ? "Set back" : "Counted";
+        if (!fresh && say is not null) MainWindow.Now.Say(say);
+        waiting++; await line.WaitAsync(); Answer? got;
+        try { a.Id = id; a.Key = id is null ? key : null; got = await Engine.Post("do", a); if (got is { Ok: true }) { id = got.Id ?? id; if (fresh) added = got.Uid; } } finally { line.Release(); waiting--; }
+        if (got is not { Ok: true }) { changes++; data?.Own(was); Yours(); MainWindow.Now.Say(got?.Error ?? "That did not work. Try again."); if (waiting == 0) await Again(); return; }
+        if (fresh) MainWindow.Now.Added(got, title, d.Kind, a.Op == "step" ? null : say, d.Key, () => { id = added = null; changes++; Lost(); _ = Again(); }, this);
+        if (waiting > 0) return;                        // the last one asks
+        await Again(); if (!fresh) MainWindow.Now.Changed(this); await Sent();
+    }
+    /// While it is on its way to your other sites, the page looks after it.
+    async Task Sent()
+    {
+        if (polling) return; polling = true;
+        for (var i = 0; i < 14 && IsLoaded && !asleep && data?.Places.Any(p => p.State == "sending") == true; i++) { await Task.Delay(900 + i * 500); await Again(); }
+        polling = false;
     }
 
     // ---------------------------------------------------------------- yours, and the text
-    static readonly string[] Words = ["", "Unbearable", "Awful", "Bad", "Weak", "So so", "Fine", "Good", "Very good", "Great", "A favourite"];
     static StackPanel Part(string head, params UIElement[] body) { var p = new StackPanel { Spacing = 12 }; p.Children.Add(new TextBlock { Text = head, Style = Look.Of("Head") }); foreach (var b in body) p.Children.Add(b); return p; }
+    OwnView? own; StackPanel? about, story; string told = "";
     void Left(TitleData d)
     {
-        left.Children.Clear();
-        if (d.Statuses.Count > 1)
+        if (d.Statuses.Count > 1) { own ??= new(d, Do, () => hero.Accent); own.Show(d); }
+        var tells = string.Join('|', d.Genres.Select(g => g.Label).Concat([d.Text, d.Themes, d.Story]));
+        if (tells != told)
         {
-            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            foreach (var s in d.Statuses)
+            told = tells; about = story = null;
+            if (!string.IsNullOrEmpty(d.Text) || d.Genres.Count > 0)
             {
-                var b = new RadioButton { Content = s.Label, Style = Look.Of("Pill"), GroupName = "status" + GetHashCode(), IsChecked = d.Mine && s.Value == d.Status };
-                b.Click += (_, _) => { if (data?.Status != s.Value || data?.Mine != true) Do(new Ask { Op = "set", Status = s.Value }, $"{d.Title}: {s.Label.ToLower()}"); }; line.Children.Add(b);
+                about = Part(Person ? d.Kind == "album" ? "About this album" : "Life and work" : "About");
+                if (d.Genres.Count > 0) { var g = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 }; foreach (var x in d.Genres) { var b = Look.Button(x.Label, "Small", () => MainWindow.Now.List(x.Value)); ToolTipService.SetToolTip(b, "Everything in " + x.Label); g.Children.Add(b); } about.Children.Add(g); }
+                if (!string.IsNullOrEmpty(d.Text)) about.Children.Add(Long(d.Text, 6));
+                if (!string.IsNullOrEmpty(d.Themes)) about.Children.Add(new TextBlock { Text = "Themes: " + d.Themes, Style = Look.Of("Soft"), MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left });
             }
-            var rate = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 }; var dots = new List<Button>(); var said = new TextBlock { Style = Look.Of("Soft"), VerticalAlignment = VerticalAlignment.Center, Margin = new(10, 0, 0, 0) };
-            var full = new SolidColorBrush(hero.Accent); var empty = Look.Ink(0x1F); var dark = new SolidColorBrush(Color.FromArgb(255, 11, 11, 14)); var light = Look.Ink(255);
-            void Fill(double to, bool try_) { for (var i = 0; i < dots.Count; i++) { var on = to >= i + 1 - 0.01; dots[i].Background = on ? full : empty; dots[i].Foreground = on ? dark : light; } said.Text = try_ ? $"{to:0}: {Words[(int)to]}" : to > 0 ? $"You gave it {to:0.#}" : "Not rated yet"; }
-            for (var n = 1; n <= 10; n++)
-            {
-                var v = n; var b = new Button { Content = n.ToString(), Width = 36, Height = 36, Padding = new(0), CornerRadius = new(18), BorderThickness = new(0), FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
-                Called(b, $"Rate it {n} of 10"); ToolTipService.SetToolTip(b, null); b.PointerEntered += (_, _) => { Fill(v, true); Motion.Spring(b, 1.14f); }; b.PointerExited += (_, _) => Motion.Spring(b, 1, 0.8f); b.GotFocus += (_, _) => { if (b.FocusState == FocusState.Keyboard) Fill(v, true); }; b.LostFocus += (_, _) => Fill(d.MyRating, false);
-                b.Click += (_, _) => { Motion.Pop(b); Do(new Ask { Op = "set", Rating = Math.Round(d.MyRating) == v ? 0 : v }, Math.Round(d.MyRating) == v ? "Rating removed" : $"You gave it {v}"); }; dots.Add(b); rate.Children.Add(b);
-            }
-            rate.PointerExited += (_, _) => Fill(d.MyRating, false); rate.Background = Look.Ink(0); rate.Children.Add(said); Fill(d.MyRating, false);
-            var mine = Part("Yours", Look.Across(line), rate);
-            if (d.Mine && d.Unit is not null)
-            {
-                var one = d.Unit == "chapters" ? "Chapter" : "Episode"; var count = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-                Button Step(string glyph, int by, string name) { var b = new Button { Style = Look.Of("Icon"), Content = glyph }; Called(b, name); b.Click += (_, _) => Do(new Ask { Op = "step", By = by }); return b; }
-                count.Children.Add(Step("\uE738", -1, "One less")); count.Children.Add(new TextBlock { Text = d.Total > 0 ? $"{one} {d.Done} of {d.Total}" : $"{one} {d.Done}", FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, MinWidth = 130, TextAlignment = TextAlignment.Center }); count.Children.Add(Step("\uE710", 1, "One more"));
-                mine.Children.Add(count);
-            }
-            left.Children.Add(mine);
+            if (!string.IsNullOrEmpty(d.Story)) story = Part("In more detail", Long(d.Story, 5));
         }
-        if (!string.IsNullOrEmpty(d.Text) || d.Genres.Count > 0)
-        {
-            var about = Part(Person ? d.Kind == "album" ? "About this album" : "Life and work" : "About");
-            if (d.Genres.Count > 0) { var g = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 }; foreach (var x in d.Genres) { var b = Look.Button(x.Label, "Small", () => MainWindow.Now.List(x.Value)); ToolTipService.SetToolTip(b, "Everything in " + x.Label); g.Children.Add(b); } about.Children.Add(g); }
-            if (!string.IsNullOrEmpty(d.Text)) about.Children.Add(Long(d.Text, 6));
-            if (!string.IsNullOrEmpty(d.Themes)) about.Children.Add(new TextBlock { Text = "Themes: " + d.Themes, Style = Look.Of("Soft"), MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left });
-            left.Children.Add(about);
-        }
-        if (!string.IsNullOrEmpty(d.Story)) left.Children.Add(Part("In more detail", Long(d.Story, 5)));
-        if (d.Mine)
-        {
-            if (notes is null) MakeNotes();
-            if (!unsaved && notes!.Text != d.Notes) { notes.Text = d.Notes; unsaved = false; }
-            left.Children.Add(frame);
-        }
+        if (d.Mine) { if (notes is null) MakeNotes(); if (!unsaved && notes!.Text != d.Notes) { notes.Text = d.Notes; unsaved = false; } }
+        Merge.Parts(left, d.Statuses.Count > 1 ? own : null, about, story, d.Mine ? frame : null); foreach (var part in left.Children) part.CanBeScrollAnchor = true;
     }
     /// Text that opens when there is more of it than fits.
     readonly HashSet<string> opened = [];
@@ -304,7 +319,7 @@ public sealed partial class TitleView : UserControl, IScreen
             {
                 var g = new Grid { ColumnSpacing = 12 }; g.ColumnDefinitions.Add(new() { Width = new(22) }); g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); g.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
                 var there = p.State == "there";
-                g.Children.Add(new FontIcon { Glyph = there ? "\uE73E" : p.State == "failed" ? "\uE783" : p.State == "sending" ? "\uE895" : "\uE710", FontSize = 14, Opacity = there ? 1 : 0.65, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 4, 0, 0), Foreground = new SolidColorBrush(there ? hero.Accent : Microsoft.UI.Colors.White) });
+                g.Children.Add(new FontIcon { Glyph = there ? "\uE73E" : p.State == "failed" ? "\uE783" : p.State == "sending" ? "\uE895" : p.State == "waiting" ? "\uE823" : "\uE710", FontSize = 14, Opacity = there ? 1 : 0.65, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 4, 0, 0), Foreground = new SolidColorBrush(there ? hero.Accent : Microsoft.UI.Colors.White) });
                 var words = new StackPanel(); words.Children.Add(new TextBlock { Text = p.Site, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold }); words.Children.Add(new TextBlock { Text = p.Text, Style = Look.Of("Soft"), FontSize = 13 }); Grid.SetColumn(words, 1); g.Children.Add(words);
                 if (p.Button is not null) { var b = Look.Button(p.Button, "Small", () => Place(p)); b.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(b, 2); g.Children.Add(b); }
                 list.Children.Add(g);
@@ -316,9 +331,10 @@ public sealed partial class TitleView : UserControl, IScreen
         {
             var b = Look.Button(d.Manual ? "Remove from my library" : "Hide it here", "Small", async () =>
             {
-                var a = await Engine.Post("do", new Ask { Op = "remove", Id = id });
-                if (a is not { Ok: true }) return;
-                var was = id; MainWindow.Now.Stale(); MainWindow.Now.Say(a.Hidden ? $"{d.Title} is hidden here. Nothing changed on the other sites." : $"{d.Title} is removed", a.Hidden ? async () => { await Engine.Post("do", new Ask { Op = "restore", Id = was }); MainWindow.Now.Stale(); } : null); MainWindow.Now.Back();
+                var (was, name) = (id, d.Title); var a = await Engine.Post("do", new Ask { Op = "remove", Id = was });
+                if (a is not { Ok: true }) { MainWindow.Now.Say(a?.Error ?? "That did not work. Try again."); return; }
+                changes++; d.Own(new()); Lost(); MainWindow.Now.Say(a.Hidden ? $"{name} is hidden here. Nothing changed on the other sites." : $"{name} is removed", a.Hidden ? async () => { await Engine.Post("do", new Ask { Op = "restore", Id = was }); MainWindow.Now.Changed(); } : null);
+                MainWindow.Now.Changed(this); MainWindow.Now.Back();
             });
             b.HorizontalAlignment = HorizontalAlignment.Left; footRight.Children.Add(b);
         }
@@ -368,10 +384,10 @@ public sealed partial class TitleView : UserControl, IScreen
     }
     async void Place(Spot p)
     {
-        if (p.State is "off" or "failed" || p.Button == "Send")
+        if (p.State is "off" or "failed" or "waiting" || p.Button == "Send")
         {
             if (p.State == "off" && !await MainWindow.Now.Sure($"Send your changes to {p.Site}?", $"From now on, titles you add, rate or finish here are also changed on your {p.Site} account. Nothing is ever deleted there. You can switch this off under Accounts.", "Turn on")) return;
-            await Engine.Post("send", new Ask { Id = id, Service = p.State == "off" ? p.Key : null }); await Again(); await Task.Delay(3000); await Again(); return;
+            await Engine.Post("send", new Ask { Id = id, Service = p.State == "off" ? p.Key : null }); await Again(); await Sent(); return;
         }
         Look.Browse(p.Url); await Engine.Post("opened", new Ask { Id = id, Service = p.Key }); await Again();
     }
@@ -386,7 +402,7 @@ public sealed partial class TitleView : UserControl, IScreen
         moving = true; remake();
         if (writing) { UpdateLayout(); notes!.Focus(how); notes.SelectionStart = caret; }
         DispatcherQueue.TryEnqueue(() => moving = false);
-        if (writing || nth < 0 && !landing) return;
+        if (writing || nth < 0 && !landing || at is not null && nth >= 0 && Stops(parts[part]).Contains(at)) return;       // it is still there
         UpdateLayout(); var now = Stops(parts[Math.Max(0, nth < 0 ? 0 : part)]);
         if (now.Count > 0) { now[Math.Clamp(nth, 0, now.Count - 1)].Focus(how == FocusState.Unfocused || landing ? FocusState.Programmatic : how); landing = false; }
     }
@@ -403,6 +419,6 @@ public sealed partial class TitleView : UserControl, IScreen
     {
         if (!asleep) return;
         asleep = false; if (data is { } was) Shelves(was); early.ItemsSource = first; rows.ItemsSource = people; late.ItemsSource = near; eps.Wake(); UpdateLayout(); scroll.ChangeView(null, wasAt, null, true); await hero.Wake(null);
-        if (data is { } d) { Left(d); Right(d); Foot(d); Shelves(d); }
+        if (data is { } d) { Left(d); Right(d); Foot(d); Sides(); Shelves(d); }
     }
 }

@@ -132,14 +132,14 @@
             <Grid x:Name="Chp" x:Load="{x:Bind IsChip}"><Grid.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0.4"><GradientStop Color="#D90B0B0E" Offset="0"/><GradientStop Color="#590B0B0E" Offset="1"/></LinearGradientBrush></Grid.Background>
               <TextBlock Text="{x:Bind Title}" FontFamily="{StaticResource Poster}" FontSize="27" Margin="16,0,12,2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></Grid>
             <Border x:Name="Pl" x:Load="{x:Bind IsVideo}" Width="52" Height="52" CornerRadius="26" Background="#B30B0B0E" HorizontalAlignment="Center" VerticalAlignment="Center"><FontIcon Glyph="&#xE768;" FontSize="20" Margin="3,0,0,0"/></Border>
-            <Grid Height="4" CornerRadius="2" Background="#99000000" Margin="8" VerticalAlignment="Bottom" Visibility="{x:Bind BarShown}"><Border CornerRadius="2" Background="White" HorizontalAlignment="Left" Width="{x:Bind BarWidth}"/></Grid>
+            <Grid Height="4" CornerRadius="2" Background="#99000000" Margin="8" VerticalAlignment="Bottom" Visibility="{x:Bind BarShown, Mode=OneWay}"><Border CornerRadius="2" Background="White" HorizontalAlignment="Left" Width="{x:Bind BarWidth, Mode=OneWay}"/></Grid>
             <Border Visibility="{x:Bind Owned, Mode=OneWay}" Width="24" Height="24" CornerRadius="12" Background="White" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8"><FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="#0B0B0E"/></Border>
             <Border CornerRadius="{x:Bind Corner}" BorderBrush="White" BorderThickness="3" Visibility="{x:Bind Ring, Mode=OneWay}"/>
           </Grid>
         </Grid>
         <StackPanel Visibility="{x:Bind Lines}" Height="50" Margin="{x:Bind Under}">
           <TextBlock Text="{x:Bind Title}" TextAlignment="{x:Bind Align}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="1,9,0,0"/>
-          <TextBlock Text="{x:Bind Line2}" TextAlignment="{x:Bind Align}" FontSize="12.5" Opacity="0.68" TextTrimming="CharacterEllipsis" Margin="1,1,0,0"/>
+          <TextBlock Text="{x:Bind Line2, Mode=OneWay}" TextAlignment="{x:Bind Align}" FontSize="12.5" Opacity="0.68" TextTrimming="CharacterEllipsis" Margin="1,1,0,0"/>
         </StackPanel>
       </StackPanel>
     </Button>
@@ -149,7 +149,7 @@
       <Grid Margin="56,0,56,0" Height="34">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <TextBlock Text="{x:Bind Title}" Style="{StaticResource Head}" VerticalAlignment="Center"/>
-        <TextBlock Grid.Column="1" Text="{x:Bind Hint}" FontSize="13" Opacity="0.62" VerticalAlignment="Center" Margin="12,4,12,0" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Grid.Column="1" Text="{x:Bind Hint, Mode=OneWay}" FontSize="13" Opacity="0.62" VerticalAlignment="Center" Margin="12,4,12,0" TextTrimming="CharacterEllipsis"/>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
           <Button Style="{StaticResource Link}" Content="See all" Tag="{x:Bind}" Click="OnMore" Visibility="{x:Bind MoreShown}"/>
           <Button Style="{StaticResource Icon}" Content="&#xE76B;" Tag="left" Click="OnMove" IsTabStop="False" AutomationProperties.Name="Back along the row"/>
@@ -158,7 +158,7 @@
       </Grid>
       <ScrollViewer Height="{x:Bind Height}" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" IsTabStop="False" SizeChanged="OnRowSize" ViewChanged="OnRowMoved">
        <Grid Background="Transparent" PointerWheelChanged="OnWheel">
-        <ItemsRepeater ItemsSource="{x:Bind Tiles}" ItemTemplate="{StaticResource TileT}" ElementPrepared="OnReady" ElementClearing="OnGone" Margin="56,12,56,0" HorizontalCacheLength="0.5" VerticalCacheLength="0">
+        <ItemsRepeater ItemsSource="{x:Bind Live}" ItemTemplate="{StaticResource TileT}" ElementPrepared="OnReady" ElementClearing="OnGone" Margin="56,12,56,0" HorizontalCacheLength="0.5" VerticalCacheLength="0">
           <ItemsRepeater.Layout><StackLayout Orientation="Horizontal" Spacing="16"/></ItemsRepeater.Layout>
         </ItemsRepeater>
        </Grid>

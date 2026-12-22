@@ -376,6 +376,44 @@ def _note(ref, site, **what):
 SENDING = set()                                 # closing the window waits a moment for these
 
 
+def _send(ref, s, it):
+    """One title to one site. A site that cannot be reached keeps it waiting: `retry_sends` brings it there later."""
+    try:
+        r = SENDERS[s][0](it)
+    except Exception as e:                      # one site failing never stops the others
+        r = {"ok": False, "why": str(e)}
+    away = not r.get("ok") and _away(r.get("why"))
+    _note(ref, s, state="sent" if r.get("ok") else "waiting" if away else "failed", why=f"{NAME[s]} cannot be reached just now. It is sent by itself as soon as it can be." if away else plain(s, r.get("why") or ""))
+    return not away
+
+
+def _away(why):
+    w = (why or "").lower()
+    return any(x in w for x in ("could not reach", "timed out", "http 5", "10054", "did not answer", "urlopen error"))
+
+
+def waiting():
+    """(title, site) of everything that has not arrived because the site could not be reached, or because the app was closed while it was on its way."""
+    return [(ref, s) for ref, sites in (load_json(SENT, {}) or {}).items() for s, d in sites.items() if s in SENDERS and (d.get("state") in ("waiting", "sending") or d.get("state") == "failed" and _away(d.get("why")))]
+
+
+def retry_sends():
+    """What is still waiting, as it stands in your library now. Only to sites you switched on. A site that does not answer the first time is left alone until the next round."""
+    from actions import item
+    gone, done = set(), 0
+    for ref, s in waiting():
+        if s in gone or not sends(s):
+            continue
+        it = item(ref)
+        if not it:                              # it has left the library meanwhile
+            _note(ref, s, state="dropped")
+        elif _send(ref, s, it):
+            done += 1
+        else:
+            gone.add(s)
+    return done
+
+
 def spread(ref):
     """Send one title to every site you switched on that takes its kind. Runs behind the screen; the title's page shows how it went."""
     from actions import item
@@ -389,11 +427,7 @@ def spread(ref):
     def go():
         try:
             for s in todo:
-                try:
-                    r = SENDERS[s][0](it)
-                except Exception as e:          # one site failing never stops the others
-                    r = {"ok": False, "why": str(e)}
-                _note(ref, s, state="sent" if r.get("ok") else "failed", why=plain(s, r.get("why") or ""))
+                _send(ref, s, it)
         finally:
             SENDING.discard(me)
     me = threading.Thread(target=go, daemon=True)
@@ -431,7 +465,9 @@ def places(it, card=None):
             continue
         page = {"simkl": f"https://simkl.com/{'movies' if kind == 'movie' else kind}/{ids['simkl']}" if ids.get("simkl") else "", "anilist": f"https://anilist.co/{kind}/{ids['anilist']}" if ids.get("anilist") else "", "mal": f"https://myanimelist.net/{kind}/{ids['mal']}" if ids.get("mal") else ""}[s]
         last = sent.get(s) or {}
-        if last.get("state") == "failed" and sends(s):
+        if last.get("state") == "waiting" and sends(s):
+            put(s, last["why"], "waiting", "Try now")
+        elif last.get("state") == "failed" and sends(s):
             put(s, last.get("why") or "It did not arrive", "failed", "Try again")
         elif last.get("state") == "sending" and sends(s):
             put(s, "Sending", "sending")

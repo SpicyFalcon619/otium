@@ -14,6 +14,7 @@ public interface IScreen
     void Sleep();                                       // let go of pictures
     void Wake();
     void Land();                                        // put the keyboard somewhere sensible
+    Task Fresh();                                       // something in your library changed: show it, and let everything else stay where it is
 }
 
 /// One section: the big picture, the shortcuts, then row after row. All of it scrolls as one page.
@@ -23,10 +24,11 @@ public sealed partial class SectionView : UserControl, IScreen
     readonly ScrollViewer scroll = new() { HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false };
     readonly Hero hero = new();
     readonly StackPanel shortcuts = new() { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new(56, 6, 56, 26) };
-    readonly ItemsRepeater rows = new() { ItemTemplate = Look.RowT, VerticalCacheLength = 0.5 };
+    readonly ItemsRepeater rows = new() { ItemTemplate = Look.RowT, VerticalCacheLength = 0.5, Layout = new Shelving() };
     readonly TextBlock message = new() { FontSize = 17, TextWrapping = TextWrapping.Wrap, MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center };
     readonly Grid root = new();
-    Section? data; List<Tile> features = []; Tile? shown; bool asleep; double wasAt;
+    readonly System.Collections.ObjectModel.ObservableCollection<Row> lines = [];
+    Section? data; List<Tile> features = []; Tile? shown; int asked; bool asleep; double wasAt;
     Button main = null!, info = null!, other = null!, hear = null!;
     public Color Ground => hero.Ground;
     public double Down => scroll.VerticalOffset;
@@ -37,7 +39,7 @@ public sealed partial class SectionView : UserControl, IScreen
         this.mode = mode;
         var page = new StackPanel(); page.Children.Add(hero); page.Children.Add(Look.Across(shortcuts)); page.Children.Add(rows); page.Children.Add(new Border { Height = 40 });
         scroll.Content = page; root.Children.Add(scroll); root.Children.Add(message); Content = root;
-        scroll.ViewChanged += (_, _) => Moved?.Invoke();
+        scroll.ViewChanged += (_, _) => Moved?.Invoke(); Look.Hold(scroll);
         SizeChanged += (_, e) => hero.Fit(e.NewSize.Height);
         hero.Painted += () => { root.Background = new SolidColorBrush(hero.Ground); Moved?.Invoke(); };
         hero.Buttons.Add(main = Look.Button("", "Act", Main)); hero.Lead = main;
@@ -58,19 +60,22 @@ public sealed partial class SectionView : UserControl, IScreen
 
     public async Task Load(bool quiet = false)
     {
-        if (!quiet) message.Text = "";
+        var me = ++asked; if (!quiet) message.Text = "";
         var got = await Engine.Get("shelves?mode=" + mode, Wire.Default.Section);
-        if (got is null) { message.Text = "Your library could not be read. Close the app and open it again."; return; }
+        if (me != asked) return;
+        if (got is null) { if (data is null) message.Text = "Your library could not be read. Close the app and open it again."; return; }
         foreach (var r in got.Rows) r.Ready();
-        data = got; features = got.Features;
-        shortcuts.Children.Clear();
-        foreach (var c in got.Counts) { var b = Look.Button(c.N > 0 ? $"{c.Label}  {c.N:N0}" : c.Label, "Small", () => MainWindow.Now.List(c.More)); shortcuts.Children.Add(b); }
+        data = got; Merge.Rows(lines, got.Rows); var before = features;
+        features = [.. got.Features.Select(n => { if (before.FirstOrDefault(f => Merge.Same(f, n)) is not { } was) return n; was.Take(n); return was; })];
+        foreach (var f in before) if (f is { Mine: true, AddedUid: not null } or { AddedUid: not null, Act: "plan" } && !features.Contains(f)) features.Insert(Math.Min(before.IndexOf(f), features.Count), f);      // just added: it stays, with "Undo"
+        if (shortcuts.Children.Count != got.Counts.Count) { shortcuts.Children.Clear(); for (var i = 0; i < got.Counts.Count; i++) { var n = i; shortcuts.Children.Add(Look.Button("", "Small", () => MainWindow.Now.List(data.Counts[n].More))); } }
+        for (var i = 0; i < got.Counts.Count; i++) { var c = got.Counts[i]; ((Button)shortcuts.Children[i]).Content = c.N > 0 ? $"{c.Label}  {c.N:N0}" : c.Label; }
         Look.Show(shortcuts, got.Counts.Count > 0);
         if (asleep) return;
-        rows.ItemsSource = got.Rows;
+        if (rows.ItemsSource is null) rows.ItemsSource = lines;
         hero.Visibility = features.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         message.Text = got.Rows.Count > 0 ? "" : got.Building ? "Finding things you might like. The first time takes about a minute." : "Nothing here yet. Connect an account from your profile, or use the search to add something.";
-        if (features.Count > 0) { hero.Thumbs(features.Count > 1 ? features : null); await Feature(features[0], quiet); }
+        if (features.Count > 0) { if (!features.SequenceEqual(before)) hero.Thumbs(features.Count > 1 ? features : null); await Feature(shown is not null && features.Contains(shown) ? shown : features[Math.Clamp(shown is null ? 0 : before.IndexOf(shown), 0, features.Count - 1)], quiet); }
         if (got.Building && got.Rows.Count < 4) { await Task.Delay(5000); if (!asleep && IsLoaded) await Load(true); }
     }
 
@@ -79,7 +84,7 @@ public sealed partial class SectionView : UserControl, IScreen
     async Task Feature(Tile t, bool calm = false)
     {
         if (shown is not null) shown.Chosen = false;
-        shown = t; since = Environment.TickCount64; Sound.Stop(); Label(); await hero.Show(t, calm);
+        if (shown != t) Sound.Stop(); shown = t; since = Environment.TickCount64; Label(); await hero.Show(t, calm);
         foreach (var f in features) f.Chosen = f == t;
         foreach (var f in features.SkipWhile(f => f != t).Skip(1).Take(2)) await Art.File_(f.Back);       // the next two go to disk, not to memory
     }
@@ -95,33 +100,43 @@ public sealed partial class SectionView : UserControl, IScreen
     {
         if (shown is not { } t || busy) return;
         busy = true;
-        if (t.Act == "step") { var a = await Engine.Post("do", new Ask { Op = "step", Id = t.Id }); if (a is { Ok: true }) { MainWindow.Now.Say(a.Finished ? $"Finished {t.Title}" : $"Counted. {t.Title}, episode {t.Next}"); await Load(true); } }
-        else if (t.Act == "plan" && await Engine.Post("do", new Ask { Op = "add", Key = t.Key }) is { Ok: true } a) { t.AddedUid = a.Uid ?? ""; t.Id = a.Id; Label(); await MainWindow.Now.Added(a, t.Title, t.Kind); }
-        else if (t.Act is not ("step" or "plan")) MainWindow.Now.Page(t);
+        if (t.Act == "step")
+        {
+            main.Content = "Counted"; Motion.Pop(main); var a = await Engine.Post("do", new Ask { Op = "step", Id = t.Id });
+            if (a is { Ok: true }) { MainWindow.Now.Say(a.Finished ? $"Finished {t.Title}" : $"Counted. {t.Title}, {(t.Kind is "manga" or "book" ? "chapter" : "episode")} {t.Next}"); await Load(true); } else MainWindow.Now.Say(a?.Error ?? "That did not work. Try again.");
+            Label();
+        }
+        else if (t.Act == "plan")
+        {
+            t.AddedUid = ""; Label(); var a = await Engine.Post("do", new Ask { Op = "add", Key = t.Key });
+            if (a is { Ok: true }) { t.AddedUid = a.Uid ?? ""; t.Id = a.Id; MainWindow.Now.Added(a, t.Title, t.Kind); } else { t.AddedUid = null; Label(); MainWindow.Now.Say(a?.Error ?? "That did not work. Try again."); }
+        }
+        else MainWindow.Now.Page(t);
         busy = false;
     }
     async void Other()
     {
         if (shown is not { Key: { } key } t || busy) return;
         busy = true;
-        if (t.AddedUid is not null) { await Engine.Post("do", new Ask { Op = "undo", Key = key, Uid = t.AddedUid }); t.AddedUid = null; t.Id = null; Label(); }
+        if (t.AddedUid is { } uid) { (t.AddedUid, t.Id) = (null, null); t.Own(false); Label(); await Engine.Post("do", new Ask { Op = "undo", Key = key, Uid = uid }); MainWindow.Now.Changed(); }
         else
         {
-            await Engine.Post("do", new Ask { Op = "no", Key = key });
             var i = features.IndexOf(t); features = [.. features.Where(f => f != t)];
             hero.Thumbs(features.Count > 1 ? features : null);
-            if (features.Count > 0) await Feature(features[Math.Min(i, features.Count - 1)]); else await Load(true);
+            if (features.Count > 0) _ = Feature(features[Math.Min(i, features.Count - 1)]);
+            await MainWindow.Now.Never(key, t.Title);
         }
         busy = false;
     }
 
+    public Task Fresh() => Load(true);
     public void Land() { if (hero.Visibility == Visibility.Visible && scroll.VerticalOffset < 1) main.Focus(FocusState.Programmatic); }
     public void Sleep() { asleep = true; wasAt = scroll.VerticalOffset; Sound.Stop(); hero.Sleep(); rows.ItemsSource = null; }
     public async void Wake()
     {
         if (!asleep) return;
         asleep = false; if (data is null) { await Load(); return; }
-        rows.ItemsSource = data.Rows; UpdateLayout(); scroll.ChangeView(null, wasAt, null, true); await hero.Wake(features.Count > 1 ? features : null);
+        rows.ItemsSource = lines; UpdateLayout(); scroll.ChangeView(null, wasAt, null, true); await hero.Wake(features.Count > 1 ? features : null);
         if (shown is not null) shown.Chosen = true;
     }
 }
@@ -136,7 +151,7 @@ public sealed partial class ListView_ : UserControl, IScreen
     readonly TextBox find = new() { Style = Look.Of("Field"), PlaceholderText = "Find in this list", Width = 240 };
     readonly System.Collections.ObjectModel.ObservableCollection<Tile> tiles = [];
     readonly Dictionary<string, string> ask = [];
-    int page = 1, turn; bool more, loading, asleep, built, landed; double wasAt;
+    int page = 1, turn; string shape = "tall"; bool more, loading, asleep, built, landed; double wasAt;
     readonly DispatcherTimer typing = new() { Interval = TimeSpan.FromMilliseconds(300) };
     public Color Ground => Color.FromArgb(255, 14, 14, 18);
     public double Down => scroll.VerticalOffset;
@@ -159,8 +174,7 @@ public sealed partial class ListView_ : UserControl, IScreen
     {
         loading = true; var me = turn;
         if (page == 1 && tiles.Count == 0) message.Text = "Getting the list";
-        var q = string.Join('&', ask.Where(a => a.Value != "").Select(a => a.Key + "=" + Uri.EscapeDataString(a.Value)));
-        var got = await Engine.Get($"list?{q}&page={page}", Wire.Default.ListData);
+        var got = await Engine.Get($"list?{Words}&page={page}", Wire.Default.ListData);
         if (me != turn) return;
         loading = false;
         if (got is null || got.Error is not null) { more = false; message.Text = tiles.Count > 0 ? "The rest did not arrive. Scroll up and down to try again." : "This list could not be read just now. Check your connection and try again."; if (tiles.Count > 0) more = true; return; }
@@ -168,7 +182,7 @@ public sealed partial class ListView_ : UserControl, IScreen
         {
             title.Text = got.Title; tiles.Clear();
             grid.Layout = new UniformGridLayout { MinItemWidth = Tile.Broad(got.Shape), MinItemHeight = Tile.Tall(got.Shape) + 50, MinColumnSpacing = 18, MinRowSpacing = 18, ItemsJustification = UniformGridLayoutItemsJustification.SpaceBetween };
-            if (!built) { built = true; Filters(got); }
+            shape = got.Shape; if (!built) { built = true; Filters(got); }
         }
         hint.Text = got.Hint;
         var seen = tiles.Select(t => t.Id ?? t.Key).ToHashSet();
@@ -178,6 +192,17 @@ public sealed partial class ListView_ : UserControl, IScreen
         if (!landed) { landed = true; DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { if (!asleep && scroll.VerticalOffset < 1) Land(); }); }
         if (more && got.Tiles.Count < 30) await Next();
     }
+    string Words => string.Join('&', ask.Where(a => a.Value != "").Select(a => a.Key + "=" + Uri.EscapeDataString(a.Value)));
+    /// As much of the list as is here is read again. What left it goes, what is new comes, and the rest keeps its place.
+    public async Task Fresh()
+    {
+        if (page < 2) { await Again(); return; }
+        var me = ++turn; var upto = page - 1; loading = true; var all = new List<Tile>(); ListData? got = null; var whole = ask.GetValueOrDefault("src") == "all";
+        for (var n = 1; n <= (whole ? upto : 1); n++) { got = await Engine.Get($"list?{Words}&page={n}&pages={(whole ? 1 : upto)}", Wire.Default.ListData); if (me != turn) return; if (got is not { Error: null }) { loading = false; return; } all.AddRange(got.Tiles); }
+        foreach (var t in all) t.Shape = shape; Merge.Tiles(tiles, [.. all.DistinctBy(t => t.Id ?? t.Key)]); more = got!.More; loading = false; hint.Text = got.Hint; message.Text = tiles.Count > 0 ? "" : "Nothing here with these filters.";
+        for (var i = 0; i < got.Groups.Count && i < boxes.Count; i++) foreach (var o in got.Groups[i].Options) if (boxes[i].Items.OfType<ComboBoxItem>().FirstOrDefault(x => x.Tag as string == o.Value) is { } line) line.Content = o.Label; else boxes[i].Items.Add(new ComboBoxItem { Content = o.Label, Tag = o.Value });
+    }
+    readonly List<ComboBox> boxes = [];
     void Filters(ListData d)
     {
         filters.Children.Clear();
@@ -188,7 +213,7 @@ public sealed partial class ListView_ : UserControl, IScreen
             foreach (var o in g.Options) box.Items.Add(new ComboBoxItem { Content = o.Label, Tag = o.Value });
             box.SelectedIndex = Math.Max(0, g.Options.FindIndex(o => o.Value == g.Value));
             box.SelectionChanged += (_, _) => { ask[g.Key] = (box.SelectedItem as ComboBoxItem)?.Tag as string ?? ""; scroll.ChangeView(null, 0, null, true); _ = Again(); };
-            filters.Children.Add(box);
+            filters.Children.Add(box); boxes.Add(box);
         }
         if (d.Search) filters.Children.Add(find);
     }
@@ -203,11 +228,11 @@ public sealed partial class SearchView : UserControl, IScreen
     readonly ScrollViewer scroll = new() { HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false };
     readonly TextBox box = new() { Style = Look.Of("Field"), Height = 60, FontSize = 24, CornerRadius = new(30), Padding = new(28, 13, 20, 12), PlaceholderText = "Search films, series, anime, games, manga, books, music and people" };
     readonly StackPanel kinds = new() { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new(56, 14, 56, 26) };
-    readonly ItemsRepeater rows = new() { ItemTemplate = Look.RowT, VerticalCacheLength = 0.5 };
+    readonly ItemsRepeater rows = new() { ItemTemplate = Look.RowT, VerticalCacheLength = 0.5, Layout = new Shelving() };
     readonly TextBlock message = new() { FontSize = 16, Opacity = 0.78, Margin = new(58, 6, 56, 40), TextWrapping = TextWrapping.Wrap };
     readonly DispatcherTimer typing = new() { Interval = TimeSpan.FromMilliseconds(380) };
     readonly BestCard best = new() { Margin = new(56, 0, 56, 30) };
-    string kind = ""; int turn; bool asleep; double wasAt; List<Row> got = [];
+    string kind = ""; int turn; bool asleep; double wasAt; System.Collections.ObjectModel.ObservableCollection<Row> got = [];
     public Color Ground => Color.FromArgb(255, 14, 14, 18);
     public double Down => scroll.VerticalOffset;
     public event Action? Moved;
@@ -237,7 +262,7 @@ public sealed partial class SearchView : UserControl, IScreen
         {
             message.Text = ""; best.Show(null); var all = await Engine.Get("find?q=&kind=" + kind, Wire.Default.SearchData);
             if (me != turn || all is null) return;
-            foreach (var r in all.Rows) r.Ready(); got = all.Rows; if (!asleep) rows.ItemsSource = got; return;
+            foreach (var r in all.Rows) r.Ready(); got = [.. all.Rows]; if (!asleep) rows.ItemsSource = got; return;
         }
         message.Text = "Looking everywhere";
         for (var n = 0; n < 14; n++)
@@ -246,12 +271,19 @@ public sealed partial class SearchView : UserControl, IScreen
             if (me != turn) return;
             if (d is null || d.Error is not null) { message.Text = "The search did not work just now. Check your connection and try again."; return; }
             var stamp = string.Join('|', d.Rows.Select(r => r.Title + r.Tiles.Count));
-            if (stamp != string.Join('|', got.Select(r => r.Title + r.Tiles.Count)) || n == 0) { foreach (var r in d.Rows) { r.Ready(); r.Shown = n > 0 && got.Any(g => g.Title == r.Title); foreach (var t in r.Tiles) t.Shown = r.Shown; } got = d.Rows; if (!asleep) rows.ItemsSource = got; }
+            if (stamp != string.Join('|', got.Select(r => r.Title + r.Tiles.Count)) || n == 0) { foreach (var r in d.Rows) { r.Ready(); r.Shown = n > 0 && got.Any(g => g.Title == r.Title); foreach (var t in r.Tiles) t.Shown = r.Shown; } got = [.. d.Rows]; if (!asleep) rows.ItemsSource = got; }
             best.Show(d.Best);
             if (!d.More) { message.Text = got.Count == 0 ? $"Nothing found for \u201C{text}\u201D. Check the spelling, or try fewer words." : d.Missing.Count > 0 ? "No answer this time for: " + string.Join(", ", d.Missing) + "." : ""; return; }
             message.Text = "Still looking in the other catalogues";
         }
         message.Text = "";
+    }
+    /// The same answers again, which the engine still has, with what you have done since.
+    public async Task Fresh()
+    {
+        var text = box.Text.Trim(); if (text.Length < 2) text = ""; var me = turn;
+        if (await Engine.Get($"find?q={Uri.EscapeDataString(text)}&kind={kind}&wait=0", Wire.Default.SearchData) is not { Error: null } d || me != turn) return;
+        foreach (var r in d.Rows) r.Ready(); if (!d.More) Merge.Rows(got, d.Rows); if (text != "") best.Show(d.Best);
     }
     public void Land() => box.Focus(FocusState.Programmatic);
     public void Sleep() { asleep = true; wasAt = scroll.VerticalOffset; rows.ItemsSource = null; best.Sleep(); }
@@ -276,13 +308,18 @@ public sealed partial class BestCard : UserControl
     }
     public async void Show(Tile? n)
     {
-        if (n is not null && t is not null && (n.Key ?? n.Id) == (t.Key ?? t.Id) && n.Mine == t.Mine) return;
+        if (n is not null && t is not null && Merge.Same(n, t)) { var had = t.Mine; t.Take(n); if (had != t.Mine) Acts(t); return; }
         var me = ++turn; var was = t; t = n; Look.Show(this, n is not null); if (n is null) { Sleep(); return; }
-        name.Text = n.Title; Look.Put(meta, n.Meta); Look.Put(text, n.Blurb); acts.Children.Clear(); acts.Children.Add(Look.Button("Open", "Act", () => MainWindow.Now.Page(n, cover)));
-        if (!n.Mine && n.Key is not null && n.Kind is not ("person" or "album")) { Button b = null!; b = Look.Button(n.Kind switch { "game" => "Add to wishlist", "music" => "Save it", _ => "Add to plan" }, "Act", async () => { b.IsEnabled = false; if (await Engine.Post("do", new Ask { Op = "add", Key = n.Key }) is { Ok: true } a) { n.Mine = true; n.Id = a.Id; b.Content = n.Kind switch { "game" => "On your wishlist", "music" => "Saved", _ => "On your plan" }; await MainWindow.Now.Added(a, n.Title, n.Kind, null, n.Key); } else { b.IsEnabled = true; MainWindow.Now.Say("That did not work. Try again."); } }); acts.Children.Add(b); }
+        name.Text = n.Title; Look.Put(meta, n.Meta); Look.Put(text, n.Blurb); Acts(n);
         var square = n.Kind is "music" or "album" or "person"; frame.Width = square ? 198 : 132; frame.CornerRadius = new(n.Kind == "person" ? 99 : 8);
         if (was is null) Motion.Enter(this, 0, 24);
         await Paint(n, me);
+    }
+    void Acts(Tile n)
+    {
+        acts.Children.Clear(); acts.Children.Add(Look.Button("Open", "Act", () => MainWindow.Now.Page(n, cover))); if (n.Mine || n.Key is null || n.Kind is "person" or "album") return;
+        Button b = null!; void Mark(bool on) { n.Mine = on; b.IsEnabled = !on; b.Content = (n.Kind, on) switch { ("game", true) => "On your wishlist", ("game", _) => "Add to wishlist", ("music", true) => "Saved", ("music", _) => "Save it", (_, true) => "On your plan", _ => "Add to plan" }; if (!on) n.Id = null; }
+        b = Look.Button("", "Act", async () => { Mark(true); if (await Engine.Post("do", new Ask { Op = "add", Key = n.Key }) is { Ok: true } a) { n.Id = a.Id; MainWindow.Now.Added(a, n.Title, n.Kind, null, n.Key, () => Mark(false)); } else { Mark(false); MainWindow.Now.Say("That did not work. Try again."); } }); Mark(false); acts.Children.Add(b);
     }
     async Task Paint(Tile n, int me)
     {

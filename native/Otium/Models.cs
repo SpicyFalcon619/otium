@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Text.Json.Serialization;
 using Microsoft.UI.Xaml;
@@ -6,7 +7,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace Otium;
 
-public sealed partial class Row
+public sealed partial class Row : INotifyPropertyChanged
 {
     public string Title { get; set; } = "";
     [JsonPropertyName("note")] public string Hint { get; set; } = "";
@@ -14,6 +15,11 @@ public sealed partial class Row
     public string? More { get; set; }
     public bool Near { get; set; }                      // the same story: its series, its add-ons
     public List<Tile> Tiles { get; set; } = [];
+    ObservableCollection<Tile>? live;
+    [JsonIgnore] public ObservableCollection<Tile> Live => live ??= [.. Tiles];      // what is on the screen; it changes in place
+    public void Take(Row r) { if (ReferenceEquals(r, this)) return; (Hint, More) = (r.Hint, r.More); Merge.Tiles(Live, r.Tiles); Tiles = [.. Live]; PropertyChanged?.Invoke(this, new(nameof(Hint))); }
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public const double Around = 52;                    // its heading, and the room under it
     [JsonIgnore] public double Height => Tile.Tall(Shape) + (Tile.Bare(Shape) ? 0 : 50) + 22;
     [JsonIgnore] public long Born = Environment.TickCount64; [JsonIgnore] public bool Shown;
     [JsonIgnore] public Visibility MoreShown => More is null ? Visibility.Collapsed : Visibility.Visible;
@@ -119,6 +125,13 @@ public sealed partial class Tile : INotifyPropertyChanged
     [JsonIgnore] public bool Loved { get => loved; set { loved = value; Changed(nameof(Owned)); } }
     [JsonIgnore] public Visibility Owned => (Mine || loved) && Shape is not ("chip" or "badge") ? Visibility.Visible : Visibility.Collapsed;
     public void Own(bool on) { Mine = on; Changed(nameof(Owned)); }
+    /// The same title with fresh facts. Its picture stays.
+    public void Take(Tile t)
+    {
+        if (ReferenceEquals(t, this)) return;
+        (Id, Key, Mine, Sub, Progress, Next) = (t.Id, t.Key ?? Key, t.Mine, t.Sub, t.Progress, t.Next); (Eyebrow, Meta, Why, Act) = (t.Eyebrow, t.Meta, t.Why, t.Act); if (!Mine) AddedUid = null;
+        foreach (var n in (string[])[nameof(Owned), nameof(Line2), nameof(BarWidth), nameof(BarShown)]) Changed(n);
+    }
     [JsonIgnore] public double BarWidth => Math.Max(0, Math.Min(1, Progress)) * (CoverW - 16);
     [JsonIgnore] public Visibility BarShown => Progress > 0 && Shape != "chip" ? Visibility.Visible : Visibility.Collapsed;
     [JsonIgnore] public string? Cover => Shape is "wide" or "chip" or "thumb" or "episode" or "video" ? Wide ?? Back ?? Poster : Poster ?? Wide;
@@ -163,6 +176,23 @@ public sealed class TitleData
     public string CastTitle { get; set; } = "Cast"; public List<Tile> Makers { get; set; } = []; public List<Tile> Badges { get; set; } = []; public List<Tile> Videos { get; set; } = []; public List<Tile> Reviews { get; set; } = []; public List<Tile> Posters { get; set; } = []; public string PostersTitle { get; set; } = "Posters";
     public List<Tile> Songs { get; set; } = []; public string? SongsTitle { get; set; } public List<Tile> Top { get; set; } = []; public string? TopTitle { get; set; } public bool HasEpisodes { get; set; }
     public string? Feedback { get; set; } public bool Loading { get; set; } public bool Wait { get; set; } public string? Error { get; set; }
+
+    /// Everything about you and this title. The rest of the page is about the title alone.
+    public void Own(TitleData t)
+    {
+        (Id, Mine, Manual, Favorite, MyRating, Status, Notes) = (t.Id, t.Mine, t.Manual, t.Favorite, t.MyRating, t.Status, t.Notes);
+        (From, Unit, Done, Total, Sub, Play, Feedback) = (t.From, t.Unit, t.Done, t.Total, t.Sub, t.Play, t.Feedback); (Ratings, Dates, Places) = (t.Ratings, t.Dates, t.Places);
+    }
+    public TitleData Mine_() { var t = new TitleData(); t.Own(this); return t; }
+    /// What the engine is about to answer, so the page can show it at the click. The real answer follows and has the last word.
+    public void Guess(Ask a)
+    {
+        var fresh = !Mine; Mine = true; Feedback = null; if (fresh) { Manual = true; Status = a.Op switch { "add" => Kind == "music" ? "saved" : "planned", "step" => "in_progress", _ => "completed" }; }
+        if (a.Op == "step") { Done = Math.Max(0, Done + (a.By ?? 1)); if (Total > 0) Done = Math.Min(Done, Total); Status = Total > 0 && Done >= Total ? "completed" : "in_progress"; }
+        if (a.Favorite is { } f) Favorite = f; if (a.Status is { } s) Status = s;
+        if (a.Rating is { } r) { MyRating = r; if (r > 0 && a.Status is null && Status is "planned" or "unknown" && Kind is not ("game" or "music")) Status = "completed"; }
+        var one = Unit == "chapters" ? "Chapter" : "Episode"; Sub = Unit is null || Status is not ("in_progress" or "planned" or "paused") ? null : Total > 0 && Done >= Total ? "Up to date" : Total > 0 ? $"{one} {Done + 1} of {Total}" : $"{one} {Done + 1}";
+    }
 }
 /// The seasons of a series, or the volumes of a manga.
 public sealed class EpisodeData { public List<Part> Parts { get; set; } = []; public string Source { get; set; } = ""; public bool Tall { get; set; } public int Rated { get; set; } public string? Error { get; set; } }

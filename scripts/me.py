@@ -20,6 +20,11 @@ def load():
     return {**EMPTY, **(load_json(FILE, {}) or {})}
 
 
+def turned_down(mine=None):
+    """The keys of everything you said "not for me" to."""
+    return {k for k, f in ((mine or load()).get("feedback") or {}).items() if f.get("v") == "no"}
+
+
 def slim(card):
     return {k: card[k] for k in CARD if card.get(k)}
 

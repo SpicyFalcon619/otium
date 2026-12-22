@@ -74,11 +74,12 @@ public sealed partial class Look : ResourceDictionary
     static async Task Quick(Tile t, Ask a, string? say = null)
     {
         a.Id = t.Id; if (t.Id is null) a.Key = t.Key;
-        var fresh = !t.Mine; var got = await Engine.Post("do", a);
-        if (got is not { Ok: true }) { MainWindow.Now.Say(got?.Error ?? "That did not work. Try again."); return; }
-        t.Id = got.Id ?? t.Id; t.AddedUid = got.Uid; t.Own(true);
-        if (t.Holder is UIElement el) Tick(el);
-        if (fresh) await MainWindow.Now.Added(got, t.Title, t.Kind, say, t.Key, () => { t.Own(false); t.Id = null; t.AddedUid = null; }); else { MainWindow.Now.Stale(); MainWindow.Now.Say(say ?? "Done"); }
+        var fresh = !t.Mine && t.Id is null;
+        if (fresh) { t.AddedUid = ""; t.Own(true); if (t.Holder is UIElement el) Tick(el); } else MainWindow.Now.Say(say ?? "Done");       // shown at the click, taken back if it did not work
+        var got = await Engine.Post("do", a);
+        if (got is not { Ok: true }) { if (fresh) { t.AddedUid = null; t.Own(false); } MainWindow.Now.Say(got?.Error ?? "That did not work. Try again."); return; }
+        t.Id = got.Id ?? t.Id;
+        if (fresh) { t.AddedUid = got.Uid ?? ""; MainWindow.Now.Added(got, t.Title, t.Kind, say, t.Key, () => { t.Own(false); t.Id = null; t.AddedUid = null; }); } else MainWindow.Now.Changed();
     }
     void OnTileMenu(UIElement sender, ContextRequestedEventArgs e)
     {
@@ -99,7 +100,7 @@ public sealed partial class Look : ResourceDictionary
                 if (l != "") Item(One(l, () => _ = Quick(t, new Ask { Op = "set", Status = v }, $"{t.Title}: {l.ToLower()}")));
             var rate = new MenuFlyoutSubItem { Text = "Rate it" }; for (var n = 10; n > 0; n--) { var v = n; rate.Items.Add(One(n.ToString(), () => _ = Quick(t, new Ask { Op = "set", Rating = v }, $"You gave {t.Title} {v}"))); } Item(rate);
         }
-        if (!t.Mine && t.Key is not null) { Item(new MenuFlyoutSeparator()); Item(One("Not for me", async () => { await Engine.Post("do", new Ask { Op = "no", Key = t.Key }); MainWindow.Now.Stale(); MainWindow.Now.Say($"{t.Title} will not be suggested again", async () => await Engine.Post("do", new Ask { Op = "forget", Key = t.Key })); })); }
+        if (!t.Mine && t.Key is not null) { Item(new MenuFlyoutSeparator()); Item(One("Not for me", () => _ = MainWindow.Now.Never(t.Key, t.Title))); }
         return m;
     }
 
@@ -165,6 +166,8 @@ public sealed partial class Look : ResourceDictionary
         s.HorizontalScrollMode = ScrollMode.Disabled; s.DispatcherQueue.TryEnqueue(() => s.HorizontalScrollMode = ScrollMode.Enabled);
     }
     void OnWheel(object sender, PointerRoutedEventArgs e) => Wheel(sender, e);
+    /// What arrives later above the place you are reading does not push it away. At the top of a page nothing is held, so new things there come into view.
+    public static void Hold(ScrollViewer s) => s.ViewChanged += (_, _) => { var to = s.VerticalOffset > 120 ? 0.2 : double.NaN; if (!to.Equals(s.VerticalAnchorRatio)) s.VerticalAnchorRatio = to; };
     /// Something wider than the window, that moves sideways and lets the page scroll past it.
     public static ScrollViewer Across(UIElement content, ScrollBarVisibility bar = ScrollBarVisibility.Hidden)
     {

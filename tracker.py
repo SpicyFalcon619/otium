@@ -107,7 +107,7 @@ def shelf_page(q):
     if not catalog.BUSY["on"] and time.time() - TOPS["at"] > 600:
         TOPS["at"] = time.time()
         threading.Thread(target=catalog.refresh_tops, args=(pages.tmdb_key(),), daemon=True).start()
-    return {"mode": mode, **shelves.build(mode, library(), w["cards"], w["daily"], load_json(radar.FILE, {}) or {}), "building": w["building"]}
+    return {"mode": mode, **shelves.build(mode, library(), w["cards"], w["daily"], load_json(radar.FILE, {}) or {}, me.turned_down(w["me"])), "building": w["building"]}
 
 
 FOUND_ALONE = ("manual", "history", "steam_local", "steam_wishlist", "epic")      # there without anybody connecting anything
@@ -584,6 +584,17 @@ def look_again(rounds=(30, art.PAUSE + 60, art.PAUSE + 60)):
                 print(f"looking again: {e}")
 
 
+def bring_over(first=40, every=600):
+    """Changes that a site could not take because it was out of reach: tried again soon after the start, then every ten minutes."""
+    time.sleep(first)
+    while True:
+        try:
+            accounts.retry_sends()
+        except Exception as e:              # the next round tries again
+            print(f"sending again: {e}")
+        time.sleep(every)
+
+
 def backup_edits():
     """Keep the last 10 daily copies of what a sync cannot rebuild: your edits, your diary and queue, and titles you added."""
     import shutil
@@ -650,6 +661,7 @@ def main():
     if not os.environ.get("EH_NO_AUTOSYNC"):
         threading.Timer(3, auto_sync).start()
         threading.Thread(target=look_again, daemon=True).start()
+        threading.Thread(target=bring_over, daemon=True).start()
     threading.Timer(4, lambda: (world.stale() and world.refresh_async(), radar.stale() and radar.refresh_async())).start()
     srv = Server(("127.0.0.1", PORT), Handler)
     follow_parent(srv)

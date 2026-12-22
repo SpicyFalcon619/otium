@@ -65,7 +65,7 @@ public sealed partial class EpisodesView : UserControl
     }
     void Fill(EpisodeData d)
     {
-        data = d; Visibility = Visibility.Visible; head.Text = d.Tall ? "Volumes" : "Episodes"; Motion.Enter(this, 0, 26);
+        data = d; before = Done; Visibility = Visibility.Visible; head.Text = d.Tall ? "Volumes" : "Episodes"; Motion.Enter(this, 0, 26);
         tools.Children.Clear();
         if (d.Rated >= 6)
             foreach (var (label, on) in new[] { ("Browse", false), ("Ratings map", true) })
@@ -167,13 +167,15 @@ public sealed partial class EpisodesView : UserControl
             acts.Children.Add(b);
         }
     }
-    void Count(int to) => act(new Ask { Op = "step", By = to - Done }, null);
+    long counted;                                       // the second click of a double click is not one more episode
+    void Count(int to) { if (Environment.TickCount64 - counted < 450) return; counted = Environment.TickCount64; act(new Ask { Op = "step", By = to - Done }, null); }
 
     /// The title changed: ticks, buttons and the count are drawn again, and after "I watched it" the next episode comes up.
-    int before = -1;
+    int before = -1; string drawn = "";
     public void Again()
     {
         if (data is null || part is null) return;
+        var now_ = $"{Done}{of()?.Status}{of()?.Mine}{of()?.Unit}"; if (now_ == drawn) return; drawn = now_;
         var done = Done; var grew = before >= 0 && done > before; before = done;
         Pills(); Line();
         for (var i = 0; i < tiles.Count; i++) { var was = tiles[i].Mine; var is_ = Seen(part.Eps[i]); if (was != is_) { tiles[i].Own(is_); if (is_ && tiles[i].Holder is UIElement el) Look.Tick(el); } }

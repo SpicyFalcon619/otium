@@ -89,6 +89,7 @@ public sealed partial class WelcomeView : UserControl, IScreen
         }
         for (var i = 0; i < 30; i++) foreach (var r in rest) if (i < r.Count) tiles.Add(r[i]);
     }
+    public Task Fresh() => Task.CompletedTask;
     public void Land() { }
     public void Sleep() { }
     public void Wake() { }

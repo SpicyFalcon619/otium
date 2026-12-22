@@ -47,6 +47,7 @@ def _tile(c, by_id, taste, extra=None):
 def listing(q, cards, limit=PAGE):
     """One page of a list. `src` is mine (your library), find (matched to you) or all (the whole catalogue, live)."""
     kind, src, page = q.get("kind"), q.get("src") or "mine", max(1, int(q.get("page") or 1))
+    till = page - 1 + max(1, min(200, int(q.get("pages") or 1)))          # several pages in one answer, for a list that is brought up to date
     if kind not in W.KINDS:
         raise ValueError("unknown list")
     lib, genre, text = library(), q.get("genre") or "", W.norm_title(q.get("q") or "")
@@ -94,7 +95,7 @@ def listing(q, cards, limit=PAGE):
         pick("sort", "Order", [(k, v[0]) for k, v in orders.items()], sort)
         items.sort(key=orders[sort][1], reverse=orders[sort][2])
         aired = (load_json(radar.FILE, {}) or {}).get("aired") or {}
-        cut = items[(page - 1) * limit:page * limit]
+        cut = items[(page - 1) * limit:till * limit]
 
         def line(i):
             if kind == "music":
@@ -104,7 +105,7 @@ def listing(q, cards, limit=PAGE):
             hours = S._hours(i)
             return S._line(f"{hours:,.0f} h" if hours >= 1 else None, i.get("rating") and f"You gave it {i['rating']:g}") or STATUS.get(kind, {}).get(i["status"]) or S._line((i.get("extra") or {}).get("what"), i.get("year"), ", ".join(W.canon(i.get("genres"))[:1])) or (i.get("extra") or {}).get("platform") or ""
         return {"title": title, "note": f"{len(items):,} {'title' if len(items) == 1 else 'titles' if kind != 'music' else 'songs'}", "shape": "square" if kind == "music" else "tall", "groups": groups, "search": True,
-                "tiles": [S.slim(S.from_item(i, aired.get(i["id"]), **({"sub": line(i)} if line(i) else {}))) for i in cut], "more": len(items) > page * limit}
+                "tiles": [S.slim(S.from_item(i, aired.get(i["id"]), **({"sub": line(i)} if line(i) else {}))) for i in cut], "more": len(items) > till * limit}
     # ---- things to find
     by_id, have, taste = {i["id"]: i for i in lib["items"]}, W.Have(lib), W.taste(lib, me.load())
     shape = "square" if kind == "music" else "tall"
@@ -113,15 +114,16 @@ def listing(q, cards, limit=PAGE):
     pick("genre", "Genre", [("", "Any genre")] + [(g, g) for g in sorted(genres)], genre)
     if src == "find":
         got = sorted((c for c in mine if not genre or genre in (c.get("genres") or [])), key=lambda c: -c["s"])
-        cut = got[(page - 1) * limit:page * limit]
-        return {"title": f"{label} picked for you", "note": "best match first, only what you don't have", "shape": shape, "groups": groups if kind != "music" else [], "tiles": [S.slim(S.from_card(c, sub=S.short(c))) for c in cut], "more": len(got) > page * limit}
+        cut = got[(page - 1) * limit:till * limit]
+        return {"title": f"{label} picked for you", "note": "best match first, only what you don't have", "shape": shape, "groups": groups if kind != "music" else [], "tiles": [S.slim(S.from_card(c, sub=S.short(c))) for c in cut], "more": len(got) > till * limit}
     sort, decade = q.get("sort") if q.get("sort") in catalog.SORTS else "popular", int(q.get("decade") or 0) or None
     if kind != "music":
         pick("sort", "Order", list(catalog.SORTS.items()), sort)
     if kind not in ("music", "game"):
         pick("decade", "From", [("", "Any year")] + [(str(d), f"{d}s") for d in catalog.DECADES], str(decade or ""))
     got, more = catalog.browse(kind, genre or None, sort, decade, page, tmdb_key())
-    tiles = [_tile({**W.dress(c, taste), "in": have.find(c)}, by_id, taste) for c in got]
+    no = me.turned_down()
+    tiles = [_tile({**W.dress(c, taste), "in": have.find(c)}, by_id, taste) for c in got if c["key"] not in no or have.find(c)]
     where = {"movie": "TMDB" if tmdb_key() else "Simkl", "tv": "TMDB" if tmdb_key() else "Simkl", "anime": "AniList", "manga": "AniList", "game": "Steam", "book": "Open Library", "music": "Deezer"}[kind]
     return {"title": f"{genre} {many}" if genre else f"All {'TV' if kind == 'tv' else label.lower()}", "note": f"the whole {where} catalogue", "shape": shape, "groups": groups, "tiles": tiles, "more": more}
 
@@ -281,7 +283,8 @@ def also(q):
     """More from the people who made it, or who are in it."""
     lib = library()
     have, taste, by_id = W.Have(lib), W.taste(lib, me.load()), {i["id"]: i for i in lib["items"]}
-    return {"rows": [{"title": name, "shape": "tall", "tiles": [_tile({**W.dress(c, taste), "in": have.find(c)}, by_id, taste, c.get("as")) for c in cards]} for name, cards in people.also(q["key"], tmdb_key())]}
+    no = me.turned_down()
+    return {"rows": [{"title": name, "shape": "tall", "tiles": [_tile({**W.dress(c, taste), "in": have.find(c)}, by_id, taste, c.get("as")) for c in cards if c["key"] not in no or have.find(c)]} for name, cards in people.also(q["key"], tmdb_key())]}
 
 
 def title(q, places=None):
@@ -310,6 +313,10 @@ def title(q, places=None):
             key = full["card"]["key"] if full else key      # the episodes and what is similar come from there too
         if full:
             card = {**(card or {}), **{k: v for k, v in full["card"].items() if v not in (None, "", []) and k != "ids"}}
+    if q.get("full"):                                    # reading a catalogue takes seconds: what you did meanwhile counts
+        lib, mine = library(), me.load()
+        have, taste, by_id = W.Have(lib), W.taste(lib, mine), {i["id"]: i for i in lib["items"]}
+        it = by_id.get(it["id"]) if it else None
     if not it and card:
         it = by_id.get(have.find(card))
     if not it and not card:
@@ -383,7 +390,8 @@ def title(q, places=None):
     if whole.get("albums"):
         rows.append({"title": "Albums", "shape": "square", "tiles": [S._clean({**a, "kind": "album"}) for a in whole["albums"]]})
     if whole.get("similar"):
-        rows.append({"title": whole.get("similar_title") or "More like this", "shape": sq, "tiles": tiles(whole["similar"])})
+        no = me.turned_down(mine)
+        rows.append({"title": whole.get("similar_title") or "More like this", "shape": sq, "tiles": tiles([c for c in whole["similar"] if c["key"] not in no or have.find(c)])})
     out["rows"] = [r for r in rows if r["tiles"]]
     if kind == "music" and (key or "").startswith("deezer-"):
         out["hear"] = key[7:]

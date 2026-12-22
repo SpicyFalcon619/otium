@@ -21,6 +21,7 @@ import catalog  # noqa: E402
 import core  # noqa: E402
 import episodes as E  # noqa: E402
 import lookup  # noqa: E402
+import me  # noqa: E402
 import pages  # noqa: E402
 import people  # noqa: E402
 import shelves as S  # noqa: E402
@@ -87,6 +88,46 @@ class Pages(unittest.TestCase):
         self.assertEqual(got["meta"], S._line("Series", 2020, "TV-MA", "2 seasons"))
         self.assertEqual((got["scores"][0]["value"], got["cast"][0]["key"], got["videos"][0]["tube"], got["reviews"][0]["blurb"]), ("8.1", "person-tmdb-5", "abc", "Good."))
         self.assertTrue(got["hasEpisodes"])
+
+    def test_a_rating_given_while_the_details_arrive_is_kept(self):
+        card = {"key": "tmdb-movie-31", "medium": "movie", "title": "Slow To Load", "year": 2007, "genres": [], "ids": {"tmdb": "31"}, "source": "TMDB", "url": "https://x"}
+
+        def slow(*_):
+            core.save_json(core.MANUAL, {"source": "manual", "items": [core.make_item("manual", medium="movie", title="Slow To Load", year=2007, status="completed", rating=10, ids={"tmdb": "31"})]})
+            core.build_library()
+            return {"card": card}
+        with mock.patch.object(lookup, "title", side_effect=slow):
+            got = pages.title({"key": "tmdb-movie-31", "full": "1"})
+        self.assertEqual((got.get("mine"), got.get("myRating"), got["status"]), (True, 10, "completed"))
+
+    def test_a_list_is_read_again_as_far_as_it_was_shown(self):
+        core.save_json(core.MANUAL, {"source": "manual", "items": [core.make_item("manual", medium="movie", title=f"Film {n:03}", year=2000, status="completed", ids={"tmdb": str(900 + n)}) for n in range(7)]})
+        core.build_library()
+
+        def names(**q):
+            got = pages.listing({"kind": "movie", "src": "mine", "sort": "title", **q}, [], limit=2)
+            return [t["title"][-1] for t in got["tiles"]], got["more"]
+        self.assertEqual((names(page="2"), names(pages="3"), names(pages="4")), ((["2", "3"], True), (["0", "1", "2", "3", "4", "5"], True), (["0", "1", "2", "3", "4", "5", "6"], False)))
+
+    def test_what_is_not_for_you_is_in_no_row(self):
+        def card(n):
+            return {"key": f"tmdb-movie-{n}", "medium": "movie", "title": f"Film {n}", "year": 2024, "genres": ["Drama"], "ids": {"tmdb": str(n)}, "source": "TMDB", "url": "https://x", "votes": 900, "score": 7, "s": 1}
+        cards = [card(n) for n in range(1, 9)]
+        me.act({"op": "feedback", "key": "tmdb-movie-2", "v": "no", "card": cards[1]})
+        self.addCleanup(me.act, {"op": "feedback", "key": "tmdb-movie-2"})
+        soon = {"events": [{"kind": "movie", "date": ago(-3), "card": c} for c in cards[:3]], "unfinished": [{**c, "after": "Film 0"} for c in cards[:3]]}
+        with mock.patch.object(catalog, "tops", return_value=[("hot", "Top ten films this week", cards)]):
+            p = S.Page({"items": []}, [], {}, soon, me.turned_down())
+            p.top("movie", "hot")
+        self.assertEqual([(t["title"], t["rank"]) for t in p.rows[0]["tiles"]][:2], [("Film 1", 1), ("Film 3", 3)])        # the others keep their true place
+        self.assertEqual([len(p.soon(("movie",))), len(p.next_parts(("movie",)))], [2, 2])
+        with mock.patch.object(catalog, "browse", return_value=(cards, False)):
+            self.assertNotIn("Film 2", [t["title"] for t in pages.listing({"kind": "movie", "src": "all"}, [])["tiles"]])
+        with mock.patch.object(lookup, "title", return_value={"card": card(20), "similar": cards}):
+            page = pages.title({"key": "tmdb-movie-20", "full": "1"})
+            self.assertNotIn("Film 2", [t["title"] for r in page["rows"] for t in r["tiles"]])
+        with mock.patch.object(lookup, "title", return_value={"card": cards[1]}):
+            self.assertEqual(pages.title({"key": "tmdb-movie-2", "full": "1"})["feedback"], "no")                      # its own page still opens, and offers the way back
 
     def test_a_person_shows_what_you_have_of_them(self):
         core.save_json(core.MANUAL, {"source": "manual", "items": [core.make_item("manual", medium="movie", title="Seen It", year=2001, status="completed", ids={"tmdb": "11"})]})

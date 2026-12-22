@@ -30,6 +30,8 @@ public sealed partial class MainWindow
         // A tour that finds nothing must prove that it can: one button is spoiled on purpose, and that has to be noticed.
         Say("Spoiled on purpose", () => Task.CompletedTask, "Cannot be read"); var ink = ToastButton.Foreground; ToastButton.Foreground = Toast.Background; await Task.Delay(900); await Look_("self"); ToastButton.Foreground = ink; Quiet(); await Task.Delay(400);
         var saw = faults.Any(f => f.Value.Line.Contains("Cannot be read")); faults.Clear(); if (!saw) Note("broke", "self", "the tour does not see a button whose text has the colour of its ground");
+        var parts = Environment.GetEnvironmentVariable("EH_AUDIT_PARTS")?.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? [];
+        if (only?.Contains("acts") == true) await Part("acts", () => Acts(parts)); if (only?.Contains("scroll") == true) await Part("scroll", () => Wheels(parts));       // these change the library or need a mouse, so only when asked for
         await Part("sections", async () => { foreach (var s in kinds.Prepend("home")) { Go(s); await Task.Delay(3500); await Walk(s, 2); } });
         await Part("bar", async () =>
         {

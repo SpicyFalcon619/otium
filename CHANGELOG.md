@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.1.3
+- What you change shows at once, everywhere. A rating, a status, a favourite, an episode or something you add appears the moment you click, also while a page is still getting its details, and every other screen has it when you go back.
+- Pages no longer shake near the bottom, and what you are reading stays where it is when more details arrive.
+- When a site such as Simkl cannot be reached, the title's page says so. Your change waits and is sent by itself as soon as the site answers, or with "Try now".
+- "Not for me" now also takes a title out of the general rows, such as "New on Steam", the charts and "Coming up". Its own page has "Suggest it again".
+- Two quick clicks both count, and a removed title leaves every list right away.
+
 ## 3.1.2
 - Updates go in again. Opened from the Start menu or the desktop, 3.1.0 and 3.1.1 could fetch a new version but never put it in place. This version installs over them by itself.
 - "Restart now" closes the app properly instead of crashing on the way out, and if an update cannot go in, the app says why and offers to install it by hand.

@@ -172,7 +172,8 @@ def last(i):
 class Page:
     """Everything one screen is made of. Rows are asked for in order, and a suggestion that was used is not used again below."""
 
-    def __init__(self, lib, cards, daily, radar):
+    def __init__(self, lib, cards, daily, radar, no=()):
+        self.no = no                            # what you turned down: in no row, also not in the general ones
         self.items = [i for i in lib.get("items") or [] if not i.get("hidden")]
         self.by_id, self.cards, self.daily, self.radar = {i["id"]: i for i in self.items}, cards, daily, radar
         self.aired, self.meta, self.used, self.rows = radar.get("aired") or {}, lib.get("meta") or {}, set(), []
@@ -261,11 +262,13 @@ class Page:
             return False
         self.have = getattr(self, "have", None) or W.Have({"items": self.items})
         tiles = []
-        for c in cards[:10 if which == "hot" else n]:
+        for at, c in enumerate(cards[:10 if which == "hot" else n], 1):
             mine = self.by_id.get(self.have.find(c))
+            if not mine and c["key"] in self.no:
+                continue                        # the others keep their true place
             t = {**from_item(mine), "mine": True} if mine else from_card(c)
             t.pop("progress", None)
-            tiles.append({**t, "sub": short(c), **({"rank": len(tiles) + 1} if which == "hot" else {})})
+            tiles.append({**t, "sub": short(c), **({"rank": at} if which == "hot" else {})})
         square = kind == "music"
         return self.add(name, "", "square" if square else "rank" if which == "hot" else "tall", tiles, n=n, more=ask(kind=kind, src="all", sort={"best": "best", "now": "new"}.get(which)))
 
@@ -277,7 +280,7 @@ class Page:
                 continue
             if e.get("id") in self.by_id:
                 t = from_item(self.by_id[e["id"]])
-            elif (e.get("card") or {}).get("key"):
+            elif (e.get("card") or {}).get("key") and e["card"]["key"] not in self.no:
                 t = from_card(e["card"])
             else:
                 continue
@@ -286,11 +289,11 @@ class Page:
         return out
 
     def next_parts(self, kinds):
-        return [from_card(c, sub=f"After {c['after']}") for c in self.radar.get("unfinished") or [] if c.get("after") and c["medium"] in kinds]
+        return [from_card(c, sub=f"After {c['after']}") for c in self.radar.get("unfinished") or [] if c.get("after") and c["medium"] in kinds and c.get("key") not in self.no]
 
     def free(self):
         return [_clean({"key": "free-" + f["title"], "kind": "game", "title": f["title"], "sub": "Free now" if f["when"] == "now" else "Free from " + _when(f["from"][:10]).replace("Today", "today").replace("Tomorrow", "tomorrow"),
-                        "poster": f.get("poster"), "wide": f.get("wide"), "link": f.get("url")}) for f in self.radar.get("free") or []]
+                        "poster": f.get("poster"), "wide": f.get("wide"), "link": f.get("url")}) for f in self.radar.get("free") or [] if "free-" + f["title"] not in self.no]
 
     def deals(self):
         return [_clean({"id": d["id"], "kind": "game", "title": d["title"], "sub": f"{d['off']}% off, {d['price']}", "poster": d.get("poster")}) for d in self.radar.get("deals") or []]
@@ -416,7 +419,7 @@ def _music_page(p):
 def _home_page(p):
     everything = ("movie", "tv", "anime", "manga", "book")
     p.add("Carry on", "", "wide", p.going(everything))
-    p.add("Today's seven", "one of each kind, new every morning", "tall", [from_card(c, sub=ONE[c["medium"]]) for c in p.daily.get("cards") or []])
+    p.add("Today's seven", "one of each kind, new every morning", "tall", [from_card(c, sub=ONE[c["medium"]]) for c in p.daily.get("cards") or [] if c["key"] not in p.no])
     p.used |= {c["key"] for c in p.daily.get("cards") or []}
     p.top("tv", "hot")
     p.add("Coming up", "", "tall", p.soon(("movie", "tv", "anime", "game")), n=24)
@@ -475,8 +478,8 @@ def counts(p, mode):
     return [_clean({"label": a, "n": b, "more": c}) for a, b, c in out]
 
 
-def build(mode, lib, cards, daily, radar):
-    p = Page(lib, cards, daily, radar)
+def build(mode, lib, cards, daily, radar, no=()):
+    p = Page(lib, cards, daily, radar, no)
     {"home": lambda: _home_page(p), "game": lambda: _game_page(p), "music": lambda: _music_page(p), "manga": lambda: _read_page(p, "manga"), "book": lambda: _read_page(p, "book")}.get(mode, lambda: _screen_page(p, mode))()
     big = [_clean({**t, "wide": images.small(t.get("wide") or t.get("back"), wide=True)}) for t in features(p, mode)]       # the little pictures under the big one
     return {"features": big, "counts": counts(p, mode), "rows": p.rows}

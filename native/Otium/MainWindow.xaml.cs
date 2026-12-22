@@ -23,7 +23,7 @@ public sealed partial class MainWindow : Window
     public AppState State { get; private set; } = new();
     public Action<Tile>? Choose;                        // while choosing favourites, a tile is picked instead of opened
     readonly Stack<(UserControl View, WeakReference<Control>? Focus, Tile? From)> past = new();
-    UserControl? view; string mode = ""; bool asleep, stale;
+    UserControl? view; string mode = ""; bool asleep;
 
     public MainWindow()
     {
@@ -64,7 +64,7 @@ public sealed partial class MainWindow : Window
 #if DEBUG
         if (Environment.GetEnvironmentVariable("EH_AUDIT") is { } where) { Home(); await Tour(where); return; }
 #endif
-        Home(); Updates.Begin();
+        Home(); Updates.Begin(); _ = Watch(false);
     }
     public async Task Refresh()
     {
@@ -84,7 +84,7 @@ public sealed partial class MainWindow : Window
     void Go(string to)
     {
         Shut(); var way = Math.Sign(Place(to) - Place(mode)); if (view is null || past.Count > 0) way = 0;
-        mode = to; stale = false; Sound.Stop();
+        mode = to; old.Clear(); Sound.Stop();
         var gone = Host.Children.Cast<UserControl>().ToList(); foreach (var o in past) if (o.View != view) (o.View as IScreen)?.Sleep();
         past.Clear(); foreach (var g in gone) if (g != view) Host.Children.Remove(g);
         var last = view; Put(new SectionView(to), way * 70, way == 0 ? 20 : 0);
@@ -143,7 +143,7 @@ public sealed partial class MainWindow : Window
         var (last, focus, from) = past.Pop(); last.Visibility = Visibility.Visible; last.IsHitTestVisible = true; view = last; gone.IsHitTestVisible = false; var s = (IScreen)last; s.Moved += Tint; s.Wake(); Tint(); Mark();
         Motion.Leave(gone, 0, 26, () => { (gone as IScreen)?.Sleep(); Host.Children.Remove(gone); });
         BackButton.Visibility = past.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (stale && last is SectionView sec) { stale = false; _ = sec.Load(true); }
+        if (gone is TitleView page && from is not null) page.Tell(from); if (old.Remove(last)) _ = s.Fresh();
         if (past.Count > 0 && past.Peek().View is IScreen near) near.Wake();
         last.UpdateLayout(); DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Motion.Give("back", Look.Picture(from?.Holder)));      // the cover flies back to its shelf
         if (focus is not null && focus.TryGetTarget(out var c) && c.IsLoaded) c.Focus(FocusState.Programmatic);
@@ -168,8 +168,30 @@ public sealed partial class MainWindow : Window
     /// Nothing is going on in front of the page.
     public bool Calm => active && over is null && !asleep && VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Count == 0;
 
-    /// Something changed in the library: the section behind is read again when you go back to it.
-    public void Stale() => stale = true;
+    /// Something changed in your library. The screen in front shows it now, unless it has done so itself; those behind it when you come back to them.
+    public void Changed(UserControl? shown = null) { foreach (var p in past) old.Add(p.View); if (view is IScreen s && view != shown) _ = s.Fresh(); }
+    readonly HashSet<UserControl> old = [];
+    /// "Not for me": gone from every suggestion, with a way back.
+    public async Task Never(string? key, string title)
+    {
+        if (key is null) return;
+        if (await Engine.Post("do", new Ask { Op = "no", Key = key }) is not { Ok: true }) { Say("That did not work. Try again."); return; }
+        Say($"{title} will not be suggested again", async () => { await Engine.Post("do", new Ask { Op = "forget", Key = key }); Changed(); }); Changed();
+    }
+    /// The accounts are being read. When that is done, what they brought is shown.
+    public async Task Watch(bool tell)
+    {
+        if (watching) return; watching = true; var saw = false;
+        for (var i = 0; i < 400; i++)
+        {
+            await Task.Delay(i < 8 ? 1500 : 3000); if (await Engine.Get("state?full=1", Wire.Default.AppState) is not { } s) break;
+            if (s.Busy) { saw = true; continue; }
+            if (!saw && i < 8) continue; if (!saw) break;
+            if (tell) Say(s.Bad > 0 ? "Updated. An account needs a look, see your profile." : "Every account is up to date"); Changed(tell || view is SectionView { Down: < 40 } ? null : view); break;       // never under the hands of somebody who is reading
+        }
+        watching = false;
+    }
+    bool watching;
 
     public void Open(Tile t)
     {
@@ -208,12 +230,11 @@ public sealed partial class MainWindow : Window
     void Quiet() { hush.Stop(); undo = null; var me = said; Motion.Leave(Toast, 0, 50, () => { if (me == said) Toast.Visibility = Visibility.Collapsed; }); }
     async void OnToast(object sender, RoutedEventArgs e) { var u = undo; Quiet(); if (u is not null) await u(); }
     /// After adding: say so, and offer to take it back.
-    public Task Added(Answer a, string title, string kind, string? say = null, string? key = null, Action? after = null)
+    public void Added(Answer a, string title, string kind, string? say = null, string? key = null, Action? after = null, UserControl? shown = null)
     {
-        stale = true;
-        if (a.Already) { Say($"{title} is already in your library"); return Task.CompletedTask; }
-        Say(say ?? (kind == "music" ? $"Saved {title}" : kind == "game" ? $"{title} is on your wishlist" : $"{title} is on your plan"), key is null || a.Uid is null ? null : async () => { await Engine.Post("do", new Ask { Op = "undo", Key = key, Uid = a.Uid }); after?.Invoke(); });
-        return Task.CompletedTask;
+        Changed(shown);
+        if (a.Already) { Say($"{title} is already in your library"); return; }
+        Say(say ?? (kind == "music" ? $"Saved {title}" : kind == "game" ? $"{title} is on your wishlist" : $"{title} is on your plan"), key is null || a.Uid is null ? null : async () => { await Engine.Post("do", new Ask { Op = "undo", Key = key, Uid = a.Uid }); after?.Invoke(); Changed(); });
     }
     /// What a new version brought.
     public async void News(UpdateData? u)
