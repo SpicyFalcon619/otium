@@ -13,6 +13,7 @@ import threading
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
@@ -20,8 +21,9 @@ from core import DATA
 
 DIR = DATA / "cache" / "img"
 HOSTS = ("steamstatic.com", "scdn.co", "spotifycdn.com", "simkl.in", "anilist.co", "myanimelist.net", "image.tmdb.org", "wikimedia.org", "wikipedia.org", "akamaihd.net", "steampowered.com",
-         "covers.openlibrary.org", "archive.org", "dzcdn.net", "mzstatic.com", "epicgames.com", "ytimg.com", "tvmaze.com", "kitsu.app", "kitsu.io", "crunchyroll.com")
+         "covers.openlibrary.org", "archive.org", "dzcdn.net", "mzstatic.com", "epicgames.com", "ytimg.com", "tvmaze.com", "kitsu.app", "kitsu.io", "crunchyroll.com", "gog-statics.com")
 AGENT = "Mozilla/5.0 (Otium/3.1)"
+ONE = {h: threading.Lock() for h in ("upload.wikimedia.org", "thumb.wikimedia.org")}     # these turn away whoever fetches several pictures at once
 LOCKS: dict = {}
 IDLE: dict = {}                       # host -> connections that are open and free
 MOVED: dict = {}                      # a host that always sends you to another one: go there at once
@@ -113,6 +115,59 @@ class Missing(ValueError):
 STEAM = re.compile(r"steamstatic\.com/steam/apps/(\d+)/")
 
 
+NOTHING: dict = {}                    # Deezer's own "no cover" picture, by size
+
+
+def _pixels(data):
+    """How many pixels a JPEG has, read from its header."""
+    n = 2
+    while n + 9 < len(data) and data[n] == 0xFF:
+        if 0xC0 <= data[n + 1] <= 0xCF and data[n + 1] not in (0xC4, 0xC8, 0xCC):
+            return int.from_bytes(data[n + 5:n + 7], "big") * int.from_bytes(data[n + 7:n + 9], "big")
+        n += 2 + int.from_bytes(data[n + 2:n + 4], "big")
+    return 0
+
+
+def flat(data):
+    """One plain colour. Steam sends that for games whose cover has moved, and calls it a success. Even a very dark real cover has several times the bytes."""
+    return len(data) < 12000 and data[:2] == b"\xff\xd8" and (size := _pixels(data)) > 30000 and len(data) / size < 0.02
+
+
+def _stand_in(url, data):
+    """The grey note Deezer sends for songs without a cover."""
+    m = re.match(r"(https://[^/]*dzcdn\.net/images/\w+/)\w+(/.+)", url)
+    if not m or len(data) > 12000:
+        return False
+    if m[2] not in NOTHING:
+        try:
+            NOTHING[m[2]] = _download(m[1] + "d41d8cd98f00b204e9800998ecf8427e" + m[2])[0]          # the cover of nothing
+        except (OSError, ValueError, http.client.HTTPException):
+            return False
+    return data == NOTHING[m[2]]
+
+
+def _real(url):
+    data, kind = _download(url)
+    if flat(data) or _stand_in(url, data):
+        raise Missing("an empty picture")
+    return data, kind
+
+
+def sweep():
+    """Empty pictures that earlier versions kept, thrown out once. The window reads the files itself, so they must not be there."""
+    done = DIR / "swept"
+    if done.exists() or not DIR.exists():
+        return
+    few = {p: p.read_bytes() for p in DIR.glob("*.img") if p.stat().st_size < 12000}
+    if few:
+        for size in ("264x264", "500x500", "1000x1000"):
+            _stand_in(f"https://cdn-images.dzcdn.net/images/cover/x/{size}-000000-80-0-0.jpg", b"")
+    for p, data in few.items():
+        if flat(data) or data in NOTHING.values():
+            p.unlink(missing_ok=True)
+    done.touch()
+
+
 def _elsewhere(url):
     """Newer Steam games keep their pictures at an address only Steam knows, so ask it."""
     m = STEAM.search(url)
@@ -130,10 +185,15 @@ def _download(url):
     if urllib.request.getproxies().get("https"):          # behind a company proxy only the standard way knows the road
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=40) as r:
             return r.read(), r.headers.get("Content-Type", "")
-    for _ in range(5):
+    for n in range(1, 7):
         u = urlsplit(url)
         host = MOVED.get(u.netloc, u.netloc)
-        r, data = _ask(host, u.path + (f"?{u.query}" if u.query else ""))
+        with ONE.get(host) or nullcontext():
+            r, data = _ask(host, u.path + (f"?{u.query}" if u.query else ""))
+            if r.status == 429:                       # "too many": wait as long as it says, longer each time, and let nobody else ask meanwhile
+                wait = r.headers.get("Retry-After") or ""
+                time.sleep(min((float(wait) if wait.isdigit() else 2) * n, 8) + 0.3)
+                continue
         if r.status in (301, 302, 303, 307, 308):
             to = urljoin(url, r.headers.get("Location") or "")
             if not allowed(to):
@@ -164,14 +224,14 @@ def fetch(url, front=True):
         if none.exists() and time.time() - none.stat().st_mtime < 7 * 86400:
             raise Missing("no such picture")
         try:
-            data, kind = _download(url)
+            data, kind = _real(url)
         except Missing:
             other = _elsewhere(url)
             if not other:
                 DIR.mkdir(parents=True, exist_ok=True)
                 none.touch()
                 raise
-            data, kind = _download(other)
+            data, kind = _real(other)
         kind = kind.split(";")[0] or "image/jpeg"
         if not kind.startswith("image/"):
             raise ValueError("not an image")

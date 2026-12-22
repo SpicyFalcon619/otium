@@ -184,7 +184,7 @@ public sealed partial class TitleView : UserControl, IScreen
             var b = new Button { Width = 380, Height = 226, Padding = new(20, 16, 20, 16), CornerRadius = new(14), BorderThickness = new(0), Background = Look.Ink(0x14), HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top, Content = new StackPanel { Children = { top, body } } };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, $"Review by {r.Title}{(r.Meta is null ? "" : ", " + r.Meta)}"); b.Click += (_, _) => _ = Whole(r); b.PointerEntered += (_, _) => Motion.Spring(b, 1.015f); b.PointerExited += (_, _) => Motion.Spring(b, 1, 0.8f); line.Children.Add(b);
         }
-        reviews.Children.Add(new ScrollViewer { Content = line, Padding = new(0, 4, 0, 4), HorizontalScrollMode = ScrollMode.Enabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false });
+        line.Margin = new(0, 4, 0, 4); reviews.Children.Add(Look.Across(line));
     }
     async Task Whole(Tile r)
     {
@@ -260,7 +260,7 @@ public sealed partial class TitleView : UserControl, IScreen
                 b.Click += (_, _) => { Motion.Pop(b); Do(new Ask { Op = "set", Rating = Math.Round(d.MyRating) == v ? 0 : v }, Math.Round(d.MyRating) == v ? "Rating removed" : $"You gave it {v}"); }; dots.Add(b); rate.Children.Add(b);
             }
             rate.PointerExited += (_, _) => Fill(d.MyRating, false); rate.Background = Look.Ink(0); rate.Children.Add(said); Fill(d.MyRating, false);
-            var mine = Part("Yours", new ScrollViewer { Content = line, HorizontalScrollMode = ScrollMode.Enabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled }, rate);
+            var mine = Part("Yours", Look.Across(line), rate);
             if (d.Mine && d.Unit is not null)
             {
                 var one = d.Unit == "chapters" ? "Chapter" : "Episode"; var count = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
@@ -329,8 +329,9 @@ public sealed partial class TitleView : UserControl, IScreen
     TextBox? notes; StackPanel? frame; bool unsaved, moving, wrote; readonly DispatcherTimer pause = new() { Interval = TimeSpan.FromSeconds(1.2) };
     void MakeNotes()
     {
-        notes = new TextBox { Text = data!.Notes, PlaceholderText = "Only you see this", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 84, MaxWidth = 760, FontSize = 15, Padding = new(16, 12, 16, 12), CornerRadius = new(14), Background = new SolidColorBrush(Color.FromArgb(0x14, 255, 255, 255)) };
-        frame = Part("Your notes", notes);
+        notes = new TextBox { Text = data!.Notes, PlaceholderText = "Only you see this", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 84, FontSize = 15, Padding = new(16, 12, 16, 12), CornerRadius = new(14), Background = new SolidColorBrush(Color.FromArgb(0x14, 255, 255, 255)) };
+        var room = new Grid(); room.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star), MaxWidth = 760 }); room.Children.Add(notes);      // not wider than one reads, and starting where its heading starts
+        frame = Part("Your notes", room);
         notes.TextChanged += (_, _) => { if (data is not null && notes.Text != data.Notes) { unsaved = true; pause.Stop(); pause.Start(); } };
         notes.LostFocus += async (_, _) => { if (moving) return; await Save(); if (wrote) { wrote = false; MainWindow.Now.Say("Note saved"); } };
         pause.Tick += (_, _) => _ = Save();

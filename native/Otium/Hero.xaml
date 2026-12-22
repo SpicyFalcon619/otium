@@ -24,7 +24,7 @@
       <StackPanel x:Name="Bar" Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="10" Margin="0,18,0,0" HorizontalAlignment="Left"/>
       <Grid x:Name="Sleeve" Grid.Column="1" Grid.RowSpan="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="Collapsed" Margin="0,0,12,18">
         <Grid x:Name="Disc" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-        <Border x:Name="CoverBox" CornerRadius="10" Background="#1CFFFFFF"><Image x:Name="CoverArt" Stretch="Uniform" MaxHeight="330"/></Border>
+        <Border x:Name="CoverBox" CornerRadius="10" Background="#1CFFFFFF"><Image x:Name="CoverArt" Stretch="Uniform" MaxHeight="330" MaxWidth="340"/></Border>
       </Grid>
       <ItemsRepeater x:Name="Strip" Grid.ColumnSpan="2" Grid.RowSpan="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" ItemTemplate="{StaticResource TileT}" ElementPrepared="OnThumb" ElementClearing="OnThumbGone"><ItemsRepeater.Layout><StackLayout Orientation="Horizontal" Spacing="10"/></ItemsRepeater.Layout></ItemsRepeater>
     </Grid>

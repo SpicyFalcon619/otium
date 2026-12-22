@@ -18,7 +18,7 @@ public sealed partial class EpisodesView : UserControl
     readonly Image still = new() { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock big = new() { FontFamily = Look.Poster, FontSize = 150, Opacity = 0.16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     readonly ItemsRepeater strip = new() { ItemTemplate = Look.TileT, Margin = new(56, 12, 56, 0), HorizontalCacheLength = 0.5, Layout = new StackLayout { Orientation = Orientation.Horizontal, Spacing = 16 } };
-    readonly ScrollViewer run = new() { HorizontalScrollMode = ScrollMode.Enabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false };
+    readonly ScrollViewer run;
     readonly StackPanel browse = new();
     readonly Func<TitleData?> of; readonly Action<Ask, string?> act; readonly Func<Color> accent;
     EpisodeData? data; Part? part; Episode? now; List<Tile> tiles = []; bool asleep, mapped; int turn;
@@ -33,8 +33,8 @@ public sealed partial class EpisodesView : UserControl
         frame.Children.Add(big); frame.Children.Add(still); stage.Children.Add(frame);
         foreach (var x in new UIElement[] { number, title, facts, text, crew, acts }) words.Children.Add(x);
         Grid.SetColumn(words, 1); stage.Children.Add(words);
-        run.Content = strip; browse.Children.Add(stage); browse.Children.Add(run);
-        var pills = new ScrollViewer { Content = seasons, Margin = new(56, 14, 56, 0), HorizontalScrollMode = ScrollMode.Enabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false };
+        run = Look.Across(strip); browse.Children.Add(stage); browse.Children.Add(run);
+        var pills = Look.Across(seasons); pills.Margin = new(56, 14, 56, 0);
         all.Children.Add(top); all.Children.Add(pills); all.Children.Add(browse); all.Children.Add(map); Content = all; map.Visibility = Visibility.Collapsed;
         strip.ElementPrepared += Look.Ready; strip.ElementClearing += Look.Gone;
         stage.SizeChanged += (_, e) => Size(e.NewSize.Width);
@@ -55,9 +55,9 @@ public sealed partial class EpisodesView : UserControl
 
     public async Task Load(string key)
     {
-        for (var go = 0; go < 2; go++)
+        for (var go = 0; go < 3; go++)
         {
-            var got = await Engine.Get("episodes?key=" + Uri.EscapeDataString(key), Wire.Default.EpisodeData);
+            var got = await Engine.Get("episodes?key=" + Uri.EscapeDataString(of()?.Key ?? key), Wire.Default.EpisodeData);        // when a site is down, the page has moved to another one by the second try
             if (asleep) return;
             if (got is { Error: null }) { if (got.Parts.Count > 0) Fill(got); return; }
             await Task.Delay(4000);
@@ -217,12 +217,12 @@ public sealed partial class EpisodesView : UserControl
                 if (rated.Count > 1 && at == 0) row.Children.Add(new TextBlock { Text = $"{rated.Average(e => e.Score):0.0} on average", FontSize = 13, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center, Margin = new(10, 0, 0, 0) });
                 body.Children.Add(row);
             }
-        var side_ = new ScrollViewer { Content = body, HorizontalScrollMode = ScrollMode.Enabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false, Padding = new(0, 4, 0, 14) }; map.Children.Add(side_);
+        var side_ = Look.Across(body, ScrollBarVisibility.Auto); side_.Padding = new(0, 4, 0, 14); map.Children.Add(side_);
         var key = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
         for (var i = 0; i < Steps.Length; i++) key.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { new Border { Width = 16, Height = 16, CornerRadius = new(3), Background = new SolidColorBrush(Steps[i]) }, new TextBlock { Text = Marks[i].Label, FontSize = 12.5, Opacity = 0.75 } } });
         var best = parts.SelectMany(p => p.Eps.Select(e => (p, e))).MaxBy(x => x.e.Score);
         key.Children.Add(new TextBlock { FontSize = 13, Opacity = 0.85, Margin = new(12, 0, 0, 0), Text = $"Best: {best.p.Label}, episode {best.e.N}{(Veil(best.e) ? "" : $", {best.e.Title}")}. A white line under a number means you have seen it." });
-        Grid.SetRow(key, 1); map.Children.Add(new ScrollViewer { Content = key, HorizontalScrollMode = ScrollMode.Enabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false }); Grid.SetRow((FrameworkElement)map.Children[1], 1);
+        Grid.SetRow(key, 1); map.Children.Add(Look.Across(key)); Grid.SetRow((FrameworkElement)map.Children[1], 1);
         Motion.Cascade(body.Children, 0, 12, 40);
     }
 

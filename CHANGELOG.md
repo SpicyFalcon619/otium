@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.1.1
+- The mouse wheel no longer stops on a row of covers: the page keeps moving, wherever the pointer is. Shift and the wheel move the row.
+- Games now have their year, kinds, maker, score and description, not only the ones you opened. The year is the one it came out in, not the year it came to Steam. What a shop files under games but is a gift, a pack or an app says so.
+- Many more covers, and the right ones. Editions and packs borrow the cover of their game, wide pictures are shown whole, and a title nobody has a picture for gets a drawn cover instead of a grey tile.
+- A picture that arrives empty (one flat grey, or a site's own "no cover") is no longer taken for a cover. Games whose cover moved to a new address have it again.
+- The tall cover Steam makes by itself, a wide banner with a smear above and below, is replaced by the real one. This goes for suggestions, charts and opened pages too.
+- A page whose game has no artwork for behind it shows a picture from the game instead of only a blur.
+- No more doubles: a title one site knows only by name joins the same title from your other sites, and an edition joins its game.
+- A game that one of your sites files under series is a game again.
+- The best match of a search is the famous title, not something unknown that shares its name.
+- Covers no longer stop a little beside their place when a row is redrawn while it slides in.
+- When a site is down, pages open without waiting for it, and series take their details and episodes from TVmaze.
+- All of this is looked up once, in the background, right after this update.
+
 ## 3.1.0
 - Title pages are new. Series have seasons and episodes with pictures, descriptions and scores, a map of how good every episode was, and one press for "I watched up to here". Manga have their volumes.
 - Trailers, pictures, posters, achievements, reviews, cast, makers and scores from several sites, for every kind of title.

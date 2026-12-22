@@ -23,7 +23,9 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import accounts  # noqa: E402
 import actions  # noqa: E402
+import art  # noqa: E402
 import catalog  # noqa: E402
+import facts  # noqa: E402
 import images  # noqa: E402
 import connectors as C  # noqa: E402
 import crosssync  # noqa: E402
@@ -544,11 +546,13 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 def prewarm_images():
+    images.sweep()
     images.prewarm((load_json(LIBRARY, {}) or {}).get("items") or [])
 
 
 def auto_sync():
-    """Sync by itself when the tracker starts and the last sync is over 12 hours old (Spotify captures excepted)."""
+    """Sync by itself when the tracker starts and the last sync is over 12 hours old (Spotify captures excepted).
+    Sooner than that, only covers and missing facts are looked for, and only if some are waiting: after an update with a better search, say."""
     from datetime import datetime, timezone
     last = (load_json(SYNC_LOG, []) or [{}])[0].get("at")
     try:
@@ -556,6 +560,8 @@ def auto_sync():
     except ValueError:
         age = 999
     if age < 12:
+        if art.waiting() or facts.waiting():
+            run_job(sync.finish)
         return
 
     def job(say):
@@ -563,6 +569,19 @@ def auto_sync():
         threading.Thread(target=prewarm_images, daemon=True).start()
         return res
     run_job(job)
+
+
+def look_again(rounds=(30, art.PAUSE + 60, art.PAUSE + 60)):
+    """The titles that need a search, which is slow: in a thread of their own, so that a sync can be started meanwhile."""
+    for pause in rounds:
+        time.sleep(pause)
+        while JOB["running"]:
+            time.sleep(2)
+        if art.waiting() or facts.waiting():
+            try:
+                sync.leftovers()
+            except Exception as e:          # nobody is waiting for it; the next start tries again
+                print(f"looking again: {e}")
 
 
 def backup_edits():
@@ -630,6 +649,7 @@ def main():
     threading.Thread(target=prewarm_images, daemon=True).start()
     if not os.environ.get("EH_NO_AUTOSYNC"):
         threading.Timer(3, auto_sync).start()
+        threading.Thread(target=look_again, daemon=True).start()
     threading.Timer(4, lambda: (world.stale() and world.refresh_async(), radar.stale() and radar.refresh_async())).start()
     srv = Server(("127.0.0.1", PORT), Handler)
     follow_parent(srv)

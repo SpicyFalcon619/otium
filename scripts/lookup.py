@@ -10,13 +10,14 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
+import art
 import catalog
 import world as W
 from core import DATA, load_json, save_json
 
 DETAILS = DATA / "cache" / "title"
 KEEP = 5 * 86400
-FORM = 4                              # what a page on disk looks like; an older one is read again
+FORM = 5                              # what a page on disk looks like; an older one is read again
 
 
 def _q(**kw):
@@ -173,6 +174,8 @@ def _face(n, role, who):
 
 REL = {"PREQUEL": "Before it", "SEQUEL": "After it", "PARENT": "The main story", "SIDE_STORY": "Side story", "SOURCE": "What it is based on", "ADAPTATION": "Adaptation", "SPIN_OFF": "Spin-off", "ALTERNATIVE": "Another telling", "SUMMARY": "Recap", "COMPILATION": "Compilation"}
 
+SAME = ("Before it", "After it", "The main story", "What it is based on", "Adaptation")
+
 
 def _anilist(aid):
     def ask(body):
@@ -200,7 +203,10 @@ def _anilist(aid):
     tube = tr.get("id") if tr.get("site") == "youtube" else None
     cast = m["characters"]["edges"]
     pics = [{"s": e["thumbnail"], "l": e["thumbnail"]} for e in m.get("streamingEpisodes") or [] if (e.get("thumbnail") or "").startswith("https")][:18]
-    art = [x for x in ((m.get("bannerImage"), 1900, 400),) if x[0]]
+    if not c["bd"]:                             # behind the page: Kitsu's picture, or that of the season before it, or the trailer
+        import episodes
+        c["bd"] = _quiet(episodes.banner, aid, c["medium"]) or next((x["bd"] for x in rel if x.get("bd") and x["rel"] in SAME), None) or (f"https://i.ytimg.com/vi/{tube}/maxresdefault.jpg" if tube else None)
+    banner = [x for x in ((m.get("bannerImage"), 1900, 400),) if x[0]]
     top = next((r for r in m.get("rankings") or [] if r.get("allTime") and r.get("rank")), None)
     return {"card": c, "part": part, "trailer": tube, "videos": [{"title": "Trailer", "sub": "Trailer", "img": f"https://i.ytimg.com/vi/{tube}/mqdefault.jpg", "tube": tube}] if tube else [],
             "bits": [c["fmt"] if c["fmt"] not in ("Manga", "TV") else None, f"{c['eps']} {'chapters' if manga else 'episodes'}" if c["eps"] else None, f"{m['duration']} min each" if m.get("duration") and not manga else None],
@@ -213,7 +219,7 @@ def _anilist(aid):
                       ("Started", _day(c.get("date")) if c.get("date") else c.get("year")), ("Based on", (m.get("source") or "").replace("_", " ").lower().capitalize() if m.get("source") not in (None, "ORIGINAL", "OTHER") else None),
                       ("Ranked", f"#{top['rank']} {top['context']}" if top else None), ("Japanese title", c["alt"] if c["alt"] != c["title"] else None)],
             "themes": [t["name"] for t in m.get("tags") or [] if not t.get("isMediaSpoiler") and not t.get("isAdult") and (t.get("rank") or 0) >= 60][:10],
-            "shots": [{"s": u, "l": u, "w": w, "h": h} for u, w, h in art] + pics, "posters": [{"s": c["poster"], "l": c["poster"]}] if c.get("poster") else [],
+            "shots": [{"s": u, "l": u, "w": w, "h": h} for u, w, h in banner] + pics, "posters": [{"s": c["poster"], "l": c["poster"]}] if c.get("poster") else [],
             "reviews": [{"who": r["user"]["name"], "score": f"{r['score']}/100", "text": r["summary"], "url": r["siteUrl"], "site": "AniList"} for r in (m.get("reviews") or {}).get("nodes") or [] if r.get("summary") and r.get("user")],
             "similar": [x for x in (W.al_card(n["mediaRecommendation"]) for n in m["recommendations"]["nodes"]) if x and x["poster"]]}
 
@@ -234,6 +240,8 @@ def _steam(app):
     c = W.steam_card({**x[0], "type": 0}) if x else None
     if not c:
         raise ValueError("Steam has no page for this game")
+    if art.weak(c["poster"]):                   # the shop has no tall cover: somebody else may
+        c["poster"] = art.one({"id": c["key"], "medium": "game", "title": c["title"], "year": c["year"], "ids": c["ids"], "extra": {}}) or c["poster"]
     d = ((W._get(f"https://store.steampowered.com/api/appdetails?appids={app}&cc=us&l=en") or {}).get(str(app)) or {}).get("data") or {}
     c["overview"] = d.get("short_description") or c["overview"]
     like = []
@@ -432,6 +440,14 @@ def title(key, tmdb_key):
     d.update(at=time.time(), form=FORM)
     save_json(path, d)
     return d
+
+
+def spare(it):
+    """The usual site does not answer: a series is also on TVmaze."""
+    ids = (it or {}).get("ids") or {}
+    if (it or {}).get("medium") == "tv" and (ids.get("imdb") or ids.get("tvdb")):
+        return title(f"maze-tv-{catalog.maze_show(imdb=ids.get('imdb'), tvdb=ids.get('tvdb'))['id']}", None)
+    return None
 
 
 def key_for(it, tmdb_key=True):

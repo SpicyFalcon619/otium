@@ -255,6 +255,13 @@ class Pictures(unittest.TestCase):
         self.assertEqual(asked.call_count, 1)
         images.path(url).with_suffix(".none").unlink()
 
+    def test_a_site_that_asks_for_a_pause_gets_it(self):
+        busy, fine = mock.Mock(status=429, headers={"Retry-After": "1"}), mock.Mock(status=200, headers={"Content-Type": "image/png"})
+        with mock.patch.object(images, "_ask", side_effect=[(busy, b""), (busy, b""), (fine, b"p")]) as asked, mock.patch.object(images.time, "sleep") as slept, \
+                mock.patch.object(images.urllib.request, "getproxies", return_value={}):
+            self.assertEqual(images._download("https://upload.wikimedia.org/a.png"), (b"p", "image/png"))
+        self.assertEqual((asked.call_count, [c.args[0] for c in slept.call_args_list]), (3, [1.3, 2.3]))
+
     def test_a_steam_game_with_a_new_address_still_gets_its_picture(self):
         old, new = "https://cdn.cloudflare.steamstatic.com/steam/apps/77/header.jpg", "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/77/abc/header.jpg"
         answer = mock.Mock(status=200), json.dumps({"77": {"data": {"header_image": new}}}).encode()
@@ -263,10 +270,84 @@ class Pictures(unittest.TestCase):
         self.assertTrue(images.path(old).exists())
         images.path(old).unlink()
 
+    def test_a_picture_with_nothing_on_it_counts_as_none(self):
+        def jpeg(w, h, size):
+            return (b"\xff\xd8\xff\xe0\x00\x10" + b"J" * 14 + b"\xff\xc0\x00\x11\x08" + h.to_bytes(2, "big") + w.to_bytes(2, "big")).ljust(size, b"x")
+        grey, dark, note, old = jpeg(300, 450, 1655), jpeg(300, 300, 6282), jpeg(264, 264, 3836), "https://cdn.cloudflare.steamstatic.com/steam/apps/77/library_600x900.jpg"
+        self.assertEqual([images.flat(x) for x in (grey, dark, note, b"")], [True, False, False, False])
+        web = {old: grey, "https://i.scdn.co/image/dark": dark, "https://a.dzcdn.net/images/cover/abc/264x264-0.jpg": note, "https://a.dzcdn.net/images/cover/d41d8cd98f00b204e9800998ecf8427e/264x264-0.jpg": note,
+               "https://a.dzcdn.net/images/cover/def/264x264-0.jpg": dark}
+        images.NOTHING.clear()
+        self.addCleanup(images.NOTHING.clear)
+        with mock.patch.object(images, "_download", side_effect=lambda u: (web[u], "image/jpeg")), mock.patch.object(images, "_elsewhere", return_value=None):
+            shown = []
+            for u in web:
+                self.addCleanup(images.path(u).unlink, missing_ok=True)
+                self.addCleanup(images.path(u).with_suffix(".none").unlink, missing_ok=True)
+                try:
+                    shown.append(images.fetch(u)[0] is not None)
+                except images.Missing:
+                    shown.append(False)
+            self.assertEqual(shown, [False, True, False, False, True])
+            images.path(old).write_bytes(grey)                      # kept by an earlier version
+            (images.DIR / "swept").unlink(missing_ok=True)
+            with mock.patch.object(images, "_stand_in"):
+                images.sweep()
+        self.assertFalse(images.path(old).exists())
+        self.assertTrue(images.path("https://i.scdn.co/image/dark").exists())
+
+    def test_a_site_that_is_down_is_given_up_quickly_and_left_alone(self):
+        import connectors as C
+        tried = []
+
+        class Dead:
+            def __init__(self, *a): pass
+            def settimeout(self, t): tried.append(t)
+            def connect(self, to): raise TimeoutError("timed out")
+            def close(self): pass
+        homes = [(2, 1, 6, "", ("10.0.0.1", 443)), (2, 1, 6, "", ("10.0.0.2", 443))]
+        with mock.patch.object(C.socket, "getaddrinfo", return_value=homes), mock.patch.object(C.socket, "socket", Dead), self.assertRaises(TimeoutError):
+            C._reach(("a.b", 443), 30)
+        self.assertEqual((len(tried), max(tried) <= C.REACH / 2), (2, True))
+        C.DOWN.clear()
+        self.addCleanup(C.DOWN.clear)
+        with mock.patch("urllib.request.urlopen", side_effect=C.urllib.error.URLError(TimeoutError("timed out"))) as asked, mock.patch.object(C.time, "sleep"):
+            for _ in range(3):
+                with self.assertRaisesRegex(RuntimeError, "could not reach a.b"):
+                    C.http("https://a.b/x", retries=1)
+        self.assertEqual(asked.call_count, 1)
+
     def test_a_site_that_never_answers_is_an_error_after_two_tries(self):
         with mock.patch("http.client.HTTPSConnection", lambda *a, **k: Line(silent=True)), self.assertRaises(TimeoutError):
             images._ask("a.b", "/x")
         self.assertEqual(len(Line.made), 2)
+
+
+class Starting(Clean):
+    """A fresh start does no more than it has to."""
+    def started(self, hours, waiting):
+        from datetime import datetime, timedelta, timezone
+        core.save_json(core.SYNC_LOG, [{"at": (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat(), "report": [], "library": 0, "gaps": {}}])
+        self.addCleanup(lambda: core.SYNC_LOG.unlink(missing_ok=True))
+        with mock.patch.object(tracker.art, "waiting", return_value=waiting), mock.patch.object(tracker.facts, "waiting", return_value=[]), mock.patch.object(tracker, "run_job") as job:
+            tracker.auto_sync()
+        return [c.args[0] for c in job.call_args_list]
+
+    def test_right_after_an_update_only_the_covers_are_looked_for_again(self):
+        self.assertEqual(self.started(2, ["a title"]), [tracker.sync.finish])
+        self.assertEqual(self.started(2, []), [])
+
+    def test_the_slow_searches_never_hold_up_a_sync(self):
+        ran = []
+        with mock.patch.object(tracker.time, "sleep"), mock.patch.object(tracker.art, "waiting", side_effect=[["a title"], ["a title"], [], []]), mock.patch.object(tracker.facts, "waiting", return_value=[]), \
+                mock.patch.object(tracker.sync, "leftovers", side_effect=lambda: ran.append(tracker.JOB["running"])):
+            tracker.look_again()
+        self.assertEqual(ran, [False, False])
+
+    def test_half_a_day_later_everything_is_synced(self):
+        jobs = self.started(13, ["a title"])
+        self.assertEqual(len(jobs), 1)
+        self.assertNotEqual(jobs[0], tracker.sync.finish)
 
 
 class Leaving(unittest.TestCase):

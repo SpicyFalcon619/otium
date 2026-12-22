@@ -183,8 +183,32 @@ def _rank(src: str) -> int:
     return SOURCE_PRIORITY.index(src) if src in SOURCE_PRIORITY else len(SOURCE_PRIORITY)
 
 
-def merge(raw_items: list[dict]) -> list[dict]:
-    """Union items that share any id (or the same title, year and medium)."""
+def settle_games(raw: list[dict]) -> None:
+    """Simkl lists a few video games as series (Grand Theft Auto V, "2019"). IMDb knows better: what it calls a game is one everywhere."""
+    games = {it["ids"]["imdb"]: it for it in raw if it["medium"] == "game" and it["ids"].get("imdb")}
+    for it in raw:
+        game = games.get(it["ids"].get("imdb")) if it["medium"] in ("movie", "tv") else None
+        if game:
+            it.update(medium="game", title=game["title"], year=game["year"], poster=None, progress=None)
+            for k in ("tmdb", "tvdb"):
+                it["ids"].pop(k, None)
+
+
+def settle_editions(raw: list[dict]) -> None:
+    """"Grand Theft Auto V: Premium Edition" from Epic is Grand Theft Auto V, if you have that too. Gifts and packs stay what they are, and so
+    does an edition Steam numbers separately: that one has its own playing time."""
+    from art import base
+    from facts import ADDON
+    names = {norm_title(it["title"]): it for it in raw if it["medium"] == "game"}
+    for it in raw:
+        plain = base(it["title"]) if it["medium"] == "game" and not it["ids"].get("steam") and not it["extra"].get("steam_app") and not ADDON.search(it["title"]) else None
+        if plain and plain in names and plain != norm_title(it["title"]):
+            it["extra"].setdefault("edition", it["title"])
+            it.update(title=names[plain]["title"], year=names[plain]["year"])
+
+
+def merge(raw_items: list[dict], known: dict | None = None) -> list[dict]:
+    """Union items that share any id (or the same title, year and medium). `known`: the TMDB numbers found by name for titles a site gave no number for."""
     parent = list(range(len(raw_items)))
 
     def find(i):
@@ -195,7 +219,9 @@ def merge(raw_items: list[dict]) -> list[dict]:
 
     owner: dict[str, int] = {}
     for i, it in enumerate(raw_items):
-        for k in item_keys(it):
+        t = (known or {}).get(stable_id(it)) or {}
+        found = [f"tmdb:{t['tmdb']}"] if t.get("tmdb") and it["medium"] in ("movie", "tv") and t.get("kind") == it["medium"] else []
+        for k in item_keys(it) + found:
             if k.startswith("tmdb:") and it["medium"] in ("movie", "tv"):
                 k = f"{it['medium']}-{k}"        # TMDB numbers films and series separately: film 1396 is not series 1396
             if k in owner:
@@ -329,7 +355,9 @@ def _build() -> dict:
     for it in raw:  # Letterboxd files miniseries (Chernobyl, Loki) under films; TMDB says which ones are series
         if it["medium"] == "movie" and it.get("source") == "letterboxd" and (tmdb.get(stable_id(it)) or {}).get("seasons"):
             it["medium"] = "tv"
-    items = merge(raw)
+    settle_games(raw)
+    settle_editions(raw)
+    items = merge(raw, tmdb)
     for it in items:  # TMDB details fill what the sites left empty; they never replace your own data
         t = tmdb.get(it["id"])
         if not t:
@@ -347,11 +375,8 @@ def _build() -> dict:
             it["extra"]["runtime_min"] = t["runtime"]
         if not it["genres"] and t.get("genres"):
             it["genres"] = t["genres"]
-    art = load_json(DATA / "cache" / "art.json", {}) or {}
-    for it in items:  # last-resort covers (Steam search, Wikipedia) for what no site had art for
-        a = art.get(it["id"])
-        if a and a.get("poster") and not it.get("poster"):
-            it["poster"] = a["poster"]
+        if not it.get("year") and (t.get("released") or "")[:4].isdigit():
+            it["year"] = int(t["released"][:4])
     steam = load_json(DATA / "cache" / "steam.json", {}) or {}
     for it in items:  # store tags and descriptions for games: the platforms' own lists carry none
         g = steam.get(str(it["ids"].get("steam") or it["extra"].get("steam_app") or "")) if it["medium"] == "game" else None
@@ -361,10 +386,25 @@ def _build() -> dict:
         it["year"] = it.get("year") or g.get("year")
         it["creator"] = it.get("creator") or g.get("creator")
         if g.get("poster"):
-            it["extra"]["header"] = g["poster"]      # the cover to fall back on: newer games are not at Steam's old address
+            it["extra"]["header"] = g.get("alt_poster") or it["extra"].get("header") or g["poster"]
+            if not it.get("poster") or "steam" in it["poster"]:
+                it["poster"] = g["poster"]           # Steam's old addresses answer with nothing, or with a grey picture, for games that moved; this is where it is now
         for k, v in (("overview", g.get("overview")), ("backdrop", g.get("bd")), ("steam_score", g.get("score")), ("labels", g.get("labels")), ("release", g.get("date"))):
             if v and not it["extra"].get(k):
                 it["extra"][k] = v
+    art = load_json(DATA / "cache" / "art.json", {}) or {}
+    for it in items:  # covers looked up by name, for what no site had one for, or only the wide store picture
+        a = art.get(it["id"])
+        if a and a.get("poster") and (not it.get("poster") or "/header" in it["poster"]):
+            it["poster"] = a["poster"]
+    facts = load_json(DATA / "cache" / "facts.json", {}) or {}
+    for it in items:  # looked up by name for what no site described; only what is still empty
+        f = facts.get(it["id"]) or {}
+        for k in ("year", "genres", "creator"):
+            it[k] = it.get(k) or f.get(k) or it.get(k)
+        for k, n in (("overview", "overview"), ("backdrop", "bd"), ("steam_score", "score"), ("labels", "labels"), ("release", "date"), ("what", "what")):
+            if f.get(n) and not it["extra"].get(k):
+                it["extra"][k] = f[n]
     items = apply_overrides(items, load_json(OVERRIDES, {}) or {})
     for it in items:
         it["rating"] = my_rating(it)

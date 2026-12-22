@@ -169,6 +169,18 @@ class Pages(unittest.TestCase):
             got = pages.title({"id": ref, "full": "1"})
         self.assertEqual((got["key"], got["hear"], got["facts"][0]["value"]), ("deezer-77", "77", "L"))
 
+    def test_a_series_page_comes_from_tvmaze_when_the_usual_site_is_down(self):
+        core.save_json(core.MANUAL, {"source": "manual", "items": [core.make_item("manual", medium="tv", title="Dragon House", year=2022, status="completed", ids={"simkl": "19", "imdb": "tt11"})]})
+        ref = next(i["id"] for i in core.build_library()["items"] if i["title"] == "Dragon House")
+
+        def title(key, _):
+            if key.startswith("simkl"):
+                raise RuntimeError("could not reach api.simkl.com")
+            return {"card": {"key": key, "medium": "tv", "title": "Dragon House", "ids": {"tvmaze": "7"}}, "facts": [["Shown on", "HBO"]], "similar": []}
+        with mock.patch.object(lookup, "title", side_effect=title), mock.patch.object(catalog, "maze_show", return_value={"id": 7}) as asked:
+            got = pages.title({"id": ref, "full": "1"})
+        self.assertEqual((got["key"], got["id"], got["facts"][0]["value"], asked.call_args.kwargs["imdb"]), ("maze-tv-7", ref, "HBO", "tt11"))
+
     def test_people_and_albums_are_found_too(self):
         who = [catalog.face("person-deezer-1", "The Band", "Artist, 6,000,000 listeners", None, 6e6), catalog.face("album-2", "The Band", "Album, The Band", "https://c", 20000), catalog.face("person-tmdb-3", "The Bandit", "Actor", None, 10)]
         film = {"key": "tmdb-movie-1", "medium": "movie", "title": "The Band", "year": 2030, "votes": 9, "genres": [], "source": "TMDB", "ids": {}}
@@ -179,6 +191,15 @@ class Pages(unittest.TestCase):
         with mock.patch.object(catalog, "search", return_value={"items": [song], "who": [catalog.face("album-6", "Loud Night", "Single, X", "https://c", 800000)], "more": False, "missing": []}):
             self.assertEqual(pages.search({"q": "loud night"})["best"]["key"], "deezer-5")
         self.assertEqual([(r["title"], r["shape"], len(r["tiles"])) for r in got["rows"][:2]], [("People and artists", "round", 2), ("Movies", "tall", 1)])
+
+    def test_something_unknown_does_not_stand_above_the_famous_game_with_the_same_words(self):
+        game = {"key": "game-1", "medium": "game", "title": "Grand Theft Auto V", "votes": 1_900_000, "score": 8.7, "genres": [], "ids": {}, "source": "Steam"}
+        book = {**game, "key": "book-1", "medium": "book", "title": "Grand Theft Auto", "votes": 0}
+        artist = lambda fans: catalog.face("person-deezer-1", "Grand Theft Auto", f"Artist, {fans} listeners", None, fans)  # noqa: E731
+        for items, fans, want in (([game, book], 68, "game-1"), ([game, book], 30_000_000, "person-deezer-1"), ([book], 0, "book-1"), ([], 68, "person-deezer-1")):
+            got = {"items": items, "who": [artist(fans)] if fans else [], "missing": [], "more": False}
+            with self.subTest(want=want, fans=fans), mock.patch.object(catalog, "search", return_value=got):
+                self.assertEqual(pages.search({"q": "grand theft auto"})["best"]["key"], want)
 
     def test_a_search_asks_for_people_and_keeps_those_whose_name_fits(self):
         artists = {"data": [{"id": 1, "name": "Daft Punk", "nb_fan": 5}, {"id": 2, "name": "Moby", "nb_fan": 9}]}

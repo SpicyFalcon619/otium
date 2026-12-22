@@ -16,10 +16,11 @@ import urllib.parse
 import urllib.request
 from datetime import date
 
+import art
 import catalog
 import images
 import world as W
-from core import DATA, load_json, save_json
+from core import DATA, clean_title, load_json, save_json
 
 MODES = ("home", *W.KINDS)
 NAMES = {"movie": "Movies", "tv": "TV", "anime": "Anime", "game": "Games", "manga": "Manga", "book": "Books", "music": "Music", "learning": "Courses"}
@@ -37,6 +38,11 @@ def _cut(text, n=260):
 
 def _line(*parts):
     return "  ·  ".join(str(p) for p in parts if p)
+
+
+def one(it):
+    """What to call it in a line: Film, Series, Game, or App and Add-on for what a shop files under games."""
+    return (it.get("extra") or {}).get("what") or ONE.get(it["medium"], "")
 
 
 def _app(ids, extra=None):
@@ -62,10 +68,12 @@ def _clean(t):
 def from_card(c, **more):
     """Something you do not have."""
     score = c.get("score") and (f"{round(c['score'] * 10)}% on Steam" if c.get("source") == "Steam" else f"{c['score']:.1f} on {c.get('source')}")
-    ids = c.get("ids") or {}
-    return _clean({"key": c["key"], "kind": c["medium"], "title": c["title"], "eyebrow": f"{ONE[c['medium']]} you don't have",
+    ids, poster = c.get("ids") or {}, c.get("poster") or c.get("alt_poster")
+    if c["medium"] == "game" and art.weak(poster):
+        poster = art.cover(c["key"]) or c.get("alt_poster") or poster
+    return _clean({"key": c["key"], "kind": c["medium"], "title": clean_title(c["title"]), "eyebrow": f"{ONE[c['medium']]} you don't have",
                    "meta": _line(c.get("year"), c.get("creator") if c["medium"] in ("music", "book") else ", ".join((c.get("genres") or [])[:2]), score),
-                   "why": c.get("why"), "blurb": _cut(c.get("overview")), "poster": c.get("poster") or c.get("alt_poster"),
+                   "why": c.get("why"), "blurb": _cut(c.get("overview")), "poster": poster,
                    "wide": c.get("bd"), "back": c.get("bd"), "logo": _logo_key(c["medium"], ids) or (c["key"] if c["key"].startswith(("tmdb-", "steam-")) else None),
                    "hear": c["key"].split("-", 1)[1] if c["key"].startswith("deezer-") else None, "act": "plan", **more})
 
@@ -87,9 +95,9 @@ def from_item(it, aired=None, **more):
     elif it["medium"] == "game" and hours:
         out = {"sub": f"{hours:g} h played" if hours < 10 else f"{hours:,.0f} h played"}
     rating = it.get("rating")
-    return _clean({"id": it["id"], "kind": it["medium"], "title": it["title"], "eyebrow": f"{ONE.get(it['medium'], '')} in your library",
-                   "meta": _line(it.get("year"), it.get("creator") or ", ".join((it.get("genres") or [])[:2]), rating and f"You gave it {rating:g}"),
-                   "blurb": _cut(ex.get("overview")), "poster": it.get("poster"), "wide": ex.get("header") or ex.get("backdrop"),
+    return _clean({"id": it["id"], "kind": it["medium"], "title": it["title"], "eyebrow": f"{one(it)} in your library",
+                   "meta": _line(ex.get("what"), it.get("year"), it.get("creator") if it["medium"] in ("music", "book") else ", ".join((it.get("genres") or [])[:2]), rating and f"You gave it {rating:g}"),
+                   "blurb": _cut(ex.get("overview")), "poster": it.get("poster"), "wide": ex.get("backdrop") or ex.get("header"),
                    "back": ex.get("backdrop") or _steam_hero(app), "logo": _logo_key(it["medium"], ids, ex), "act": act,
                    "url": it.get("url"), "rated": rating, **out, **more})
 
@@ -419,11 +427,11 @@ def _home_page(p):
         if kind == "game":
             p.add("Free to keep", "", "wide", p.free())
         if kind == "tv" and "movie" in have:
-            p.add("On your plan", "", "tall", [p.tile(i, sub=ONE[i["medium"]]) for i in p.mine(everything, "planned")], n=30)
+            p.add("On your plan", "", "tall", [p.tile(i, sub=_line(one(i), i.get("year"))) for i in p.mine(everything, "planned")], n=30)
         if kind == "music":
             p.add("Never went on with", "the next part of something you finished", "tall", p.next_parts(everything))
     p.add("On sale", "from your wishlist, US prices", "tall", p.deals())
-    p.add("Lately finished", "", "tall", [p.tile(i, sub=ONE[i["medium"]]) for i in p.mine(everything, "completed")], n=24)
+    p.add("Lately finished", "", "tall", [p.tile(i, sub=_line(one(i), i.get("year"))) for i in p.mine(everything, "completed")], n=24)
 
 
 def features(p, mode):

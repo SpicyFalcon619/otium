@@ -109,7 +109,7 @@ def _ago(iso):
         m = (datetime.now().astimezone() - datetime.fromisoformat(iso)).total_seconds() / 60
     except (TypeError, ValueError):
         return ""
-    return "just now" if m < 2 else f"{m:.0f} minutes ago" if m < 60 else f"{m / 60:.0f} hours ago" if m < 1440 else f"{m / 1440:.0f} days ago" if m < 2880 * 30 else ""
+    return "just now" if m < 2 else f"{m:.0f} minutes ago" if m < 60 else "an hour ago" if m < 90 else f"{m / 60:.0f} hours ago" if m < 1440 else "yesterday" if m < 2160 else f"{m / 1440:.0f} days ago" if m < 2880 * 30 else ""
 
 
 def overview():

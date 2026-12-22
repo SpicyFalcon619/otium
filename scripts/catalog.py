@@ -202,7 +202,7 @@ def steam_tag(genre):
 
 
 STEAM = "https://api.steampowered.com/IStoreQueryService/"
-WANT = {"include_assets": True, "include_release": True, "include_basic_info": True, "include_tag_count": 12, "include_reviews": True}
+WANT = {"include_assets": True, "include_release": True, "include_basic_info": True, "include_tag_count": 12, "include_reviews": True, "include_screenshots": True}
 PLACE = {"language": "english", "country_code": "US"}
 
 

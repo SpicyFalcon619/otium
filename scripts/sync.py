@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from core import (DATA, MANUAL, SOURCES, SYNC_LOG, build_library, load_config, load_json, make_item, now_iso,
+from core import (DATA, LIBRARY, MANUAL, SOURCES, SYNC_LOG, build_library, load_config, load_json, make_item, now_iso,
                   save_json, write_source)
 import connectors as C
 import crosssync
@@ -81,14 +81,48 @@ def read(names=None, say=print):
     return report
 
 
+LOOKING = threading.Lock()
+
+
+def look_up(say=print, search=False):
+    """Covers and facts for what no site gave. Without `search` only what Wikipedia answers in batches; the few titles it has to be
+    searched for take minutes at the pace it allows, so they are left for leftovers()."""
+    import art
+    import facts
+    with LOOKING:
+        art.READ["search"], seen = search, {}           # what the shops said about a name serves both
+        both = facts.steps(say, seen), art.steps(say, seen)
+        for one in both:                                # the shops, for a few seconds each
+            next(one)
+        found = 0
+        for one in both:                                # then Wikipedia, at its own pace
+            got = sum(one)
+            found += got
+            if got:
+                build_library()
+        return found
+
+
+def leftovers(say=lambda s="": None):
+    import art
+    import facts
+    if art.waiting() or facts.waiting():
+        look_up(say, search=True)
+
+
 def finish(say=print):
     """Covers, details, and what each site lacks. Slower, and the lists are already usable while it runs."""
     lib = build_library()
     if C.tmdb_enrich(load_config(), say):
         lib = build_library()
-    import art
-    if art.fill(say):
-        lib = build_library()
+    import world
+    try:
+        if world.library_games(lib):        # year, kinds, maker and score of the games you own, straight from the shop
+            lib = build_library()
+    except (RuntimeError, ValueError) as e:
+        say(f"  games: Steam did not answer ({e})")
+    if look_up(say):
+        lib = load_json(LIBRARY, {})
     gaps = crosssync.compute_gaps(lib)
     files = crosssync.write_import_files(gaps)
     save_json(DATA / "gaps.json", {"built": now_iso(), "gaps": gaps, "files": files})
@@ -133,6 +167,7 @@ def main(argv):
     else:
         print(f"Syncing ({now_iso()})")
         run(args or None)
+        leftovers(print)
 
 
 if __name__ == "__main__":

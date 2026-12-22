@@ -35,7 +35,7 @@ public static class Motion
         v.StartAnimation("Translation", m); v.StartAnimation("Opacity", o); batch.End();
         batch.Completed += (_, _) => { then(); Rest(el); };
     }
-    public static void Rest(UIElement el) { if (!Look.Motion) return; var v = V(el); v.StopAnimation("Translation"); v.StopAnimation("Opacity"); v.Opacity = 1; el.Translation = Vector3.Zero; }
+    public static void Rest(UIElement el) { if (!Look.Motion) return; var v = V(el); v.StopAnimation("Translation"); v.StopAnimation("Opacity"); v.Opacity = 1; el.Translation = Vector3.Zero; v.Properties.InsertVector3("Translation", Vector3.Zero); }          // the element still reads zero while its picture stands where the animation stopped, so the picture is told too
 
     /// Grows or shrinks like something on a spring.
     public static void Spring(UIElement el, float to, float damping = 0.6f, int period = 46)

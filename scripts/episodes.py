@@ -90,9 +90,18 @@ def _kitsu(path):
     return json.loads(http(KITSU + path, headers={"Accept": "application/vnd.api+json"}, timeout=15, retries=1))
 
 
+def _kitsu_entry(aid, kind="anime"):
+    d = _kitsu("mappings?" + urllib.parse.urlencode({"filter[externalSite]": f"anilist/{kind}", "filter[externalId]": aid, "include": "item"}))
+    return next((x for x in d.get("included") or [] if x["type"] == kind), None) or {}
+
+
 def _kitsu_id(aid):
-    d = _kitsu("mappings?" + urllib.parse.urlencode({"filter[externalSite]": "anilist/anime", "filter[externalId]": aid, "include": "item"}))
-    return next((x["id"] for x in d.get("included") or [] if x["type"] == "anime"), None)
+    return _kitsu_entry(aid).get("id")
+
+
+def banner(aid, kind):
+    """The wide picture Kitsu has, for what AniList has none for."""
+    return ((_kitsu_entry(aid, kind).get("attributes") or {}).get("coverImage") or {}).get("original")
 
 
 def _anime(aid):

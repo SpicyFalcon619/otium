@@ -35,7 +35,7 @@ public sealed partial class SectionView : UserControl, IScreen
     public SectionView(string mode)
     {
         this.mode = mode;
-        var page = new StackPanel(); page.Children.Add(hero); page.Children.Add(new ScrollViewer { Content = shortcuts, HorizontalScrollMode = ScrollMode.Enabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false }); page.Children.Add(rows); page.Children.Add(new Border { Height = 40 });
+        var page = new StackPanel(); page.Children.Add(hero); page.Children.Add(Look.Across(shortcuts)); page.Children.Add(rows); page.Children.Add(new Border { Height = 40 });
         scroll.Content = page; root.Children.Add(scroll); root.Children.Add(message); Content = root;
         scroll.ViewChanged += (_, _) => Moved?.Invoke();
         SizeChanged += (_, e) => hero.Fit(e.NewSize.Height);

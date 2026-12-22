@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import csv
 import gzip
+import http.client
 import io
 import json
 import re
+import socket
+import ssl
 import time
 import urllib.error
 import urllib.parse
@@ -21,7 +24,7 @@ from pathlib import Path
 
 from core import DATA, EXPORTS, load_json, make_item, save_json
 
-UA = "Otium/3.0 (desktop app)"
+UA = "Otium/3.1 (desktop app)"
 SECRETS = DATA / "secrets"
 # Simkl app id of "Otium". Client ids are public by design (safe to ship), and every user signs in with their own account.
 SIMKL_DEFAULT_CLIENT_ID = "03b137e8365850064d5d7efbc87135141597a7e2a85fee69fa0df8bf3172a59a"
@@ -36,7 +39,48 @@ class Skip(Exception):
     """Raised when a connector has nothing to do (no username, no export)."""
 
 
+REACH = 6                   # seconds to reach a site; once it is there it may take its time to answer
+DOWN: dict = {}             # sites that could not be reached at all, and until when they are left alone
+
+
+def _reach(address, timeout=None, source=None):
+    """A site can have many addresses. Python would wait the full time for each of them; here they share those seconds."""
+    end, last = time.monotonic() + REACH, TimeoutError("timed out")
+    for family, kind, proto, _, to in socket.getaddrinfo(*address, 0, socket.SOCK_STREAM):
+        left = end - time.monotonic()
+        if left <= 0:
+            break
+        line = socket.socket(family, kind, proto)
+        try:
+            line.settimeout(min(left, REACH / 2))
+            line.connect(to)
+            line.settimeout(timeout)
+            return line
+        except OSError as e:
+            line.close()
+            last = e
+    raise last
+
+
+class _Line(http.client.HTTPSConnection):
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self._create_connection = _reach
+
+
+class _Https(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_Line, req, context=SECURE)
+
+
+SECURE = ssl.create_default_context()
+urllib.request.install_opener(urllib.request.build_opener(_Https))
+
+
 def http(url, *, data=None, headers=None, timeout=30, retries=2):
+    host = urllib.parse.urlsplit(url).netloc
+    if DOWN.get(host, 0) > time.monotonic():        # nobody waits twice for a site that is not there
+        raise RuntimeError(f"could not reach {host}")
     h = {"User-Agent": UA, "Accept": "application/json, text/xml, text/html;q=0.8", "Accept-Encoding": "gzip"}      # lists shrink to a tenth: 7 s instead of 75 on a slow line
     h.update(headers or {})
     body = None
@@ -57,9 +101,12 @@ def http(url, *, data=None, headers=None, timeout=30, retries=2):
                 continue
             raise RuntimeError(f"HTTP {e.code} from {urllib.parse.urlsplit(url).netloc}") from None
         except (urllib.error.URLError, TimeoutError, OSError) as e:
-            if attempt < retries:
-                time.sleep(2)
+            gone = isinstance(e, urllib.error.URLError) and isinstance(e.reason, TimeoutError)
+            if attempt < retries - gone:
+                time.sleep(1 if gone else 2)
                 continue
+            if gone:
+                DOWN[host] = time.monotonic() + 60
             raise RuntimeError(f"could not reach {urllib.parse.urlsplit(url).netloc} ({getattr(e, 'reason', e)})") from None
 
 

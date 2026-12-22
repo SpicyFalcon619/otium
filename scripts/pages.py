@@ -102,7 +102,7 @@ def listing(q, cards, limit=PAGE):
             if i["status"] in ("in_progress",):
                 return None
             hours = S._hours(i)
-            return S._line(f"{hours:,.0f} h" if hours >= 1 else None, i.get("rating") and f"You gave it {i['rating']:g}") or STATUS.get(kind, {}).get(i["status"]) or (i.get("extra") or {}).get("platform") or str(i.get("year") or "")
+            return S._line(f"{hours:,.0f} h" if hours >= 1 else None, i.get("rating") and f"You gave it {i['rating']:g}") or STATUS.get(kind, {}).get(i["status"]) or S._line((i.get("extra") or {}).get("what"), i.get("year"), ", ".join(W.canon(i.get("genres"))[:1])) or (i.get("extra") or {}).get("platform") or ""
         return {"title": title, "note": f"{len(items):,} {'title' if len(items) == 1 else 'titles' if kind != 'music' else 'songs'}", "shape": "square" if kind == "music" else "tall", "groups": groups, "search": True,
                 "tiles": [S.slim(S.from_item(i, aired.get(i["id"]), **({"sub": line(i)} if line(i) else {}))) for i in cut], "more": len(items) > page * limit}
     # ---- things to find
@@ -162,7 +162,7 @@ def search(q, cards=lambda: []):
     own = [i for i in lib["items"] if not i.get("hidden") and (kind is None or i["medium"] == kind) and all(w in W.norm_title(i["title"]) + " " + W.norm_title(i.get("creator") or "") for w in words)] if words else []
     own.sort(key=lambda i: (not W.norm_title(i["title"]).startswith(W.norm_title(text)), i["medium"] == "music", i["title"]))
     got = catalog.search(text, tmdb_key(), W.Have(lib), kind, patience=float(q.get("wait") or 2.5))
-    rows = [S.row("In your library", "", "tall", [S.from_item(i, sub=S._line(S.ONE.get(i["medium"]), i.get("year") if i["medium"] != "music" else i.get("creator"))) for i in own], n=40)]
+    rows = [S.row("In your library", "", "tall", [S.from_item(i, sub=S._line(S.one(i), i.get("year") if i["medium"] != "music" else i.get("creator"))) for i in own], n=40)]
     near = W.norm_title(text)
     for m, name, shape in (("person", "People and artists", "round"), ("album", "Albums", "square")):
         who = sorted((c for c in got.get("who") or [] if c["medium"] == m), key=lambda c: (W.norm_title(c["title"]) != near, not c.get("poster"), -(c.get("votes") or 0) if m == "person" else 0))
@@ -184,6 +184,8 @@ def search(q, cards=lambda: []):
     names = {"screen": "films and series", "anime": "anime and manga", "games": "games", "books": "books", "songs": "songs"}
     who = [c for c in got.get("who") or [] if not c.get("sub", "").startswith(("Single", "EP"))]          # the song itself is meant, not the record it came on
     best = max((c for c in got["items"] + who if W.norm_title(c["title"]) == near and c["medium"] != "music"), key=fame, default=None)
+    if best and fame(best) < 0.05 and any(fame(c) >= 0.15 for c in got["items"] + who if meant(c, words)):
+        best = None                                         # hardly anybody knows this one, and a famous title has the same words in it
     if best and got["more"] and fame(best) < 0.15:          # something better known may still be on its way
         best = None
     if not best and not got["more"]:                        # no name fits exactly: whatever has every word, in its name or its maker's
@@ -303,9 +305,11 @@ def title(q, places=None):
     if q.get("full") and known_page or kept and kept.get("form") == lookup.FORM and not kept.get("part") and time.time() - kept["at"] < lookup.KEEP:         # read lately: whole at the first look
         try:
             full = lookup.title(key, tmdb_key())
-            card = {**(card or {}), **{k: v for k, v in full["card"].items() if v not in (None, "", [])}}
         except (RuntimeError, ValueError, KeyError, TypeError, IndexError):
-            full = None
+            full = lookup._quiet(lookup.spare, it or card)
+            key = full["card"]["key"] if full else key      # the episodes and what is similar come from there too
+        if full:
+            card = {**(card or {}), **{k: v for k, v in full["card"].items() if v not in (None, "", []) and k != "ids"}}
     if not it and card:
         it = by_id.get(have.find(card))
     if not it and not card:
@@ -316,10 +320,11 @@ def title(q, places=None):
     out = {**{k: v for k, v in t.items() if k not in ("eyebrow", "act", "sub")}, "key": key, "text": S.html.unescape((card or {}).get("overview") or ex.get("overview") or ""), "status": it["status"] if it else "", "sub": t.get("sub")}
     genres = (card or {}).get("genres") or W.canon((it or {}).get("genres"))
     year = (it or {}).get("year") or (card or {}).get("year")
-    out["meta"] = S._line(S.ONE.get(kind), year, (card or it).get("creator") if kind in ("music", "book") else None, *(whole.get("bits") or []))
+    out["meta"] = S._line(S.one(it) if it else S.ONE.get(kind), year, (card or it).get("creator") if kind in ("music", "book") else None, *(whole.get("bits") or []))
     out["url"] = t.get("url") or (card or {}).get("url")
     out["genres"] = [{"label": g, "value": S.ask(kind=kind, src="all", genre=g)} for g in genres[:5]] if kind != "music" else []
-    out["back"] = t.get("back") or (card or {}).get("bd")
+    seen = next((s["l"] for s in whole.get("shots") or [] if s.get("l") and (s.get("w") or 16) > (s.get("h") or 9)), None)       # a still of it, before nothing but a blur of its cover
+    out["back"] = (ex.get("backdrop") or (card or {}).get("bd") if kind == "game" else t.get("back") or (card or {}).get("bd")) or seen or t.get("back")
     out["poster"] = t.get("poster") or (card or {}).get("poster")
     if kind == "music":
         out["back"] = None                       # a record sleeve, not a view: the page takes its colours from the cover

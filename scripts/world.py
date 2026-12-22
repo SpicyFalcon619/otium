@@ -21,7 +21,7 @@ import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
-from core import DATA, LIBRARY, load_config, load_json, norm_title, now_iso, save_json
+from core import DATA, LIBRARY, clean_title, load_config, load_json, norm_title, now_iso, save_json
 
 KINDS = ["movie", "tv", "anime", "manga", "game", "book", "music"]
 POOL_DIR = DATA / "cache" / "world"
@@ -391,30 +391,45 @@ def steam_items(ids):
 
     def batch(part):
         q = {"ids": [{"appid": a} for a in part], "context": {"language": "english", "country_code": "US"},
-             "data_request": {"include_assets": True, "include_release": True, "include_basic_info": True, "include_tag_count": 12, "include_reviews": True}}
+             "data_request": {"include_assets": True, "include_release": True, "include_basic_info": True, "include_tag_count": 12, "include_reviews": True, "include_screenshots": True}}
         return (_get(STORE + urllib.parse.quote(json.dumps(q))).get("response") or {}).get("store_items") or []
     return [x for part in _pmap(batch, [ids[i:i + 40] for i in range(0, len(ids), 40)], 4) for x in part if x.get("success") == 1 and x.get("name")]
 
 
-def steam_card(x, tags=(), because=None):
-    if x.get("type") != 0 or set(x.get("content_descriptorids") or []) & {3, 4}:       # games only; nothing sexual
+STAND_IN = "portrait.png"       # the tall picture Steam makes by itself, the wide one with a smear above and below, when a studio gave it none
+
+
+def _view(x, art):
+    """A wide picture for behind the page: the studio's own, or else the game itself. The tinted one Steam makes comes last."""
+    a, shots = x.get("assets") or {}, x.get("screenshots") or {}
+    own = next((art(k) for k in ("library_hero", "raw_page_background", "page_background") if a.get(k) and "generated" not in a[k]), None)
+    calm = shots.get("all_ages_screenshots") or ([] if set(x.get("content_descriptorids") or []) & {1, 3, 4} else shots.get("mature_content_screenshots")) or []
+    first = min(calm, key=lambda s: s.get("ordinal") or 0, default={}).get("filename")
+    return own or (ASSET + re.sub(r"\.jpg(?=\?|$)", ".1920x1080.jpg", first) if first else art("page_background"))
+
+
+def steam_card(x, tags=(), because=None, mine=False):
+    """A game from the shop. What is suggested is held to a stricter taste than what somebody owns (`mine`)."""
+    if not mine and (x.get("type") != 0 or set(x.get("content_descriptorids") or []) & {3, 4}):       # games only; nothing sexual
         return None
     a = x.get("assets") or {}
     form = a.get("asset_url_format") or ""
 
     def art(name):
         return ASSET + form.replace("${FILENAME}", a[name]) if form and a.get(name) else None
+    tall = None if (a.get("library_capsule") or "").endswith(STAND_IN) else art("library_capsule")
     rev = (x.get("reviews") or {}).get("summary_filtered") or {}
     names = [steam_tags().get(i, "") for i in x.get("tagids") or []]
-    if {"NSFW", "Hentai", "Sexual Content"} & set(names[:8]):
+    if not mine and {"NSFW", "Hentai", "Sexual Content"} & set(names[:8]):
         return None
-    when = (x.get("release") or {}).get("steam_release_date")
+    out = x.get("release") or {}
+    when = min(filter(None, (out.get("original_release_date"), out.get("steam_release_date"))), default=None)      # a game is as old as it is, not as its page on Steam
     price = x.get("best_purchase_option") or {}
     basic = x.get("basic_info") or {}
-    soon = bool((x.get("release") or {}).get("is_coming_soon"))
-    return {"key": f"steam-{x['appid']}", "medium": "game", "title": x["name"], "year": time.gmtime(when).tm_year if when else None,
-            "date": time.strftime("%Y-%m-%d", time.gmtime(when)) if when else None, "poster": art("library_capsule") or art("header"), "alt_poster": art("header"),
-            "bd": art("library_hero") or art("page_background"), "overview": _short(basic.get("short_description")), "score": round(rev["percent_positive"] / 10, 1) if rev.get("review_count") else None,
+    soon = bool(out.get("is_coming_soon"))
+    return {"key": f"steam-{x['appid']}", "medium": "game", "title": clean_title(x["name"]), "year": time.gmtime(when).tm_year if when else None,
+            "date": time.strftime("%Y-%m-%d", time.gmtime(when)) if when else None, "poster": tall or art("header"), "alt_poster": art("header"),
+            "bd": _view(x, art), "overview": _short(basic.get("short_description")), "score": round(rev["percent_positive"] / 10, 1) if rev.get("review_count") else None,
             "votes": rev.get("review_count") or 0, "genres": canon(names, 7), "labels": names[:8], "creator": ", ".join(d["name"] for d in (basic.get("developers") or [])[:2]) or None,
             "price": "Free" if x.get("is_free") else price.get("formatted_final_price"), "off": price.get("discount_pct") or None, "soon": soon or None,
             "url": f"https://store.steampowered.com/app/{x['appid']}", "source": "Steam", "ids": {"steam": str(x["appid"])}, "tags": list(tags), "because": [because] if because else []}
@@ -460,20 +475,27 @@ def pool_games(lib, t, rnd):
         c = steam_card(x, sorted(found.get(x["appid"], ())) + (["trending"] if x["appid"] in top else []))
         if c and c["poster"] and c["overview"] and not c["soon"] and c["votes"] >= 200 and (c["score"] or 0) >= 7:
             out.append(c)
+    was = load_json(pool_path("game"), {}) or {}
+    if was.get("cards") and was.get("form") != OWNED:      # suggestions from before an update are read again as well
+        here = {c["key"] for c in out}
+        out += [c for c in map(steam_card, steam_items([k[6:] for k in was["cards"] if k.startswith("steam-") and k not in here])) if c and c["poster"]]
     return out
+
+
+OWNED = 3                       # goes up when more is read about a game, so that yours and the suggested ones are all read again
 
 
 def library_games(lib, force=False):
     """Tags, descriptions and review scores for the games you own, so they have genres and count towards taste."""
     cache = load_json(STEAM_CACHE, {}) or {}
     want = {str(i["ids"].get("steam") or i["extra"].get("steam_app")) for i in lib.get("items", []) if i["medium"] == "game" and (i["ids"].get("steam") or i["extra"].get("steam_app"))}
-    todo = [a for a in want if a.isdigit() and (force or a not in cache or (cache[a] and "poster" not in cache[a]))]
+    todo = [a for a in want if a.isdigit() and (force or a not in cache or (cache[a] and cache[a].get("form") != OWNED))]
     if not todo:
         return False
     for x in steam_items(todo):
-        c = steam_card({**x, "type": 0, "content_descriptorids": []})
+        c = steam_card(x, mine=True)
         if c:
-            cache[str(x["appid"])] = {k: c[k] for k in ("genres", "labels", "overview", "score", "votes", "creator", "bd", "year", "date", "poster")}
+            cache[str(x["appid"])] = {k: c[k] for k in ("genres", "labels", "overview", "score", "votes", "creator", "bd", "year", "date", "poster", "alt_poster")} | {"form": OWNED}
     for a in todo:
         cache.setdefault(a, {})                 # gone from the store: do not ask again every day
     save_json(STEAM_CACHE, cache)
@@ -689,7 +711,7 @@ def _merge(kind, cards):
             old.pop(twin, None)                  # the same film from the time before there was a TMDB key
         old[c["key"]] = c                        # re-inserted last, so the oldest stay first
     keep = dict(list(old.items())[-CAP:])
-    save_json(pool_path(kind), {"at": now, "cards": keep})
+    save_json(pool_path(kind), {"at": now, "form": OWNED, "cards": keep})
     return len(keep)
 
 
@@ -709,7 +731,8 @@ def refresh(kinds=None, force=False, say=lambda s: None):
         jobs = {"movie": lambda: pool_screen("movie", lib, t, key, rnd), "tv": lambda: pool_screen("tv", lib, t, key, rnd), "music": lambda: pool_music(lib, t, rnd),
                 "book": lambda: pool_books(lib, t, rnd), "game": lambda: pool_games(lib, t, rnd),
                 "anime": lambda: pool_anilist("anime", lib, t, rnd), "manga": lambda: pool_anilist("manga", lib, t, rnd)}
-        due = [k for k in jobs if k in (kinds or KINDS) and (force or time.time() - (load_json(pool_path(k), {}) or {}).get("at", 0) > FRESH_FOR)]
+        old = stale()
+        due = [k for k in jobs if k in (kinds or KINDS) and (force or k in old)]
 
         def one(k):
             try:
@@ -735,7 +758,8 @@ def refresh_async(**kw):
 
 
 def stale():
-    return [k for k in KINDS if time.time() - (load_json(pool_path(k), {}) or {}).get("at", 0) > FRESH_FOR]
+    pools = {k: load_json(pool_path(k), {}) or {} for k in KINDS}
+    return [k for k, p in pools.items() if time.time() - p.get("at", 0) > FRESH_FOR or k == "game" and p.get("form") != OWNED]
 
 
 def read(lib, me):

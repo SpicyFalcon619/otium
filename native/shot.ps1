@@ -30,7 +30,7 @@ Snap $Out; Mem "open:"
 # Never uses global keystrokes: everything below is addressed to this window only, so it cannot type into another program.
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $vk = @{ LEFT=0x25; UP=0x26; RIGHT=0x27; DOWN=0x28; ENTER=0x0D }
-function Find($name) { $root=[Windows.Automation.AutomationElement]::FromHandle($h); $root.FindFirst('Descendants',(New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,$name))) }
+function Find($name) { $root=[Windows.Automation.AutomationElement]::FromHandle($h); $all=$root.FindAll('Descendants',(New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,$name))); foreach ($e in $all) { if ($e.Current.ControlType.ProgrammaticName -match 'Button|Edit|MenuItem') { return $e } }; if ($all.Count) { $all[0] } }
 if ($Keys) { $n=0; foreach ($k in $Keys.Split('|')) { $n++
   if ($k -match '^sleep (\d+)$') { Start-Sleep ([int]$Matches[1]) }
   elseif ($k -match '^scroll (\d+)$') { $root=[Windows.Automation.AutomationElement]::FromHandle($h); $done=$false; foreach ($e in $root.FindAll('Descendants',(New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::IsScrollPatternAvailableProperty,$true)))) { $sp=$e.GetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern); if ($sp.Current.VerticallyScrollable) { $sp.SetScrollPercent(-1,[double]$Matches[1]); $done=$true; break } }; if (-not $done) { 'nothing to scroll' } }

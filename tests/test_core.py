@@ -46,6 +46,17 @@ class Merge(unittest.TestCase):
         b = item("epic", "Valheim", medium="game")
         self.assertEqual(len(core.merge([a, b])), 1)
 
+    def test_what_imdb_calls_a_game_is_not_a_series(self):
+        a = item("simkl", "Grand Theft Auto V", medium="tv", year=2019, status="completed", ids={"imdb": "tt2103188", "tmdb": "311986", "simkl": "1222326"}, poster="https://simkl.in/x.jpg")
+        b = item("imdb", "Grand Theft Auto V", medium="game", year=2013, rating=10, ids={"imdb": "tt2103188"})
+        c = item("simkl", "Chernobyl", medium="tv", year=2019, ids={"imdb": "tt7366338", "tmdb": "87108"})
+        raw = [a, b, c]
+        core.settle_games(raw)
+        game, series = sorted(core.merge(raw), key=lambda i: i["medium"])
+        self.assertEqual((game["medium"], game["year"], game["status"], game["poster"]), ("game", 2013, "completed", None))
+        self.assertNotIn("tmdb", game["ids"])
+        self.assertEqual((series["medium"], series["ids"]["tmdb"]), ("tv", "87108"))
+
     def test_a_rating_is_never_lost_or_averaged(self):
         a = item("imdb", "Heat", year=1995, rating=10, ids={"imdb": "tt0113277"})
         b = item("simkl", "Heat", year=1995, rating=6, ids={"imdb": "tt0113277"})
@@ -94,6 +105,19 @@ class SimklSafety(unittest.TestCase):
     def test_a_film_cannot_be_marked_as_watching(self):
         _, entry, _, _ = crosssync.item_payload(self.lib_item(medium="movie", status="in_progress"))
         self.assertEqual(entry["to"], "plantowatch")
+
+
+class Pictures(unittest.TestCase):
+    def test_a_game_wears_the_cover_steam_has_now_and_not_the_one_at_the_old_address(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        d = Path(tempfile.mkdtemp(prefix="eh-core-"))
+        old, new = "https://cdn.cloudflare.steamstatic.com/steam/apps/7/library_600x900.jpg", "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/7/abc/library_capsule.jpg"
+        core.save_json(d / "sources" / "steam.json", {"source": "steam", "items": [core.make_item("steam", medium="game", title="A Game", ids={"steam": "7"}, poster=old), core.make_item("steam", medium="game", title="B", ids={"steam": "8"}, poster=old)]})
+        core.save_json(d / "cache" / "steam.json", {"7": {"poster": new}, "8": {}})
+        with mock.patch.multiple(core, DATA=d, SOURCES=d / "sources", LIBRARY=d / "library.json", OVERRIDES=d / "overrides.json"):
+            self.assertEqual({i["title"]: i["poster"] for i in core.build_library()["items"]}, {"A Game": new, "B": old})
 
 
 if __name__ == "__main__":

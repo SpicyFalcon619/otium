@@ -66,7 +66,7 @@ public sealed partial class Look : ResourceDictionary
     }
     /// The part of a tile that carries the picture.
     static Grid? Cover(UIElement tile) => tile is Button { Content: StackPanel { Children: [Grid outer, ..] } } ? outer.Children.OfType<Grid>().FirstOrDefault() : null;
-    public static Image? Picture(object? tile) => tile is UIElement u && Cover(u) is { } c ? c.Children.OfType<Image>().FirstOrDefault() : null;
+    public static Image? Picture(object? tile) => tile is UIElement u && Cover(u) is { } c ? c.Children.OfType<Image>().LastOrDefault() : null;
 
     /// The tick on a cover jumps when it has just been earned.
     public static void Tick(UIElement tile) { if (Cover(tile)?.Children.OfType<Border>().FirstOrDefault(b => b.Width == 24) is { } tick) Otium.Motion.Pop(tick); }
@@ -112,8 +112,8 @@ public sealed partial class Look : ResourceDictionary
             if (!ReferenceEquals(t.Holder, el) || pause > 0 && t.Picture is not null) return;
             var here = Art.Here(t.Cover); var pic = await Art.Load(t.Cover, (int)t.CoverW, () => ReferenceEquals(t.Holder, el));
             if (!ReferenceEquals(t.Holder, el)) return;
-            if (pic is not null) { t.Picture = pic; if (!here && Picture(el) is { } img) Otium.Motion.FadeIn(img); return; }
-            if (string.IsNullOrEmpty(t.Cover)) return;
+            if (pic is not null) { t.Lay(pic); if (!here && Picture(el) is { } img) Otium.Motion.FadeIn(img); return; }
+            t.Draw(); if (string.IsNullOrEmpty(t.Cover)) return;
         }
     }
     public static void Gone(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs e)
@@ -152,10 +152,21 @@ public sealed partial class Look : ResourceDictionary
     }
     void OnRowSize(object sender, SizeChangedEventArgs e) => ((ScrollViewer)sender).DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Arrows((ScrollViewer)sender));
     void OnRowMoved(object? sender, ScrollViewerViewChangedEventArgs e) { if (!e.IsIntermediate && sender is ScrollViewer s) Arrows(s); }
-    void OnWheel(object sender, PointerRoutedEventArgs e)       // the wheel moves the page; with Shift it moves the row
+    /// The wheel over a row belongs to the page. Windows would give it to the row, because a row can only move sideways, and the page would stop there.
+    /// So the row steps aside for that one turn of the wheel. Shift, a wheel that tilts, a touchpad and a finger still move the row.
+    static void Wheel(object sender, PointerRoutedEventArgs e)
     {
-        if (!e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift)) return;
-        var s = (ScrollViewer)sender; s.ChangeView(s.HorizontalOffset - e.GetCurrentPoint(null).Properties.MouseWheelDelta * 2, null, null); e.Handled = true;
+        if (((FrameworkElement)sender).Parent is not ScrollViewer s) return;
+        var p = e.GetCurrentPoint(null).Properties; if (p.IsHorizontalMouseWheel) return;
+        if (e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift)) { s.ChangeView(s.HorizontalOffset - p.MouseWheelDelta * 2, null, null); e.Handled = true; return; }
+        s.HorizontalScrollMode = ScrollMode.Disabled; s.DispatcherQueue.TryEnqueue(() => s.HorizontalScrollMode = ScrollMode.Enabled);
+    }
+    void OnWheel(object sender, PointerRoutedEventArgs e) => Wheel(sender, e);
+    /// Something wider than the window, that moves sideways and lets the page scroll past it.
+    public static ScrollViewer Across(UIElement content, ScrollBarVisibility bar = ScrollBarVisibility.Hidden)
+    {
+        var inside = new Grid { Background = Ink(0), Children = { content } }; inside.PointerWheelChanged += Wheel;
+        return new() { Content = inside, HorizontalScrollMode = ScrollMode.Enabled, HorizontalScrollBarVisibility = bar, VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false };
     }
 
     public static Button Button(string text, string style, Action click)

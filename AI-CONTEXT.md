@@ -15,12 +15,14 @@ Rules:
 - Unrated does not mean disliked. Hours played do not say whether a game was liked. Low-confidence items are weak signals.
 - Anything that writes to one of the user's accounts (`push-simkl --apply`, switching on sending for a site) needs their clear yes first. The preview (`push-simkl` without `--apply`) is always safe.
 - The window is `native/Otium` (C#), the engine is `tracker.py` with `scripts/`. Test against a copy: set `EH_HOME`, `EH_CONFIG`, `EH_PORT` and `EH_NO_AUTOSYNC=1`. Never try connecting or sending with the real `config.json`.
+- What the sites leave out is looked up by name: `scripts/art.py` (covers) and `scripts/facts.py` (year, kinds, maker), shops first, then Wikipedia. Wikipedia allows 10 questions a minute to a program that does not name itself, so batches go first and searches last. Suggestions and charts without a cover go the same way (`art.shown`, `art.cover`), and so does a page that is opened (`art.one`). Steam's `portrait.png` is made by Steam and counts as no cover.
+- A fault in one title is usually a fault in hundreds. `tests/holes.py`, on a copy of a library, counts what is missing on every screen.
 - `data/sent.json`: what was sent to which site and how it went.
 - Never read passwords, cookies or session tokens, never bypass a login or a CAPTCHA, and never delete anything on a site.
 
 Releasing a version:
 1. Raise `VERSION`, write its part of `CHANGELOG.md` (the app shows the first lines of it after an update), raise `AGENT` in `scripts/images.py`.
-2. Run the tests, then `python native/pack.py`. Look at the packed app itself, not only at a debug build: it is compiled ahead of time and trimmed, so a missing cast shows only there.
+2. Run the tests and `tests/holes.py`, then `python native/pack.py`. Look at the packed app itself, not only at a debug build: it is compiled ahead of time and trimmed, so a missing cast shows only there.
 3. Make a GitHub release named `v<version>` with the installer attached and its SHA-256 in the notes for people who want to check it (the app itself uses the digest GitHub works out for the file). A beta is a pre-release named like `v3.2.0-beta.1`.
 4. `scripts/updates.py` looks for releases of `SpicyFalcon619/otium` without signing in, so installed copies only see them while that repository is public. `OTIUM_FEED` points it at a test feed, `OTIUM_SETUP_ROOT` lets the installer write to a sandbox folder.
 

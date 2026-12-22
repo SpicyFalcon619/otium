@@ -10,7 +10,7 @@ namespace Otium;
 public static class Art
 {
     public static string Folder = "";
-    static readonly SemaphoreSlim Gate = new(10);
+    static readonly SemaphoreSlim Gate = new(10), Slow = new(4);        // Wikipedia hands out one picture at a time; the others need not wait for that
 
     static string At(string url) => Path.Combine(Folder, Convert.ToHexStringLower(SHA1.HashData(Encoding.UTF8.GetBytes(url))) + ".img");
     public static bool Here(string? url) => string.IsNullOrEmpty(url) || File.Exists(At(url));
@@ -22,9 +22,9 @@ public static class Art
         var path = At(url);
         if (File.Exists(path)) return path;
         if (first) return await Engine.Fetch(url) && File.Exists(path) ? path : null;          // the big picture never waits in line
-        await Gate.WaitAsync();
+        var gate = url.Contains("wikimedia.org") ? Slow : Gate; await gate.WaitAsync();
         try { return File.Exists(path) || wanted?.Invoke() != false && await Engine.Fetch(url) && File.Exists(path) ? path : null; }
-        finally { Gate.Release(); }
+        finally { gate.Release(); }
     }
 
     public static async Task<BitmapImage?> Load(string? url, int width, Func<bool>? wanted = null)
