@@ -11,10 +11,12 @@ namespace Otium;
 /// The big picture at the top of a section and of a title. It is part of the page, so it scrolls away with it.
 public sealed partial class Hero : UserControl
 {
-    bool backIsA, asleep; int turn; string? shownBack, shownLogo;
+    bool backIsA, asleep; int turn; string? shownBack, shownLogo, shownPoster;
     Tile? shown;
-    public Color Ground { get; private set; } = Color.FromArgb(255, 11, 11, 14);
+    public Color Scrim { get; private set; } = Prefs.Dark;              // behind the picture and its words, dark in both themes
+    public Color Ground { get; private set; } = Prefs.Light ? Prefs.Room : Prefs.Dark;       // the page below it
     public Color Accent { get; private set; } = Color.FromArgb(255, 205, 205, 214);
+    public Color Tone => Prefs.On(Accent);              // the same colour on the page
     public event Action? Painted;
     public UIElementCollection Buttons => Bar.Children;
     public Button? Lead;                                // the button that takes the colour of the picture
@@ -24,6 +26,12 @@ public sealed partial class Hero : UserControl
         InitializeComponent();
         SizeChanged += (_, e) => { Room(); Root.Clip = new RectangleGeometry { Rect = new(0, 0, e.NewSize.Width, e.NewSize.Height) }; };
     }
+    /// The pencil on the cover of a title's page, there while the mouse is on it. Everybody else has the same thing as a button beside the others.
+    Action? change; public Action? Change { get => change; set { change = value; Look.Show(Pencil, value is not null); } }
+    void OnPencil(object s, RoutedEventArgs e) => change?.Invoke();
+    void OnCover(object s, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) => Hover(1);
+    void OnCoverLeft(object s, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e) => Hover(0);
+    void Hover(double to) { if (!Look.Motion) { Pencil.Opacity = to; return; } var a = new DoubleAnimation { To = to, Duration = TimeSpan.FromMilliseconds(160) }; Storyboard.SetTarget(a, Pencil); Storyboard.SetTargetProperty(a, "Opacity"); var s = new Storyboard(); s.Children.Add(a); s.Begin(); }
     public bool Page;                                   // the page of one title: its cover always stands beside the words
     public UIElement Art_ => CoverBox;
     public void Follow(ScrollViewer scroll) => Motion.Follow(scroll, Pics, Front);
@@ -36,7 +44,7 @@ public sealed partial class Hero : UserControl
         foreach (var s in all.Take(4))
         {
             var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9 };
-            p.Children.Add(new TextBlock { Text = s.Value, FontFamily = Look.Poster, FontSize = 36, LineHeight = 36, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, VerticalAlignment = VerticalAlignment.Center });
+            p.Children.Add(Look.Caps(s.Value, 36));
             p.Children.Add(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = s.Label, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold }, new TextBlock { Text = s.Text, FontSize = 12, Opacity = 0.7 } } }); Numbers.Children.Add(p);
         }
     }
@@ -45,11 +53,7 @@ public sealed partial class Hero : UserControl
     public void Record(Color label)
     {
         if (Disc.Children.Count > 0) return;
-        Ellipse Ring(double size, byte v) => new() { Width = size, Height = size, Stroke = new SolidColorBrush(Color.FromArgb(v, 255, 255, 255)), StrokeThickness = 1, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        Disc.Width = Disc.Height = 306; Disc.Margin = new(0, 0, 12, 0); Disc.Children.Add(new Ellipse { Fill = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 1), GradientStops = { new() { Offset = 0, Color = Color.FromArgb(255, 44, 44, 50) }, new() { Offset = 0.32, Color = Color.FromArgb(255, 14, 14, 17) }, new() { Offset = 0.5, Color = Color.FromArgb(255, 58, 58, 66) }, new() { Offset = 0.68, Color = Color.FromArgb(255, 14, 14, 17) }, new() { Offset = 1, Color = Color.FromArgb(255, 40, 40, 46) } } } });
-        for (var r = 280; r > 120; r -= 22) Disc.Children.Add(Ring(r, 0x14));
-        Disc.Children.Add(new Ellipse { Width = 104, Height = 104, Fill = new SolidColorBrush(label), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }); Disc.Children.Add(new Ellipse { Width = 12, Height = 12, Fill = new SolidColorBrush(Ground), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
-        Disc.Children.Add(new Ellipse { Width = 7, Height = 7, Fill = new SolidColorBrush(Color.FromArgb(255, 14, 14, 17)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 74, 0, 0) });
+        Disc.Width = Disc.Height = 306; Disc.Margin = new(0, 0, 12, 0); Look.Record(Disc, 306, label, Scrim);
         Sleeve.Margin = new(0, 0, 130, 18);
     }
     bool spinning;
@@ -74,7 +78,9 @@ public sealed partial class Hero : UserControl
         shown = t;
         Look.Put(Eyebrow, t.Eyebrow); Heading.Text = t.Title; Heading.FontSize = Heading.LineHeight = t.Title.Length > 34 ? 50 : 66;
         Look.Put(Meta, t.Meta); Look.Put(Why, t.Why); Look.Put(Blurb, t.Blurb);
-        if (same) return;
+        var dressed = same && !Art.Same(t.Poster, shownPoster); shownPoster = t.Poster;
+        if (same && (!dressed || !Page && t.Back is not null)) return;
+        if (same && t.Back is not null) { var of = turn; if (await Art.File_(t.Poster, first: true) is { } worn && of == turn && !asleep) { Cover(worn); Motion.Pop(CoverBox); } return; }        // only its cover is another one
         var me = ++turn; shownBack = t.Back; shownLogo = t.Logo;
         Heading.Visibility = Visibility.Visible; Mark.Visibility = Visibility.Collapsed; Mark.Source = null;
         if (Look.Motion && !calm) { Motion.Cascade(Words.Children.Where(c => c.Visibility == Visibility.Visible), 0, 20, 55); Motion.Enter(Bar, 0, 16, 260); }
@@ -129,11 +135,10 @@ public sealed partial class Hero : UserControl
 
     void Paint(Color c)                                 // the page takes its colour from the picture
     {
-        byte D(byte v, byte floor) => (byte)(floor + v * 0.085);
-        var g = Color.FromArgb(255, D(c.R, 6), D(c.G, 6), D(c.B, 8));
+        if (Prefs.Plain) c = Prefs.Read(Prefs.Now.Accent); var g = Prefs.Under(c);
         Color A(byte a) => Color.FromArgb(a, g.R, g.G, g.B);
         L0.Color = A(0xE6); L1.Color = A(0x99); L2.Color = A(0); B0.Color = A(0); B1.Color = A(0xD9); B2.Color = g;
-        (Ground, Accent) = (g, c);
+        (Scrim, Ground, Accent) = (g, Prefs.Ground(c), c);
         var b = new SolidColorBrush(c); Eyebrow.Foreground = b; Why.Foreground = b;
         Dress(); Painted?.Invoke();
     }
@@ -141,7 +146,7 @@ public sealed partial class Hero : UserControl
     {
         if (Lead is null) return;
         var c = Accent; Lead.Background = new SolidColorBrush(c);
-        Lead.Foreground = new SolidColorBrush(Color.FromArgb(255, 11, 11, 14));
+        Lead.Foreground = new SolidColorBrush(Prefs.Dark);
     }
 
     public void Sleep() { asleep = true; turn++; BackA.Source = BackB.Source = CoverArt.Source = Mark.Source = hold.Source = null; Strip.ItemsSource = null; Play(false); }

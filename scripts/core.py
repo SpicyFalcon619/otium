@@ -42,6 +42,8 @@ def _home() -> Path:
     env = os.environ.get("EH_HOME")
     if env:
         return Path(env)
+    if env is not None:                         # set, but empty: a test whose folder went missing must not end up in the real library
+        raise SystemExit("EH_HOME is set but empty. Name a folder, or remove the setting.")
     if (ROOT / "config.json").exists() or (ROOT / "data" / "library.json").exists():
         return ROOT
     base = Path(os.environ.get("APPDATA") or Path.home())
@@ -90,6 +92,15 @@ def load_json(path: Path, default=None):
         return default
     except json.JSONDecodeError as e:
         raise SystemExit(f"{path} is not valid JSON ({e}). Fix or delete it, then run again.")
+
+
+def load_side(path, default):
+    """For files that are only an extra (covers you chose, scores): a damaged one is put aside, never a reason for a page not to open."""
+    try:
+        return load_json(path, default)
+    except SystemExit:
+        path.replace(path.with_name(path.stem + ".damaged" + path.suffix))
+        return default
 
 
 def save_json(path: Path, obj) -> None:

@@ -25,6 +25,8 @@ and your library is a folder on your own computer.
 - **A real page for every title.** Seasons and episodes with pictures and scores, trailers, screenshots, posters, cast, reviews, where to watch, the rest of the series and what is like it.
 - **Search that reaches everything.** Ten catalogues at once, for titles, people, artists and albums. Add anything, whether you have an account somewhere or not.
 - **Suggestions with a reason.** Picks from outside your library, based on what you rated, next to what is popular with everybody.
+- **Something for tonight.** A shuffle through your plan or through what you do not know yet, and three small games with your own titles.
+- **Yours to arrange.** Dark or light, your accent, your own order of sections, and the cover you like best for any title.
 - **Works without any account.** Say what you like, or just start adding.
 - **Light.** About 110 to 200 MB for the window and 50 to 65 MB for the engine behind it while in use. Minimized, the window gives nearly all of its memory back.
 
@@ -32,8 +34,10 @@ and your library is a folder on your own computer.
 |---|---|
 | ![A series with its episodes](docs/series.jpg) | ![How good each episode was](docs/ratings-map.jpg) |
 | Every season and episode | How good each episode was |
-| ![A film and its series](docs/film.jpg) | ![An album](docs/album.jpg) |
-| A film, and what belongs to it | An album you can listen into |
+| ![A film with your rating](docs/film.jpg) | ![An album](docs/album.jpg) |
+| A film, and what you thought of it | An album you can listen into |
+| ![The shuffle has picked a title](docs/fun.jpg) | ![The anime section in the light theme](docs/light.jpg) |
+| When you cannot decide | The light theme |
 
 ## Install
 
@@ -43,7 +47,7 @@ Download `Otium-Setup-<version>.exe` from the [latest release](https://github.co
 - No administrator rights, and nothing else to install first.
 - The installer is not signed yet, so Windows may say it does not know the publisher. *More info*, then *Run anyway*, continues. The SHA-256 of every installer is on its release page, if you want to check the file first.
 
-New versions are fetched in the background and put in when you close the app. You can switch that off, or choose beta versions, under **Accounts**.
+New versions are fetched in the background and put in when you close the app. You can switch that off, or choose beta versions, in **Settings**, **Updates**.
 
 To remove it: Windows Settings, Apps, Otium. Your library stays unless you tick the box that says otherwise.
 
@@ -89,7 +93,7 @@ The full list of services and licences is in [THIRD-PARTY.md](THIRD-PARTY.md).
 |---|---|
 | Arrow keys, Enter, Esc | Move, open, go back |
 | Ctrl+F | Search |
-| 1 to 8 | Home, Movies, TV, Anime, Games, Manga, Books, Music |
+| 1 to 9 | The sections in the top bar, from the left |
 | F11 | Full screen |
 | Right click | Add, rate or set a status without opening the title |
 

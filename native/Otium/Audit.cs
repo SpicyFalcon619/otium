@@ -25,16 +25,36 @@ public sealed partial class MainWindow
         if (Environment.GetEnvironmentVariable("EH_AUDIT_SIZE")?.Split('x') is [var w, var h]) { var k = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0; AppWindow.Resize(new((int)(int.Parse(w) * k), (int)(int.Parse(h) * k))); }
         async Task Part(string name, Func<Task> go) { if (only is not null && !only.Contains(name)) return; try { await go(); } catch (Exception e) { Note("broke", name, name + ": " + e.GetType().Name + " " + e.Message + " " + e.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains("MainWindow"))?.Trim()); } }
         async Task Clean() { foreach (var p in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot)) p.IsOpen = false; Shut(); while (past.Count > 0) Back(); await Task.Delay(500); }
-        async Task Find(string q) { Push(new SearchView("")); await Task.Delay(700); Under<TextBox>(view!).First().Text = q; await Task.Delay(12000); }
+        async Task Find(string q) { Push(() => new SearchView("")); await Task.Delay(700); Under<TextBox>(view!).First().Text = q; await Task.Delay(12000); }
         await Task.Delay(4000);
         // A tour that finds nothing must prove that it can: one button is spoiled on purpose, and that has to be noticed.
         Say("Spoiled on purpose", () => Task.CompletedTask, "Cannot be read"); var ink = ToastButton.Foreground; ToastButton.Foreground = Toast.Background; await Task.Delay(900); await Look_("self"); ToastButton.Foreground = ink; Quiet(); await Task.Delay(400);
         var saw = faults.Any(f => f.Value.Line.Contains("Cannot be read")); faults.Clear(); if (!saw) Note("broke", "self", "the tour does not see a button whose text has the colour of its ground");
+        await Part("caps", async () =>
+        {
+            var said = new StringBuilder(); foreach (var line in new[] { 0, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5 }) foreach (var size in new[] { 20.0, 25, 100 })
+            {
+                var t = Look.Caps("H", size); if (line > 0) t.LineHeight = size * line; t.HorizontalAlignment = HorizontalAlignment.Center; var g = new Grid { Width = 200, Height = 200, VerticalAlignment = VerticalAlignment.Top, Children = { t } }; Root.Children.Add(g); await Task.Delay(250); var p = await Alone(g); Root.Children.Remove(g);
+                int first = -1, last = 0; for (var y = 0; y < p.H; y++) for (var x = 0; x < p.W; x++) if (p.Px[(y * p.W + x) * 4 + 1] > 150) { if (first < 0) first = y; last = y + 1; }
+                var off = ((first + last) / 2.0 - p.H / 2.0) / p.Scale; said.AppendLine($"line {line} size {size}: {off:+0.00;-0.00} ({off / size:+0.000;-0.000})"); if (line == 0 && Math.Abs(off) > 0.6) Note("off centre", "caps" + size, $"big letters of size {size} stand {off:0.0} from the middle");
+            }
+            await File.WriteAllTextAsync(Path.Combine(folder, "caps.txt"), said.ToString());
+        });
         var parts = Environment.GetEnvironmentVariable("EH_AUDIT_PARTS")?.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? [];
         if (only?.Contains("acts") == true) await Part("acts", () => Acts(parts)); if (only?.Contains("scroll") == true) await Part("scroll", () => Wheels(parts));       // these change the library or need a mouse, so only when asked for
         await Part("sections", async () => { foreach (var s in kinds.Prepend("home")) { Go(s); await Task.Delay(3500); await Walk(s, 2); } });
         await Part("bar", async () =>
         {
+            // The sections must have as much room on their left as on their right, whatever the window's width, and nothing may touch.
+            var was = AppWindow.Size; var k = Root.XamlRoot.RasterizationScale; var said = new StringBuilder();
+            foreach (var width in new[] { 820, 900, 1000, 1100, 1200, 1300, 1400, 1530 })
+            {
+                AppWindow.Resize(new((int)(width * k), was.Height)); await Task.Delay(900); Rect At(FrameworkElement e) => e.TransformToVisual(Root).TransformBounds(new(0, 0, e.ActualWidth, e.ActualHeight));
+                var sun = Brand.Visibility == Visibility.Visible; double end = sun ? At(Brand).Right - 8 : 44, left = At(Tabs).X - end, right = At(SearchButton).X - At(Tabs).Right; said.AppendLine($"{width}: left {left:0.0} right {right:0.0} name {word.Visibility} search {SearchButton.Width}");
+                if (right < 10 || left < 10 || sun && Math.Abs(left - right) > 3) Note("uneven", "bar" + width, $"at {width} the sections have {left:0} on the left and {right:0} on the right");
+                await Look_("bar " + width);
+            }
+            await File.WriteAllTextAsync(Path.Combine(folder, "bar.txt"), said.ToString()); AppWindow.Resize(was); await Task.Delay(600);
             Go("home"); await Task.Delay(2500);
             Say("Version 9.9.9 is ready. It goes in when you close the app", () => Task.CompletedTask, "Restart now"); await Task.Delay(900); await Look_("toast with a button");
             Say("Brooklyn Nine-Nine is on your plan", () => Task.CompletedTask); await Task.Delay(900); await Look_("toast with undo"); Quiet(); await Task.Delay(500);
@@ -53,7 +73,7 @@ public sealed partial class MainWindow
             if (Under<ItemsRepeater>(view!).SelectMany(r => r.ItemsSource as IEnumerable<Row> ?? []).SelectMany(r => r.Tiles).FirstOrDefault(t => t.Key?.StartsWith("person") == true) is { } who) { Page(who); await Task.Delay(8000); await Walk("page person", 3); }
             await Clean();
         });
-        await Part("search", async () => { Push(new SearchView("")); await Task.Delay(1500); await Walk("search empty", 1); await Clean(); await Find("dark"); await Walk("search", 2); await Clean(); await Find("qqzzxxyy"); await Walk("search nothing", 1); await Clean(); });
+        await Part("search", async () => { Push(() => new SearchView("")); await Task.Delay(1500); await Walk("search empty", 1); await Clean(); await Find("dark"); await Walk("search", 2); await Clean(); await Find("qqzzxxyy"); await Walk("search nothing", 1); await Clean(); });
         await Part("lists", async () =>
         {
             foreach (var q in new[] { "kind=game&src=mine", "kind=movie&src=all" })
@@ -65,9 +85,13 @@ public sealed partial class MainWindow
         });
         await Part("you", async () =>
         {
-            Push(new ProfileView()); await Task.Delay(4000); await Walk("profile", 6);
+            Push(() => new ProfileView()); await Task.Delay(4000); await Walk("profile", 6);
             if (Under<Button>(view!).FirstOrDefault(b => b.Flyout is not null) is { } g) { g.StartBringIntoView(); await Task.Delay(700); g.Flyout.ShowAt(g); await Task.Delay(700); await Look_("goal box"); g.Flyout.Hide(); }
-            await Clean(); Accounts(); await Task.Delay(3000); await Walk("accounts", 4);
+            await Clean(); foreach (var p in new[] { "profile", "look", "order", "general", "updates", "about" }) { Settings(p); await Task.Delay(3000); await Walk("settings " + p, 4); await Clean(); }
+            OnProfile(ProfileButton, new()); await Task.Delay(900); await Look_("your menu"); await Clean();
+            foreach (var round in new[] { true, false }) { Push(() => new PickView(round)); await Task.Delay(3500); await Walk("pick " + (round ? "a face" : "a banner"), 1); if (Under<ItemsRepeater>(view!).SelectMany(r => r.ItemsSource as IEnumerable<Tile> ?? []).FirstOrDefault() is { } t && Under<Button>(view!).FirstOrDefault(b => b.DataContext == t) is { } on) { Press(on); for (var i = 0; i < 40 && Under<TextBlock>(view!).Any(x => x.Text == "Getting its pictures"); i++) await Task.Delay(1000); await Task.Delay(2500); await Walk("pick from a title", 1); } await Clean(); }
+            Go("movie"); await Task.Delay(4000); await Save(await Shoot(), "to cut"); var file = Directory.GetFiles(folder, "*to cut*").First(); foreach (var round in new[] { true, false }) { await Crop.Open(file, round); await Task.Delay(1800); await Look_("cut " + (round ? "a face" : "a banner")); Shut(); await Task.Delay(400); }
+            Accounts(); await Task.Delay(3000); await Walk("accounts", 4);
             foreach (var r in Under<AccountRow>(view!).ToList()) { r.Expand(); r.StartBringIntoView(new() { VerticalAlignmentRatio = 0.2, AnimationDesired = false }); await Task.Delay(500); await Look_("account " + (Under<TextBlock>(r).FirstOrDefault()?.Text ?? "")); }
             await Clean();
         });
@@ -78,7 +102,7 @@ public sealed partial class MainWindow
             News(new UpdateData { Now = "9.9.9", News = ["- Something is better now, and this line is long enough to need a second one in a box of this width.", "- Another thing."] }); await Task.Delay(1200); await Look_("dialog news"); Hide(); await Task.Delay(700);
             _ = Sure("Take it out of your library?", "It stays on your other sites. You can add it again at any time.", "Take it out"); await Task.Delay(1200); await Look_("dialog question"); Hide(); await Task.Delay(700);
             var m = Look.Menu(new Tile { Title = "Something", Kind = "movie", Key = "tmdb-movie-1" }); m.ShowAt(Root, new Point(300, 200)); await Task.Delay(700); await Look_("menu"); m.Hide(); await Task.Delay(400);
-            var tip = new ToolTip { Content = "Your profile and accounts" }; ToolTipService.SetToolTip(Drag, tip); tip.IsOpen = true; await Task.Delay(600); await Look_("tooltip"); tip.IsOpen = false; ToolTipService.SetToolTip(Drag, null);
+            var tip = new ToolTip { Content = "You and your settings" }; ToolTipService.SetToolTip(Drag, tip); tip.IsOpen = true; await Task.Delay(600); await Look_("tooltip"); tip.IsOpen = false; ToolTipService.SetToolTip(Drag, null);
         });
         await Part("viewer", async () =>
         {
@@ -87,7 +111,7 @@ public sealed partial class MainWindow
         });
         await Part("welcome", async () =>
         {
-            await Clean(); Bar.Visibility = Visibility.Collapsed; Host.Children.Clear(); Put(new WelcomeView()); await Task.Delay(6000); await Look_("welcome 1");
+            await Clean(); Bar.Visibility = Visibility.Collapsed; Host.Children.Clear(); Put(new WelcomeView(), () => new WelcomeView()); await Task.Delay(6000); await Look_("welcome 1");
             foreach (var n in new[] { "welcome 2", "welcome 3" }) { if (Under<Button>(view!).FirstOrDefault(b => b.Content is string s && s is "Begin" or "Continue" or "Next" or "Start" || Equals(b.Style, Look.Of("Act"))) is { } go) Press(go); await Task.Delay(6000); await Walk(n, 2); }
             Bar.Visibility = Visibility.Visible;
         });
@@ -111,6 +135,17 @@ public sealed partial class MainWindow
         for (var i = 1; i < steps && s is not null && s.VerticalOffset < s.ScrollableHeight - 5; i++) { s.ChangeView(null, s.VerticalOffset + s.ViewportHeight * 0.82, null, true); await Task.Delay(1500); await Look_($"{name} {i + 1}"); }
     }
 
+    /// Every row and every cover on the screen must be the one the data has at that place, or something old was left standing.
+    void Stale(string name, List<DependencyObject> parts)
+    {
+        foreach (var r in parts.OfType<ItemsRepeater>())
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(r); i++)
+            {
+                if (VisualTreeHelper.GetChild(r, i) is not FrameworkElement { ActualHeight: > 1 } c || r.GetElementIndex(c) is var at && at < 0) continue;
+                if (r.ItemsSource is IEnumerable<Row> rows) { var want = rows.ElementAtOrDefault(at)?.Title; var is_ = Under<TextBlock>(c).FirstOrDefault()?.Text; if (!string.IsNullOrEmpty(want) && is_ != want) Note("wrong", "row" + name + at, $"{name}: row {at} should be \u201C{want}\u201D and shows \u201C{is_}\u201D"); }
+                else if (r.ItemsSource is IEnumerable<Tile> tiles && c is Button b && tiles.ElementAtOrDefault(at)?.Title is { Length: > 0 } title && Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) is { Length: > 0 } says && says != title) Note("wrong", "tile" + name + at, $"{name}: place {at} should be {title} and shows {says}");
+            }
+    }
     async Task Look_(string name)
     {
         looked++; var pops = VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Where(p => p.Child is FrameworkElement { ActualWidth: > 20 }).ToList();
@@ -118,7 +153,7 @@ public sealed partial class MainWindow
         UIElement stage = over is not null ? Above : Root; var parts = All(stage).ToList();
         var ctl = parts.OfType<Control>().Where(c => Moves(c) && In(c, stage)).ToList();
         foreach (var c in ctl) kindsSeen.Add(c.GetType().Name);
-        var rest = await Shoot(); await Save(rest, name); Words_(name, parts, stage, rest);
+        var rest = await Shoot(); await Save(rest, name); Words_(name, parts, stage, rest); Stale(name, parts);
         foreach (var state in new[] { "PointerOver", "Pressed", "Focused" })
         {
             var mine = ctl.Where(c => Has(c, state)).ToList(); if (mine.Count == 0) continue;
@@ -130,7 +165,7 @@ public sealed partial class MainWindow
         await Task.Delay(420); var end = await Shoot();
         foreach (var c in ctl.Where(c => c is not (TextBox or PasswordBox))) if (Far(rest, end, Box(c, stage)) is > 1.5 and < 90) Note("stays lit", Who(c), $"{Who(c)} after the mouse has left ({name})");
     }
-    static bool Moves(Control c) => c is ButtonBase or ToggleSwitch or ComboBox or TextBox or PasswordBox or MenuFlyoutItemBase or ComboBoxItem or Slider && c is not (RepeatButton or MenuFlyoutSeparator) && c.IsEnabled && !ReferenceEquals(c.Style, Look.Of("TileButton"));
+    static bool Moves(Control c) => c is ButtonBase or ToggleSwitch or ComboBox or TextBox or PasswordBox or MenuFlyoutItemBase or ComboBoxItem && c is not (RepeatButton or MenuFlyoutSeparator) && c.IsEnabled && !ReferenceEquals(c.Style, Look.Of("TileButton"));
     static bool Has(Control c, string state) => c is TextBox or PasswordBox ? state != "Pressed" : state != "Focused" || c is ComboBox;
     static void To(Control c, string? state)
     {
@@ -166,7 +201,7 @@ public sealed partial class MainWindow
     }
     static async Task<Pic> Alone(FrameworkElement e)
     {
-        var t = new RenderTargetBitmap(); await t.RenderAsync(e); var px = (await t.GetPixelsAsync()).ToArray(); byte[] ground = [0x22, 0x1C, 0x1C];
+        var t = new RenderTargetBitmap(); await t.RenderAsync(e); if (t.PixelWidth == 0 && e is ContentControl { Content: FrameworkElement inner }) await t.RenderAsync(inner); var px = (await t.GetPixelsAsync()).ToArray(); byte[] ground = Prefs.Light ? [255, 255, 255] : [0x22, 0x1C, 0x1C];
         for (var i = 0; i + 3 < px.Length; i += 4) { var a = 255 - px[i + 3]; for (var c = 0; c < 3; c++) px[i + c] = (byte)Math.Min(255, px[i + c] + ground[c] * a / 255); px[i + 3] = 255; }
         return new(px, t.PixelWidth, t.PixelHeight, e.XamlRoot.RasterizationScale);
     }
@@ -189,10 +224,10 @@ public sealed partial class MainWindow
             var (a, b) = (free[i].r, free[j].r); var w = Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left); var h = Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Top, b.Top);
             if (w > 4 && h > 6 && !Inside(free[i].t, Bar) && !Inside(free[j].t, Bar)) Note("words on words", name + free[i].t.Text + free[j].t.Text, $"\"{free[i].t.Text}\" and \"{free[j].t.Text}\" by {w:0}x{h:0} ({name})");
         }
-        foreach (var c in parts.OfType<Control>().Where(c => c is ToggleSwitch or ProgressBar or RadioButton or CheckBox or Slider && In(c, stage))) if (Blue(pic, Box(c, stage)) > 0.01) Note("Windows blue", Who(c), $"{Who(c)}, at rest ({name})");
+        foreach (var c in parts.OfType<Control>().Where(c => c is ToggleSwitch or ProgressBar or RadioButton or CheckBox or Slider && In(c, stage) && !ReferenceEquals(c.Style, Look.Of("Swatch")))) if (Blue(pic, Box(c, stage)) > 0.01) Note("Windows blue", Who(c), $"{Who(c)}, at rest ({name})");
     }
 
-    static IEnumerable<DependencyObject> All(DependencyObject at) { yield return at; if (at is UIElement { Visibility: Visibility.Collapsed }) yield break; for (var i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++) foreach (var d in All(VisualTreeHelper.GetChild(at, i))) yield return d; }
+    static IEnumerable<DependencyObject> All(DependencyObject at) { if (at is UIElement { Visibility: Visibility.Collapsed }) yield break; yield return at; for (var i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++) foreach (var d in All(VisualTreeHelper.GetChild(at, i))) yield return d; }
     static T? Up<T>(DependencyObject at) where T : DependencyObject { for (var p = VisualTreeHelper.GetParent(at); p is not null; p = VisualTreeHelper.GetParent(p)) if (p is T t) return t; return null; }
     static ScrollViewer? Across(DependencyObject at) { for (var p = Up<ScrollViewer>(at); p is not null; p = Up<ScrollViewer>(p)) if (p.HorizontalScrollMode != ScrollMode.Disabled) return p; return null; }
     static double Seen_(UIElement e) { var o = e.Opacity; for (var p = VisualTreeHelper.GetParent(e); p is not null; p = VisualTreeHelper.GetParent(p)) if (p is UIElement u) { if (u.Visibility == Visibility.Collapsed) return 0; o *= u.Opacity; } return o; }
@@ -209,7 +244,7 @@ public sealed partial class MainWindow
     }
     static string Who(Control c)
     {
-        var style = new[] { "Act", "Small", "Link", "Icon", "Tab", "Pill", "Field" }.FirstOrDefault(s => ReferenceEquals(c.Style, Look.Of(s)));
+        var style = new[] { "Act", "Small", "Link", "Icon", "Tab", "Pill", "Field", "Side", "Swatch", "Item" }.FirstOrDefault(s => ReferenceEquals(c.Style, Look.Of(s)));
         var says = c switch { ContentControl { Content: string s } => s, ToggleSwitch t => t.OnContent as string ?? "", TextBox b => b.PlaceholderText, MenuFlyoutItem m => m.Text, _ => "" }; if (says is [> '\uE000' and < '\uF8FF']) says = Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(c);
         return $"{c.GetType().Name} {style} \"{(says.Length > 30 ? says[..30] : says)}\"";
     }

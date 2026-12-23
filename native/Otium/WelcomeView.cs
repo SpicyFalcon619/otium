@@ -12,7 +12,8 @@ public sealed partial class WelcomeView : UserControl, IScreen
     readonly ItemsRepeater wall = new() { ItemTemplate = Look.TileT, Layout = new UniformGridLayout { MinItemWidth = 156, MinItemHeight = 234, MinColumnSpacing = 16, MinRowSpacing = 16 }, IsHitTestVisible = false, Opacity = 0, VerticalCacheLength = 0 };
     readonly Border stage = new();
     List<string> kinds; string name = ""; bool left;
-    public Color Ground => Color.FromArgb(255, 11, 11, 14);
+    public Color Ground => Prefs.Dark;
+    public bool Night => true;
     public double Down => 0;
     public event Action? Moved { add { } remove { } }
 
@@ -20,7 +21,7 @@ public sealed partial class WelcomeView : UserControl, IScreen
     {
         kinds = [.. MainWindow.Now.State.Kinds];
         wall.ElementPrepared += Look.Ready; wall.ElementClearing += Look.Gone;
-        root.Background = new SolidColorBrush(Ground);
+        root.Background = new SolidColorBrush(Ground); root.RequestedTheme = ElementTheme.Dark;
         root.Children.Add(new ScrollViewer { Content = wall, IsHitTestVisible = false, IsTabStop = false, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Margin = new(480, 0, 0, 0) });
         root.Children.Add(new Border { IsHitTestVisible = false, Background = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 0), GradientStops = { new() { Offset = 0.38, Color = Ground }, new() { Offset = 0.72, Color = Color.FromArgb(0x66, 11, 11, 14) } } } });
         root.Children.Add(stage); Content = root; Hello(); _ = Fill();
@@ -51,7 +52,7 @@ public sealed partial class WelcomeView : UserControl, IScreen
         stage.Child = new StackPanel
         {
             Spacing = 20, MaxWidth = 600, Margin = new(56, 40, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
-            Children = { new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Margin = new(0, 0, 0, 4), Children = { Look.Mark(38), new TextBlock { Text = "Otium", FontFamily = Look.Poster, FontSize = 40, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, -8, 0, 0) } } }, Big("Everything you watch, play, read and hear"), Words("Your films, series, anime, games, manga, books and music in one place, with where you left off and what to try next. It stays on this PC."), box, new TextBlock { Text = "What are you into?", Style = Look.Of("Head"), Margin = new(0, 10, 0, -6) }, AccountsView.Kinds(k => kinds = k), new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 14, 0, 0), Children = { Lead("Continue", Next) } } },
+            Children = { new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Margin = new(0, 0, 0, 4), Children = { Look.Mark(34), Look.Caps("Otium", 40) } }, Big("Everything you watch, play, read and hear"), Words("Your films, series, anime, games, manga, books and music in one place, with where you left off and what to try next. It stays on this PC."), box, new TextBlock { Text = "What are you into?", Style = Look.Of("Head"), Margin = new(0, 10, 0, -6) }, AccountsView.Kinds(k => kinds = k), new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 14, 0, 0), Children = { Lead("Continue", Next) } } },
         };
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => box.Focus(FocusState.Programmatic));
     }
@@ -59,8 +60,8 @@ public sealed partial class WelcomeView : UserControl, IScreen
     {
         wall.ItemsSource = null; left = true;
         var all = new StackPanel { Spacing = 14, MaxWidth = 980, Margin = new(56, 76, 56, 60), HorizontalAlignment = HorizontalAlignment.Left };
-        all.Children.Add(Big("Do you keep lists somewhere?")); all.Children.Add(Words("Connect the sites you use and everything in them comes here. One is enough to start, and none is fine too: you can always do this later from your profile."));
-        all.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new(0, 6, 0, 10), Children = { Lead("Continue", Love), Look.Button("Back", "Act", Hello) } }); all.Children.Add(new AccountsView(true));
+        all.Children.Add(Big("Do you keep lists somewhere?")); all.Children.Add(Words("Connect the sites you use and everything in them comes here. One is enough to start, and none is fine too: you can always do this later in Settings."));
+        all.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new(0, 6, 0, 10), Children = { Lead("Continue", Love), Look.Button("Back", "Act", Hello) } }); all.Children.Add(new AccountsView());
         stage.Child = new ScrollViewer { Content = all, IsTabStop = false };
     }
     async void Love()

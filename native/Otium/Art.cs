@@ -7,13 +7,19 @@ using Windows.UI;
 namespace Otium;
 
 /// Pictures: read from the cache on disk, decoded at the size they are shown, never kept once off screen.
-public static class Art
+public static partial class Art
 {
     public static string Folder = "";
     static readonly SemaphoreSlim Gate = new(10), Slow = new(4);        // Wikipedia hands out one picture at a time; the others need not wait for that
 
-    static string At(string url) => Path.Combine(Folder, Convert.ToHexStringLower(SHA1.HashData(Encoding.UTF8.GetBytes(url))) + ".img");
+    const string Own = "otium:"; static string? shelf;        // a picture from this PC that a title wears: it lies beside the library, not in the cache
+    static string At(string url) => url.StartsWith(Own) ? Path.Combine(shelf ??= Keep.Folder(Path.Combine("data", "covers")), Path.GetFileName(url[Own.Length..])) : Path.Combine(Folder, Convert.ToHexStringLower(SHA1.HashData(Encoding.UTF8.GetBytes(url))) + ".img");
     public static bool Here(string? url) => string.IsNullOrEmpty(url) || File.Exists(At(url));
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"/t/p/\w+/|/\d+x\d+(?:bb)?(?=[-./])|/(?:extraLarge|large|medium|small|original_untouched|medium_portrait)/|-[SML](?=\.jpg)|\.(?:256|512)(?=\.jpg)|0000(?:b273|1e02)|\?.*", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex Size();
+    /// The same picture, whatever its size.
+    public static bool Same(string? a, string? b) => a == b || a is not null && b is not null && Size().Replace(a, "/") == Size().Replace(b, "/");
 
     /// Where the picture is on disk, fetched first if needed. `wanted` is asked again when its turn comes, so covers of a screen you left are skipped.
     public static async Task<string?> File_(string? url, Func<bool>? wanted = null, bool first = false)

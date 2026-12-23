@@ -42,7 +42,7 @@ STEPS = {"imdb": [("IMDb has no way to connect, but it lets you download your li
          "letterboxd": [("Letterboxd has no way to connect, but one click gives you everything as a file.", "", ""), ("Choose Export your data.", "Letterboxd settings", "https://letterboxd.com/settings/data/"), ("Choose the ZIP file below. No need to unzip it.", "", "")],
          "simkl": [("Press Connect. The app shows a short code and opens Simkl in your browser.", "", ""), ("Sign in there, type the code, and come back here.", "", "")],
          "anilist": [("Type your AniList name. Your lists are public unless you changed that.", "", "")],
-         "mal": [("Type your MyAnimeList name. Your lists need to be public.", "", ""), ("Private list? Export it and choose the file below instead.", "Export page", "https://myanimelist.net/panel.php?go=export")],
+         "mal": [("Type your MyAnimeList name. Your lists need to be public.", "", ""), ("Should it not answer, export your anime and your manga there and choose the files below. Each is one click.", "Export page", "https://myanimelist.net/panel.php?go=export")],
          "steam": [("Nothing to do if Steam is installed here: it is read by itself.", "", ""), ("To add games you own but never launched, paste a free Steam key.", "Get a Steam key", "https://steamcommunity.com/dev/apikey")],
          "epic": [("Installed games are found by themselves.", "", ""), ("Epic has no public library. For the full list, copy the game names from your purchases into a text file, one on each line, and choose it below.", "Your Epic purchases", "https://www.epicgames.com/account/transactions")],
          "spotify": [("In Spotify open your profile, choose the three dots, then Share, then Copy link to profile.", "", ""), ("Paste it here. Liked Songs and play counts are private, so they are not included.", "", "")],
@@ -70,6 +70,8 @@ def _config(change):
 def plain(service, why):
     """What went wrong, in words a person can act on."""
     name, w = NAME.get(service, service), (why or "").lower()
+    if "only answers a browser" in w:
+        return f"{name} no longer gives lists to apps by itself." + (" Export your list there and choose the file here." if service in FILES else "") + " What you already have is kept."
     if "404" in w or "not found" in w or "invalid user" in w:
         return f"{name} has no account with that name. Check the spelling."
     if "private" in w or "403" in w or "401" in w or "public" in w:

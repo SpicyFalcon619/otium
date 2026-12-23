@@ -16,13 +16,13 @@ public sealed partial class EpisodesView : UserControl
     readonly TextBlock facts = new() { FontSize = 14, Opacity = 0.82, TextWrapping = TextWrapping.Wrap }, text = new() { FontSize = 15, LineHeight = 23, TextWrapping = TextWrapping.Wrap, MaxLines = 6, TextTrimming = TextTrimming.CharacterEllipsis, Opacity = 0.9, Margin = new(0, 10, 0, 0) }, crew = new() { FontSize = 13, Opacity = 0.66, TextWrapping = TextWrapping.Wrap, Margin = new(0, 10, 0, 0) };
     readonly Grid stage = new() { ColumnSpacing = 34, Margin = new(56, 18, 56, 20) }, frame = new() { CornerRadius = new(12), Background = Look.Ink(0x14) }, map = new() { Margin = new(56, 20, 56, 8) };
     readonly Image still = new() { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-    readonly TextBlock big = new() { FontFamily = Look.Poster, FontSize = 150, Opacity = 0.16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock big = Look.Caps("", 150);
     readonly ItemsRepeater strip = new() { ItemTemplate = Look.TileT, Margin = new(56, 12, 56, 0), HorizontalCacheLength = 0.5, Layout = new StackLayout { Orientation = Orientation.Horizontal, Spacing = 16 } };
     readonly ScrollViewer run;
     readonly StackPanel browse = new();
     readonly Func<TitleData?> of; readonly Action<Ask, string?> act; readonly Func<Color> accent;
     EpisodeData? data; Part? part; Episode? now; List<Tile> tiles = []; bool asleep, mapped; int turn;
-    static bool hide = Keep.Read("spoilers");
+    static bool hide { get => Prefs.Now.Spoilers; set => Prefs.Hide(value); }
 
     public EpisodesView(Func<TitleData?> of, Action<Ask, string?> act, Func<Color> accent)
     {
@@ -30,7 +30,7 @@ public sealed partial class EpisodesView : UserControl
         var top = new Grid { Margin = new(56, 0, 56, 0), MinHeight = 34 }; top.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); top.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); top.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         Grid.SetColumn(line, 1); Grid.SetColumn(tools, 2); top.Children.Add(head); top.Children.Add(line); top.Children.Add(tools);
         stage.ColumnDefinitions.Add(new() { Width = new(1.15, GridUnitType.Star), MaxWidth = 720 }); stage.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star), MaxWidth = 720 });
-        frame.Children.Add(big); frame.Children.Add(still); stage.Children.Add(frame);
+        big.Opacity = 0.16; big.HorizontalAlignment = HorizontalAlignment.Center; frame.Children.Add(big); frame.Children.Add(still); stage.Children.Add(frame);
         foreach (var x in new UIElement[] { number, title, facts, text, crew, acts }) words.Children.Add(x);
         Grid.SetColumn(words, 1); stage.Children.Add(words);
         run = Look.Across(strip); browse.Children.Add(stage); browse.Children.Add(run);
@@ -76,7 +76,7 @@ public sealed partial class EpisodesView : UserControl
         if (!d.Tall)
         {
             var eye = new Button { Style = Look.Of("Icon"), Width = 34, Height = 34, CornerRadius = new(17), FontSize = 14 }; void Face() { eye.Content = hide ? "\uED1A" : "\uE7B3"; Called(eye, hide ? "Spoilers are hidden. Show everything" : "Hide pictures and text of episodes you have not seen"); }
-            Face(); eye.Click += (_, _) => { hide = !hide; Keep.Write("spoilers", hide); Face(); if (part is { } p) Season(p, now, false); }; tools.Children.Add(eye);
+            Face(); eye.Click += (_, _) => { hide = !hide; Face(); if (part is { } p) Season(p, now, false); }; tools.Children.Add(eye);
         }
         // Where you are: the first episode you have not seen, or the start.
         var next = d.Parts.Where(p => !p.Extra).SelectMany(p => p.Eps.Select(e => (p, e))).FirstOrDefault(x => x.e.At > Done && x.e.Out && of()?.Status != "completed");
@@ -133,7 +133,7 @@ public sealed partial class EpisodesView : UserControl
     {
         now = e; var me = ++turn; var veil = Veil(e);
         for (var i = 0; i < tiles.Count; i++) tiles[i].Chosen = part!.Eps[i] == e;
-        var tint = new SolidColorBrush(accent()); number.Foreground = tint;
+        var tint = new SolidColorBrush(accent()); number.Foreground = new SolidColorBrush(Prefs.On(accent(), 4.6));
         number.Text = data!.Tall ? $"Volume {e.N}" : part!.Extra ? "Special" : data.Parts.Count(p => !p.Extra) > 1 && part.N > 0 ? $"{part.Label}, episode {e.N}" : $"Episode {e.N}" + (e.Last ? ", the last one" : "");
         title.Text = veil ? "Not seen yet" : e.Title; Look.Show(title, veil || e.Title != number.Text);
         Look.Put(facts, string.Join("   ", new[] { e.Score > 0 ? $"{e.Score:0.0} of 10" : null, string.IsNullOrEmpty(e.When) ? null : e.Out ? e.When : "Out " + e.When, e.Mins > 0 ? $"{e.Mins:0} minutes" : null }.Where(s => s is not null)));
@@ -190,8 +190,10 @@ public sealed partial class EpisodesView : UserControl
     void Along(Episode e) { var w = Tile.Broad("episode") + 16; run.ChangeView(Math.Max(0, part!.Eps.IndexOf(e) * w - 40), null, null, !Look.Motion); }
 
     // ---------------------------------------------------------------- the whole run at a glance
-    // One hue from dark (low) to light (high), checked against this background; the number stands in every cell, so the colour never carries it alone.
-    static readonly Color[] Steps = [Color.FromArgb(255, 58, 36, 14), Color.FromArgb(255, 92, 55, 16), Color.FromArgb(255, 134, 80, 20), Color.FromArgb(255, 181, 111, 31), Color.FromArgb(255, 226, 146, 54), Color.FromArgb(255, 255, 196, 112), Color.FromArgb(255, 255, 230, 184)];
+    // One hue, low near the ground and high far from it: from dark to light on the dark theme, from pale to deep on the light one. The number stands in every cell, so the colour never carries it alone.
+    static Color[] Steps => Prefs.Light ? Pale : Deep;
+    static readonly Color[] Pale = [Color.FromArgb(255, 255, 240, 216), Color.FromArgb(255, 255, 224, 178), Color.FromArgb(255, 255, 201, 128), Color.FromArgb(255, 244, 171, 78), Color.FromArgb(255, 217, 133, 40), Color.FromArgb(255, 163, 90, 18), Color.FromArgb(255, 104, 54, 8)];
+    static readonly Color[] Deep = [Color.FromArgb(255, 58, 36, 14), Color.FromArgb(255, 92, 55, 16), Color.FromArgb(255, 134, 80, 20), Color.FromArgb(255, 181, 111, 31), Color.FromArgb(255, 226, 146, 54), Color.FromArgb(255, 255, 196, 112), Color.FromArgb(255, 255, 230, 184)];
     static readonly (double From, string Label)[] Marks = [(0, "under 6"), (6, "6"), (6.8, "6.8"), (7.4, "7.4"), (8, "8"), (8.6, "8.6"), (9.2, "9.2 and up")];
     static int Level(double score) { var i = 0; while (i + 1 < Marks.Length && score >= Marks[i + 1].From - 0.0001) i++; return i; }
     void Map()
@@ -208,8 +210,8 @@ public sealed partial class EpisodesView : UserControl
                 row.Children.Add(new StackPanel { Width = side - gap, VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = at == 0 ? p.Label : "", FontSize = 13.5, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis } } });
                 foreach (var e in p.Eps.Skip(at).Take(wide))
                 {
-                    var l = Level(e.Score); var none = e.Score <= 0; var back = none ? Color.FromArgb(0x12, 255, 255, 255) : Steps[l]; var ink = new SolidColorBrush(l >= 3 && !none ? Color.FromArgb(255, 20, 14, 6) : Color.FromArgb(255, 255, 246, 232));
-                    var b = new Button { Width = cell, Height = high, Padding = new(0), CornerRadius = new(4), BorderThickness = new(0), Background = new SolidColorBrush(back), Foreground = ink, Content = none ? "" : $"{e.Score:0.0}", FontSize = 13, FontWeight = FontWeights.SemiBold };
+                    var l = Level(e.Score); var none = e.Score <= 0; var back = none ? Look.Ink(0x12) : new SolidColorBrush(Steps[l]); var ink = none ? Look.Ink(255) : new SolidColorBrush((Prefs.Light ? l < 5 : l >= 3) ? Color.FromArgb(255, 20, 14, 6) : Color.FromArgb(255, 255, 246, 232));
+                    var b = new Button { Width = cell, Height = high, Padding = new(0), CornerRadius = new(4), BorderThickness = new(0), Background = back, Foreground = ink, Content = none ? "" : $"{e.Score:0.0}", FontSize = 13, FontWeight = FontWeights.SemiBold };
                     if (Seen(e)) { b.BorderThickness = new(0, 0, 0, 3); b.BorderBrush = Look.Ink(255); }
                     Called(b, $"{p.Label}, episode {e.N}{(Veil(e) ? "" : $": {e.Title}")}{(none ? ", not rated yet" : $". {e.Score:0.0} of 10")}{(Seen(e) ? ". Seen" : "")}");
                     b.PointerEntered += (_, _) => Motion.Spring(b, 1.12f); b.PointerExited += (_, _) => Motion.Spring(b, 1, 0.8f);
@@ -222,7 +224,7 @@ public sealed partial class EpisodesView : UserControl
         var key = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
         for (var i = 0; i < Steps.Length; i++) key.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { new Border { Width = 16, Height = 16, CornerRadius = new(3), Background = new SolidColorBrush(Steps[i]) }, new TextBlock { Text = Marks[i].Label, FontSize = 12.5, Opacity = 0.75 } } });
         var best = parts.SelectMany(p => p.Eps.Select(e => (p, e))).MaxBy(x => x.e.Score);
-        key.Children.Add(new TextBlock { FontSize = 13, Opacity = 0.85, Margin = new(12, 0, 0, 0), Text = $"Best: {best.p.Label}, episode {best.e.N}{(Veil(best.e) ? "" : $", {best.e.Title}")}. A white line under a number means you have seen it." });
+        key.Children.Add(new TextBlock { FontSize = 13, Opacity = 0.85, Margin = new(12, 0, 0, 0), Text = $"Best: {best.p.Label}, episode {best.e.N}{(Veil(best.e) ? "" : $", {best.e.Title}")}. A {(Prefs.Light ? "dark" : "white")} line under a number means you have seen it." });
         Grid.SetRow(key, 1); map.Children.Add(Look.Across(key)); Grid.SetRow((FrameworkElement)map.Children[1], 1);
         Motion.Cascade(body.Children, 0, 12, 40);
     }

@@ -12,11 +12,13 @@ namespace Otium;
 /// How a tile and a row look and behave, wherever they appear.
 public sealed partial class Look : ResourceDictionary
 {
-    public static readonly bool Motion = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+    static readonly bool moves = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+    public static bool Motion => Prefs.Now.Motion switch { "on" => true, "off" => false, _ => moves };
     // These arrive from Windows as "some object". Ahead-of-time compiling would drop their descriptions, and every cast to them would fail.
     [DynamicDependency(All, typeof(Style)), DynamicDependency(All, typeof(DataTemplate)), DynamicDependency(All, typeof(FontFamily)), DynamicDependency(All, typeof(SolidColorBrush))]
     [DynamicDependency(All, typeof(Image)), DynamicDependency(All, typeof(Border)), DynamicDependency(All, typeof(Grid)), DynamicDependency(All, typeof(StackPanel)), DynamicDependency(All, typeof(Microsoft.UI.Xaml.Shapes.Ellipse)), DynamicDependency(All, typeof(MenuFlyoutItem)), DynamicDependency(All, typeof(MenuFlyoutSubItem))]
     [DynamicDependency(All, typeof(Button)), DynamicDependency(All, typeof(ToggleButton)), DynamicDependency(All, typeof(ControlTemplate)), DynamicDependency(All, typeof(RadioButton)), DynamicDependency(All, typeof(TextBox)), DynamicDependency(All, typeof(PasswordBox)), DynamicDependency(All, typeof(ScrollViewer))]
+    [DynamicDependency(All, typeof(Flyout)), DynamicDependency(All, typeof(FlyoutPresenter)), DynamicDependency(All, typeof(Slider)), DynamicDependency(All, typeof(ToggleSwitch)), DynamicDependency(All, typeof(ContentControl)), DynamicDependency(All, typeof(ResourceDictionary)), DynamicDependency(All, typeof(ComboBox))]
     [DynamicDependency(All, typeof(Microsoft.UI.Windowing.OverlappedPresenter)), DynamicDependency(All, typeof(Windows.Storage.StorageFile))]
     public Look() => InitializeComponent();
     const DynamicallyAccessedMemberTypes All = DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors;
@@ -25,21 +27,35 @@ public sealed partial class Look : ResourceDictionary
     public static DataTemplate RowT => (DataTemplate)Application.Current.Resources["RowT"];
     public static FontFamily Poster => (FontFamily)Application.Current.Resources["Poster"];
 
+    /// In the dark the big picture fades into the page. In the light it ends in an edge, and what follows keeps its distance from that.
+    public static Border Under() => new() { Height = Prefs.Light ? 20 : 0 };
+    /// Capitals and numbers in the big font that stand in the middle of what they are put beside. The font keeps more room under its letters than above them, so a centred box
+    /// leaves them too high; in a line of 1.4 times their size they are in the middle of it (measured, and the test build's tour measures it again). In the layout they take their own size.
+    public static TextBlock Caps(string text, double size) => new() { Text = text, FontFamily = Poster, FontSize = size, LineHeight = size * 1.4, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, size * -0.2, 0, size * -0.2) };
     /// The app's own mark: a sun at rest in a bowl.
     public static Viewbox Mark(double size)
     {
-        var bowl = new Microsoft.UI.Xaml.Shapes.Path { Stroke = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 244, 241, 234)), StrokeThickness = 56, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+        var bowl = new Microsoft.UI.Xaml.Shapes.Path { Style = Of("BowlLine"), StrokeThickness = 56, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
             Data = new PathGeometry { Figures = { new PathFigure { StartPoint = new(28, 106), Segments = { new ArcSegment { Point = new(316, 106), Size = new(144, 144), SweepDirection = SweepDirection.Counterclockwise } } } } } };
         var sun = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 156, Height = 156, Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 180, 84)) }; Canvas.SetLeft(sun, 94);
         return new Viewbox { Height = size, HorizontalAlignment = HorizontalAlignment.Left, Child = new Canvas { Width = 344, Height = 278, Children = { bowl, sun } } };
+    }
+    /// A long-playing record. The dot beside the hole shows that it turns.
+    public static void Record(Grid on, double size, Windows.UI.Color label, Windows.UI.Color hole)
+    {
+        static Windows.UI.Color Grey(byte v, byte b) => Windows.UI.Color.FromArgb(255, v, v, b); var k = size / 306;
+        Microsoft.UI.Xaml.Shapes.Ellipse Round(double d, Brush? fill, double down = 0) => new() { Width = d * k, Height = d * k, Fill = fill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, down * k, 0, 0) };
+        on.Children.Add(Round(306, new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 1), GradientStops = { new() { Offset = 0, Color = Grey(44, 50) }, new() { Offset = 0.32, Color = Grey(14, 17) }, new() { Offset = 0.5, Color = Grey(58, 66) }, new() { Offset = 0.68, Color = Grey(14, 17) }, new() { Offset = 1, Color = Grey(40, 46) } } }));
+        for (var r = 280; r > 120; r -= 22) { var ring = Round(r, null); ring.Stroke = new SolidColorBrush(Windows.UI.Color.FromArgb(0x14, 255, 255, 255)); ring.StrokeThickness = 1; on.Children.Add(ring); }
+        on.Children.Add(Round(104, new SolidColorBrush(label))); on.Children.Add(Round(12, new SolidColorBrush(hole))); on.Children.Add(Round(7, new SolidColorBrush(Grey(14, 17)), 74));
     }
     static Tile? At(object el) => ((FrameworkElement)el).DataContext as Tile;
     void OnTile(object sender, RoutedEventArgs e) { if (At(sender) is { } t) MainWindow.Now.Open(t); }
     void OnTileFocus(object sender, RoutedEventArgs e)
     {
-        if (At(sender) is not { } t || t.Shape == "thumb" || ((Control)sender).FocusState == FocusState.Pointer) return;
+        if (At(sender) is not { } t || t.Shape == "thumb" || ((Control)sender).FocusState is FocusState.Pointer or FocusState.Unfocused) return;
         t.Chosen = true;
-        ((UIElement)sender).StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.5, AnimationDesired = Motion });
+        if (MainWindow.Now.Walking) ((UIElement)sender).StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.5, AnimationDesired = Motion });
     }
     void OnTileBlur(object sender, RoutedEventArgs e) { if (At(sender) is { } t && t.Shape != "thumb") t.Chosen = false; }
     static DispatcherTimer? dwell; static Tile? near;
@@ -100,7 +116,8 @@ public sealed partial class Look : ResourceDictionary
                 if (l != "") Item(One(l, () => _ = Quick(t, new Ask { Op = "set", Status = v }, $"{t.Title}: {l.ToLower()}")));
             var rate = new MenuFlyoutSubItem { Text = "Rate it" }; for (var n = 10; n > 0; n--) { var v = n; rate.Items.Add(One(n.ToString(), () => _ = Quick(t, new Ask { Op = "set", Rating = v }, $"You gave {t.Title} {v}"))); } Item(rate);
         }
-        if (!t.Mine && t.Key is not null) { Item(new MenuFlyoutSeparator()); Item(One("Not for me", () => _ = MainWindow.Now.Never(t.Key, t.Title))); }
+        Item(new MenuFlyoutSeparator()); Item(One("Choose a cover", () => MainWindow.Now.Wear(t)));
+        if (!t.Mine && t.Key is not null) { Item(One("Not for me", () => _ = MainWindow.Now.Never(t.Key, t.Title))); }
         return m;
     }
 
@@ -119,6 +136,11 @@ public sealed partial class Look : ResourceDictionary
             if (pic is not null) { t.Lay(pic); if (!here && Picture(el) is { } img) Otium.Motion.FadeIn(img); return; }
             t.Draw(); if (string.IsNullOrEmpty(t.Cover)) return;
         }
+    }
+    /// A tile on the screen wears another cover from now on.
+    public static async void Swap(Tile t)
+    {
+        var el = t.Holder; var pic = await Art.Load(t.Cover, (int)t.CoverW, () => ReferenceEquals(t.Holder, el)); if (pic is null || !ReferenceEquals(t.Holder, el)) return; t.Lay(pic); if (Picture(el) is { } img) Otium.Motion.FadeIn(img);
     }
     public static void Gone(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs e)
     {
@@ -185,8 +207,17 @@ public sealed partial class Look : ResourceDictionary
         b.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => Otium.Motion.Spring(b, 0.94f, 0.9f, 30)), true);
         foreach (var up in new[] { UIElement.PointerReleasedEvent, UIElement.PointerCaptureLostEvent, UIElement.PointerCanceledEvent }) b.AddHandler(up, new PointerEventHandler((_, _) => Otium.Motion.Spring(b, 1f, 0.5f)), true);
     }
-    public static SolidColorBrush Ink(byte alpha) => new(Windows.UI.Color.FromArgb(alpha, 255, 255, 255));
+    /// A veil or a line in the ink of the theme: white in the dark; in the light a darker one, and thinner, because it shows sooner there.
+    public static SolidColorBrush Ink(byte alpha) => new(!Prefs.Light ? Windows.UI.Color.FromArgb(alpha, 255, 255, 255) : Windows.UI.Color.FromArgb(alpha > 0x60 ? alpha : (byte)(alpha * 0.62), 20, 18, 26));
     public static void Put(TextBlock b, string? s) { b.Text = s ?? ""; b.Visibility = string.IsNullOrEmpty(s) ? Visibility.Collapsed : Visibility.Visible; }
+    /// A cover in a tall frame, its name only as long as there is none. A wide picture is shown whole with the name under it, not a strip out of its middle.
+    public static void Wear(Image img, FrameworkElement name, ImageSource? pic, bool tall = true)
+    {
+        void Sit(bool wide) { img.Stretch = wide ? Stretch.Uniform : Stretch.UniformToFill; img.VerticalAlignment = wide ? VerticalAlignment.Top : VerticalAlignment.Center; Show(name, wide || pic is null); }
+        img.Source = pic; Sit(false); if (!tall || pic is not Microsoft.UI.Xaml.Media.Imaging.BitmapImage b) return;
+        bool Wide() => b.PixelWidth > b.PixelHeight * 0.9; if (b.PixelWidth > 0) { Sit(Wide()); return; }
+        void Opened(object o, RoutedEventArgs e) { b.ImageOpened -= Opened; if (ReferenceEquals(img.Source, b)) Sit(Wide()); } b.ImageOpened += Opened;
+    }
     public static void Show(UIElement e, bool on) => e.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
     /// Opens a folder in Explorer, or shows one file in it.
     public static void Folder(string path, bool one = false)
@@ -194,8 +225,11 @@ public sealed partial class Look : ResourceDictionary
         if (one ? File.Exists(path) : Directory.Exists(path)) using (System.Diagnostics.Process.Start("explorer.exe", one ? $"/select,\"{path}\"" : $"\"{path}\"")) { }
         else MainWindow.Now.Say("That folder is not there any more.");
     }
+    /// Opens a page. Steam, Spotify and Epic Games open it in their own app when that is on this PC, unless you asked for the browser.
     public static async void Browse(string? url)
     {
-        if (Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "https" or "steam" or "spotify") await Launcher.LaunchUriAsync(u!);
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return;
+        if (Apps.For(u) is { } app) { MainWindow.Now.Say($"Opening in {app.Name}"); if (await Launcher.LaunchUriAsync(app.Link)) return; }
+        if (u.Scheme is "https" || Apps.Known(u)) await Launcher.LaunchUriAsync(u);
     }
 }

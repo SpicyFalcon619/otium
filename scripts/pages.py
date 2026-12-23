@@ -1,13 +1,17 @@
 """The other screens of the desktop app: the long lists behind "See all", the page of one title, search results and the profile."""
 from __future__ import annotations
 
+import re
 import time
+import urllib.parse
 from datetime import date, timedelta
 
 import catalog
+import covers
 import lookup
 import me
 import people
+import prefs
 import radar
 import shelves as S
 import world as W
@@ -68,11 +72,11 @@ def listing(q, cards, limit=PAGE):
             items, title = [i for i in items if (i.get("rating") or 0) >= 9 or i.get("favorite")], f"Your favourite {many}"
         names = STATUS.get(kind, {})
         have = {s: sum(1 for i in items if i["status"] == s) for s in names}
-        idle = sum(1 for i in items if kind == "game" and not S._hours(i))
+        idle = sum(1 for i in items if kind == "game" and not S._hours(i) and S.playable(i))
         if kind != "music":
             pick("status", "Show", [("", "Everything")] + [(s, f"{n} ({have[s]})") for s, n in names.items() if have[s]] + ([("idle", f"Never launched ({idle})")] if idle else []), status)
         if status == "idle":
-            items = [i for i in items if not S._hours(i)]
+            items = [i for i in items if not S._hours(i) and S.playable(i)]
         elif status:
             items = [i for i in items if i["status"] == status]
         found: dict = {}
@@ -137,8 +141,15 @@ KNOWN = {"person": 5000000, "album": 700000, "music": 1500000, "movie": 12000, "
 
 
 def fame(c):
-    """How likely it is the one you mean, when several kinds have the same name: how well known it is, and whether you have it."""
-    return min(3, (c.get("votes") or 0) / KNOWN.get(c["medium"], 1e9)) + (2 if c.get("in") else 0) - (0.5 if c.get("dupe") else 0)
+    """How likely it is the one you mean, when several kinds have the same name: how well known it is, and whether you have it.
+    Wikipedia counts no votes. What has an article of its own there is not something that nobody knows."""
+    known = 0.1 if not c.get("votes") and c["key"].startswith("wiki-") else min(3, (c.get("votes") or 0) / KNOWN.get(c["medium"], 1e9))
+    return known + (2 if c.get("in") else 0) - (0.5 if c.get("dupe") else 0)
+
+
+def later(c, near):
+    """A numbered part of what was typed: "Grand Theft Auto V" for "grand theft auto"."""
+    return bool(re.match(re.escape(near) + r" (\d+|[ivx]+)\b", W.norm_title(c["title"])))
 
 
 def meant(c, words):
@@ -186,8 +197,8 @@ def search(q, cards=lambda: []):
     names = {"screen": "films and series", "anime": "anime and manga", "games": "games", "books": "books", "songs": "songs"}
     who = [c for c in got.get("who") or [] if not c.get("sub", "").startswith(("Single", "EP"))]          # the song itself is meant, not the record it came on
     best = max((c for c in got["items"] + who if W.norm_title(c["title"]) == near and c["medium"] != "music"), key=fame, default=None)
-    if best and fame(best) < 0.05 and any(fame(c) >= 0.15 for c in got["items"] + who if meant(c, words)):
-        best = None                                         # hardly anybody knows this one, and a famous title has the same words in it
+    if best and fame(best) < 0.15 and any(fame(c) >= (1 if later(c, near) else 0.15 if fame(best) < 0.05 else 99) for c in got["items"] + who if meant(c, words)):
+        best = None                                         # hardly anybody knows this one, and a famous title has the same words in it or is a later part of it
     if best and got["more"] and fame(best) < 0.15:          # something better known may still be on its way
         best = None
     if not best and not got["more"]:                        # no name fits exactly: whatever has every word, in its name or its maker's
@@ -287,6 +298,49 @@ def also(q):
     return {"rows": [{"title": name, "shape": "tall", "tiles": [_tile({**W.dress(c, taste), "in": have.find(c)}, by_id, taste, c.get("as")) for c in cards if c["key"] not in no or have.find(c)]} for name, cards in people.also(q["key"], tmdb_key())]}
 
 
+def _back(it, card, whole, tile):
+    """The big picture a title usually has."""
+    ex, kind = (it or {}).get("extra") or {}, (it or card)["medium"]
+    seen = next((s["l"] for s in whole.get("shots") or [] if s.get("l") and (s.get("w") or 16) > (s.get("h") or 9)), None)       # a still of it, before nothing but a blur of its cover
+    return (ex.get("backdrop") or (card or {}).get("bd") if kind == "game" else tile.get("back") or (card or {}).get("bd")) or seen or tile.get("back")
+
+
+def _both(q):
+    """What is behind a tile: its place in your library, its catalogue page and that page's key."""
+    lib, key = library(), q.get("key")
+    it = next((i for i in lib["items"] if i["id"] == q.get("id")), None)
+    if it:
+        key = lookup.key_for(it, tmdb_key()) or lookup.found(it)[0] or key
+    whole = lookup._quiet(lookup.title, key, tmdb_key()) if key and lookup.KEY.match(key) else None
+    card = {**(_find(key) or {}), **{k: v for k, v in ((whole or {}).get("card") or {}).items() if v not in (None, "", [])}} if key else None
+    if not it and card:
+        at = W.Have(lib).find(card)
+        it = next((i for i in lib["items"] if i["id"] == at), None)
+    return it, card or None, key, whole or {}
+
+
+def cover_page(q):
+    """Everything one title could wear, by source, and what it wears now."""
+    it, card, key, whole = _both(q)
+    if not it and not card:
+        return {"error": "This title could not be read just now. Check your connection and try again."}
+    x, tile = it or card, S.usual_item(it) if it else S.usual_card(card)
+    usual = {"poster": tile.get("poster") or (card or {}).get("poster"), "back": None if x["medium"] == "music" else _back(it, card, whole, tile)}
+    mine = covers.wear({}, ([*covers._item_names(it)] if it else []) + (covers._card_names(card) if card else []) + ([key] if key else []))
+    posters, backs = covers.offers(it, card, key, whole, tmdb_key())
+    return S._clean({"id": (it or {}).get("id"), "key": key, "title": x["title"], "kind": x["medium"], "meta": tile.get("meta"), "usualPoster": usual["poster"], "usualBack": usual["back"],
+                     "poster": mine.get("poster"), "back": mine.get("back"), "covers": posters, "backs": backs,
+                     "hint": "With a free TMDB key there are dozens more for films, series and anime. You can add one under Accounts." if x["medium"] in ("movie", "tv", "anime") and not tmdb_key() else None})
+
+
+def choose_cover(b):
+    it, card, key, _ = _both({"id": b.get("id"), "key": b.get("key")})
+    try:
+        return {"ok": True, "url": covers.choose(it, card, key, b.get("op"), b.get("value") or "")}
+    except ValueError as e:
+        return {"error": str(e)}
+
+
 def title(q, places=None):
     """The page of one title. Without `full` it answers at once from disk; with it, the catalogue's own page is read too."""
     if people.KEY.match(q.get("key") or ""):
@@ -330,11 +384,12 @@ def title(q, places=None):
     out["meta"] = S._line(S.one(it) if it else S.ONE.get(kind), year, (card or it).get("creator") if kind in ("music", "book") else None, *(whole.get("bits") or []))
     out["url"] = t.get("url") or (card or {}).get("url")
     out["genres"] = [{"label": g, "value": S.ask(kind=kind, src="all", genre=g)} for g in genres[:5]] if kind != "music" else []
-    seen = next((s["l"] for s in whole.get("shots") or [] if s.get("l") and (s.get("w") or 16) > (s.get("h") or 9)), None)       # a still of it, before nothing but a blur of its cover
-    out["back"] = (ex.get("backdrop") or (card or {}).get("bd") if kind == "game" else t.get("back") or (card or {}).get("bd")) or seen or t.get("back")
+    out["back"] = _back(it, card, whole, t)
     out["poster"] = t.get("poster") or (card or {}).get("poster")
     if kind == "music":
+        out["find"] = " ".join(x for x in (out["title"], (card or it).get("creator")) if x).replace(",", "")          # what to look up in Spotify
         out["back"] = None                       # a record sleeve, not a view: the page takes its colours from the cover
+    covers.wear(out, (covers._item_names(it) if it else []) + (covers._card_names(card) if card else []) + ([key] if key else []))
     out["tagline"] = whole.get("tagline") or ex.get("tagline")
     out["statuses"] = [{"value": a, "label": b} for a, b in STATUS.get(kind, {}).items()]
     if it:
@@ -350,6 +405,8 @@ def title(q, places=None):
         app = (it.get("ids") or {}).get("steam") or ex.get("steam_app")
         if kind == "game" and app and any(s["name"] in ("steam", "steam_local") for s in it["sources"]):
             out["play"] = f"steam://run/{int(app)}"
+        elif kind == "game" and ex.get("epic_app"):
+            out["play"] = f"com.epicgames.launcher://apps/{urllib.parse.quote(ex['epic_app'], safe='')}?action=launch&silent=true"
     facts = [[a, b] for a, b in whole.get("facts") or []]
     scores = [dict(x) for x in whole.get("scores") or []]
     score = (card or {}).get("score") or ex.get("tmdb_score") or ex.get("steam_score")
@@ -439,9 +496,9 @@ def profile(accounts):
             who[a] = who.get(a, 0) + 1
     duo = [i for i in of["learning"] if i["ids"].get("duolingo")]
     lately = [{"title": e["title"] or e.get("note"), "sub": {"finished": "Finished", "episodes": f"{e.get('n') or 1} episode{'s' if (e.get('n') or 1) != 1 else ''}", "chapters": f"{e.get('n') or 1} chapter{'s' if (e.get('n') or 1) != 1 else ''}"}.get(e["what"], "Note") + ", " + _ago(e["date"]).lower(),
-               "poster": e.get("poster"), "id": e.get("ref"), "kind": e.get("medium")} for e in mine["diary"][:20]]
+               "poster": covers.chosen([e["ref"]] if e.get("ref") else []).get("poster") or e.get("poster"), "id": e.get("ref"), "kind": e.get("medium")} for e in mine["diary"][:20]]
     if not lately:                                # nothing logged here yet: what the sites say you did last
-        lately = [{"title": i["title"], "sub": _ago(S.last(i)), "poster": i.get("poster"), "id": i["id"], "kind": i["medium"]} for i in sorted((i for i in items if i["medium"] != "music" and S.last(i)), key=S.last, reverse=True)[:20]]
+        lately = [{"title": i["title"], "sub": _ago(S.last(i)), "poster": S.from_item(i).get("poster"), "id": i["id"], "kind": i["medium"]} for i in sorted((i for i in items if i["medium"] != "music" and S.last(i)), key=S.last, reverse=True)[:20]]
     goals = []
     for k, label in (("movie", "Films"), ("tv", "Series and anime"), ("book", "Books and manga"), ("game", "Games")):
         g = mine["goals"].get(k)
@@ -460,7 +517,9 @@ def profile(accounts):
     rows = [S.row("Your favourites", "", "tall", [S.from_item(i, sub=f"You gave it {i['rating']:g}" if i.get("rating") else S.ONE[i["medium"]]) for i in fav if i["medium"] != "music"], n=30),
             {"title": "Lately", "shape": "tall", "tiles": [S._clean(x) for x in lately]} if lately else None,
             S.row("Most of your hours", "", "tall", [S.from_item(i) for i in played], n=20)]
-    return {"name": (load_config().get("profile") or {}).get("name") or "", "line": ". ".join(line) + "." if line else "", "stats": [{"label": a, "n": b} for a, b in stats if b],
+    wide = [i for i in fav or sorted(done, key=S.last, reverse=True) if i["medium"] in ("movie", "tv", "anime", "game") and (i.get("extra") or {}).get("backdrop")][:14]
+    own = prefs.who()
+    return {**own, "art": S.from_item(wide[date.today().toordinal() % len(wide)])["back"] if wide and own["banner"] == "auto" else "", "line": ". ".join(line) + "." if line else "", "stats": [{"label": a, "n": b} for a, b in stats if b],
             "genres": [{"label": g, "n": share[g], "share": round(share[g] / max(share.values()), 3), "note": f"{t['avg'][g][0]:.1f}" if g in t["avg"] and t["avg"][g][1] >= 5 else ""} for g in top],
             "hist": hist, "average": round(sum(i["rating"] for i in rated) / len(rated), 1) if rated else 0, "rated": len(rated), "goals": goals, "year": y,
             "courses": sorted(({"label": i["title"], "n": (i.get("progress") or {}).get("done") or 0} for i in duo), key=lambda c: -c["n"])[:6], "xp": next((i["extra"].get("total_xp") for i in duo if i["extra"].get("total_xp")), 0),

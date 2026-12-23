@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.2.0
+- A light theme, or whichever one Windows has. Your accent, the colour of the pages, the size of the covers and how much moves are yours to choose too, in the new Settings.
+- Fun, a section of its own. Shuffle picks something from your plan, something new or something worth another time, by kind and by mood. "This or that" lets sixteen titles meet until one is left, "Guess it" shows a scene that slowly clears, "Guess the song" plays one. Every list has "Pick one for me".
+- Choose the cover. Any title can wear another cover or big picture: from its catalogues, cut from one of its scenes, or a picture from your PC. The usual one is one press away.
+- Your picture and a banner on your profile, sections in your own order, and Otium opens where you want it to.
+- The top bar has the name and logo, and the sections stand evenly between it and the search.
+- "Open in Steam", Spotify and Epic Games go to the app when you have it, not to a web page.
+- Search shows only what belongs to it. Rows of the search before stayed between the new ones and hid some, such as "People and artists".
+- The film you typed comes first. "Lost Highway" led to "Lost Women of Highway 20" for anybody without a film key of their own, because Wikipedia, where the film was found, counts no votes.
+- A page no longer jumps by itself when its details arrive. The keyboard stands on the first button of a page; when the buttons were made anew, Windows handed it to a cover further down, and the page went there.
+- Discord, gift packs and outfits that Epic files under games are no longer suggested as games you never launched. They stay in the full list.
+- MyAnimeList turns programs away at the moment. Accounts says so and shows how to bring your list in with a file instead.
+
+
 ## 3.1.3
 - What you change shows at once, everywhere. A rating, a status, a favourite, an episode or something you add appears the moment you click, also while a page is still getting its details, and every other screen has it when you go back.
 - Pages no longer shake near the bottom, and what you are reading stays where it is when more details arrive.

@@ -25,7 +25,9 @@ import accounts  # noqa: E402
 import actions  # noqa: E402
 import art  # noqa: E402
 import catalog  # noqa: E402
+import covers  # noqa: E402
 import facts  # noqa: E402
+import fun  # noqa: E402
 import images  # noqa: E402
 import connectors as C  # noqa: E402
 import crosssync  # noqa: E402
@@ -33,6 +35,7 @@ import episodes  # noqa: E402
 import lookup  # noqa: E402
 import me  # noqa: E402
 import pages  # noqa: E402
+import prefs  # noqa: E402
 import radar  # noqa: E402
 import shelves  # noqa: E402
 import sync  # noqa: E402
@@ -107,19 +110,20 @@ def shelf_page(q):
     if not catalog.BUSY["on"] and time.time() - TOPS["at"] > 600:
         TOPS["at"] = time.time()
         threading.Thread(target=catalog.refresh_tops, args=(pages.tmdb_key(),), daemon=True).start()
-    return {"mode": mode, **shelves.build(mode, library(), w["cards"], w["daily"], load_json(radar.FILE, {}) or {}, me.turned_down(w["me"])), "building": w["building"]}
+    cfg = load_config()
+    mine = prefs.look(cfg)
+    return {"mode": mode, **shelves.build(mode, library(), w["cards"], w["daily"], load_json(radar.FILE, {}) or {}, me.turned_down(w["me"]), prefs.kinds(cfg), mine["rows"], mine["off"]), "building": w["building"]}
 
 
 FOUND_ALONE = ("manual", "history", "steam_local", "steam_wishlist", "epic")      # there without anybody connecting anything
 
 
 def app_state(q=None):
-    """The few things the window itself needs: who you are, which sections to show, and whether something is being updated."""
+    """The few things the window itself needs: who you are, how you like it, and whether something is being updated."""
     cfg, lib = load_config(), library()
-    who = cfg.get("profile") or {}
     log = (load_json(SYNC_LOG, []) or [{}])[0]
-    return {"name": who.get("name") or "", "kinds": who.get("kinds") or list(world.KINDS), "img": str(images.DIR), "home": str(HOME), "version": VERSION, "count": len(lib["items"]),
-            "fresh": not who.get("welcomed") and not any(s["count"] for s in lib["sources"] if s["name"] not in FOUND_ALONE),
+    return {**prefs.who(cfg), "kinds": prefs.kinds(cfg), "look": prefs.look(cfg), "rows": [{"key": k, "label": t, "kind": kind} for k, t, kind in prefs.HOME], "img": str(images.DIR), "home": str(HOME), "version": VERSION, "count": len(lib["items"]),
+            "fresh": not (cfg.get("profile") or {}).get("welcomed") and not any(s["count"] for s in lib["sources"] if s["name"] not in FOUND_ALONE),
             "busy": JOB["running"] or bool(accounts.BUSY), "building": bool(world.STATE["running"]), "bad": sum(1 for a in accounts.overview() if a["state"] == "bad") if q and q.get("full") else 0, "at": log.get("at") or ""}
 
 
@@ -130,6 +134,10 @@ def list_page(q):
 
 def full_card(key):
     return pages.card(key)
+
+
+def fun_spin(q):
+    return fun.spin(q, library(), lambda: world.read(library(), me.load()), prefs.kinds(), load_json(radar.FILE, {}) or {}, list_page)
 
 
 AFTER = {"wanted": False, "running": False}
@@ -197,22 +205,22 @@ def love(b):
 
 
 def set_profile(b):
-    def put(cfg):
-        who = cfg.setdefault("profile", {})
-        if "name" in b:
-            who["name"] = str(b["name"] or "").strip()[:40]
-        if b.get("kinds"):
-            who["kinds"] = [k for k in world.KINDS if k in b["kinds"]]
-        if b.get("welcomed"):
-            who["welcomed"] = True
-    accounts._config(put)
+    accounts._config(prefs.set_who(b))
+    if "pic" in b or "banner" in b:
+        prefs.tidy()
+    return {"ok": True}
+
+
+def set_look(b):
+    accounts._config(prefs.set_look(b))
     return {"ok": True}
 
 
 READ = {"/api/shelves": shelf_page, "/api/state": app_state, "/api/list": list_page, "/api/page": lambda q: pages.title(q, accounts.places), "/api/find": lambda q: pages.search(q, lambda: world.read(library(), me.load())), "/api/profile": lambda q: pages.profile(accounts.overview()),
-        "/api/accounts": lambda q: {"accounts": accounts.overview()}, "/api/preview": lambda q: {"url": lookup.preview(q["id"])}, "/api/episodes": lambda q: episodes.page(q, pages.tmdb_key()), "/api/known": pages.known, "/api/also": pages.also, "/api/update": updates.page,
+        "/api/accounts": lambda q: {"accounts": accounts.overview()}, "/api/preview": lambda q: {"url": lookup.preview(q["id"])}, "/api/episodes": lambda q: episodes.page(q, pages.tmdb_key()), "/api/known": pages.known, "/api/covers": pages.cover_page, "/api/also": pages.also, "/api/fun": lambda q: fun.front(library(), prefs.kinds()), "/api/spin": fun_spin, "/api/duel": lambda q: fun.duel(q, library(), prefs.kinds()),
+        "/api/quiz": lambda q: fun.quiz(q, library(), prefs.kinds(), pages.tmdb_key()), "/api/songs": lambda q: fun.songs(q, library()), "/api/update": updates.page,
         "/api/logo": lambda q: {"url": shelves.logo(q["key"], (load_config().get("tmdb") or {}).get("api_key"))}}
-WRITE = {"/api/do": do_title, "/api/love": love, "/api/profile": set_profile, "/api/send": send_again,
+WRITE = {"/api/do": do_title, "/api/love": love, "/api/profile": set_profile, "/api/look": set_look, "/api/send": send_again, "/api/cover": pages.choose_cover, "/api/fun": fun.keep,
          "/api/connect": lambda b: accounts.connect(b.get("service"), b.get("value"), first_update), "/api/disconnect": lambda b: accounts.disconnect(b.get("service")),
          "/api/file": lambda b: accounts.take_file(b.get("service"), b.get("path") or "", first_update), "/api/signin": lambda b: accounts.signin_begin(b.get("service"), PORT),
          "/api/signin-end": lambda b: accounts.signin_end(b.get("service"), b), "/api/sending": lambda b: accounts.set_sending(b.get("service"), bool(b.get("on"))),
@@ -547,6 +555,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 def prewarm_images():
     images.sweep()
+    covers.tidy()
     images.prewarm((load_json(LIBRARY, {}) or {}).get("items") or [])
 
 

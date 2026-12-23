@@ -25,7 +25,7 @@ public sealed partial class AccountRow : UserControl
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { name, group } };
         open = Look.Button("", "Small", () => { wide = !wide; Draw(true); }); open.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(words, 1); Grid.SetColumn(line, 2); Grid.SetColumn(open, 3); head.Children.Add(dot); head.Children.Add(words); head.Children.Add(line); head.Children.Add(open);
-        Content = new StackPanel { Children = { head, more, new Border { Height = 1, Background = new SolidColorBrush(Color.FromArgb(0x1C, 255, 255, 255)) } } };
+        Content = new StackPanel { Children = { head, more, new Border { Height = 1, Background = Look.Ink(0x1C) } } };
         AllowDrop = true;
         DragOver += (_, e) => { if (a.File) { e.AcceptedOperation = DataPackageOperation.Copy; e.DragUIOverride.Caption = $"Read it into {a.Name}"; } };
         Drop += async (_, e) => { if (a.File && e.DataView.Contains(StandardDataFormats.StorageItems)) foreach (var f in await e.DataView.GetStorageItemsAsync()) if (f is StorageFile s) await Take(s.Path); };
@@ -36,7 +36,7 @@ public sealed partial class AccountRow : UserControl
     static TextBlock Soft(string t) => new() { Text = t, Style = Look.Of("Soft") };
     void Draw(bool force)
     {
-        dot.Background = new SolidColorBrush(a.State switch { "ok" => Color.FromArgb(255, 120, 214, 150), "bad" => Color.FromArgb(255, 240, 170, 90), "busy" => Color.FromArgb(255, 140, 180, 255), _ => Color.FromArgb(0x40, 255, 255, 255) });
+        dot.Background = a.State switch { "ok" => Tone(120, 214, 150), "bad" => Tone(240, 170, 90), "busy" => Tone(140, 180, 255), _ => Look.Ink(0x40) }; static SolidColorBrush Tone(byte r, byte g, byte b) => new(Prefs.On(Color.FromArgb(255, r, g, b)));
         name.Text = a.Name; group.Text = a.Group; line.Text = a.State == "bad" && a.Count > 0 ? a.Line + ". The last update failed" : a.Line;
         open.Content = wide ? "Close" : a.State is "ok" or "bad" ? "Manage" : a.State == "extra" ? "Add a key" : a.State == "busy" ? "Show" : "Connect"; Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(open, $"{open.Content} {a.Name}");
         Look.Show(more, wide);
@@ -44,7 +44,7 @@ public sealed partial class AccountRow : UserControl
         if (!wide || !force && stamp == drawn) return;          // while you are typing, an update never clears the box
         drawn = stamp; more.Children.Clear();
         more.Children.Add(Soft(a.Gives));
-        if (a.Problem != "") more.Children.Add(new TextBlock { Text = a.Problem, FontSize = 14.5, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.FromArgb(255, 246, 190, 120)) });
+        if (a.Problem != "") more.Children.Add(new TextBlock { Text = a.Problem, FontSize = 14.5, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Prefs.On(Color.FromArgb(255, 246, 190, 120), 4.8)) });
         if (a.Code != "")
         {
             more.Children.Add(Soft($"Type this code on {a.CodeUrl.Replace("https://", "")}. The app notices by itself when you are done."));
@@ -86,7 +86,7 @@ public sealed partial class AccountRow : UserControl
         foreach (var s in a.Steps)
         {
             list.RowDefinitions.Add(new() { Height = GridLength.Auto });
-            Put(new TextBlock { Text = (n + 1).ToString(), FontFamily = Look.Poster, FontSize = 20, Opacity = 0.6 }, 0); Put(new TextBlock { Text = s.Text, FontSize = 15, TextWrapping = TextWrapping.Wrap }, 1);
+            var step = Look.Caps((n + 1).ToString(), 20); step.Opacity = 0.7; Put(step, 0); Put(new TextBlock { Text = s.Text, FontSize = 15, TextWrapping = TextWrapping.Wrap }, 1);
             if (s.Url != "") Put(Look.Button(s.Label, "Small", () => Look.Browse(s.Url)), 2);
             n++;
         }
@@ -103,35 +103,15 @@ public sealed partial class AccountRow : UserControl
     }
 }
 
-/// Every account in one list, then the few settings there are.
-public sealed partial class AccountsView : UserControl, IScreen
+/// Every account in one list. Settings shows it, and the first evening.
+public sealed partial class AccountsView : UserControl
 {
-    readonly ScrollViewer scroll = new() { HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false };
-    readonly StackPanel list = new(), page = new() { Margin = new(56, 66, 56, 60), HorizontalAlignment = HorizontalAlignment.Left };
-    readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromSeconds(2) };
-    readonly bool first;
-    public Color Ground => Color.FromArgb(255, 14, 14, 18);
-    public double Down => scroll.VerticalOffset;
-    public event Action? Moved;
+    readonly StackPanel list = new(); readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromSeconds(2) };
     public int Connected { get; private set; }
 
-    public AccountsView(bool first = false)
+    public AccountsView()
     {
-        this.first = first;
-        if (!first)
-        {
-            page.Children.Add(new TextBlock { Text = "Accounts", FontFamily = Look.Poster, FontSize = 54 });
-            page.Children.Add(new TextBlock { Text = "Connect the sites you already use and your lists come here by themselves. The app never asks for a password: you sign in on the site itself, give a public name, or hand over the file the site lets you download.", Style = Look.Of("Soft"), FontSize = 15, MaxWidth = 720, HorizontalAlignment = HorizontalAlignment.Left, Margin = new(0, 6, 0, 18) });
-        }
-        else { page.Margin = new(0); page.HorizontalAlignment = HorizontalAlignment.Stretch; }
-        page.Children.Add(list);
-        if (!first) page.Children.Add(Settings());
-        scroll.Content = page; Content = first ? page0() : new Grid { Background = new SolidColorBrush(Ground), Children = { scroll } };
-        SizeChanged += (_, e) => { if (!first) page.Width = Math.Min(1120, e.NewSize.Width - 112); };
-        scroll.ViewChanged += (_, _) => Moved?.Invoke();
-        poll.Tick += (_, _) => _ = Load(); Unloaded += (_, _) => poll.Stop();
-        _ = Load();
-        UIElement page0() { scroll.Content = null; return page; }
+        Content = list; poll.Tick += (_, _) => _ = Load(); Loaded += (_, _) => _ = Load(); Unloaded += (_, _) => poll.Stop();
     }
     public async Task Load()
     {
@@ -150,41 +130,6 @@ public sealed partial class AccountsView : UserControl, IScreen
         if (what == "signin") waitForSite = Environment.TickCount64 + 600_000;
         await Load(); return a;
     }
-    StackPanel Settings()
-    {
-        var all = new StackPanel { Spacing = 34, Margin = new(0, 44, 0, 0) };
-        StackPanel Part(string head, params UIElement[] body) { var p = new StackPanel { Spacing = 12 }; p.Children.Add(new TextBlock { Text = head, Style = Look.Of("Head") }); foreach (var b in body) p.Children.Add(b); return p; }
-        var name = new TextBox { Text = MainWindow.Now.State.Name, PlaceholderText = "Your name", Width = 300, Style = Look.Of("Field"), HorizontalAlignment = HorizontalAlignment.Left };
-        name.LostFocus += async (_, _) => { if (name.Text.Trim() != MainWindow.Now.State.Name) { await Engine.Post("profile", new Ask { Name = name.Text }); await MainWindow.Now.Refresh(); MainWindow.Now.Changed(this); MainWindow.Now.Say("Name saved"); } };
-        all.Children.Add(Part("Your name", name));
-        all.Children.Add(Part("Sections to show", new TextBlock { Text = "Switch off what you never look at.", Style = Look.Of("Soft") }, Kinds(async k => { await Engine.Post("profile", new Ask { Kinds = k }); await MainWindow.Now.Refresh(); })));
-        var up = Look.Button("Update every account now", "Small", async () => { if (await Engine.Post("sync", new Ask()) is null) { MainWindow.Now.Say("The app's engine did not answer. Try again."); return; } MainWindow.Now.Say("Updating everything. This takes a minute or two."); _ = MainWindow.Now.Watch(true); });
-        var fold = Look.Button("Open my data folder", "Small", () => Look.Folder(MainWindow.Now.State.Home));
-        all.Children.Add(Newer());
-        all.Children.Add(Part("Your data", new TextBlock { Text = "Everything is kept on this PC, in your own folder. Accounts update by themselves twice a day while the app is used.", Style = Look.Of("Soft") }, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { up, fold } }));
-        all.Children.Add(Part("About", Look.Mark(44), new TextBlock { Style = Look.Of("Soft"), MaxWidth = 720, HorizontalAlignment = HorizontalAlignment.Left, Text = $"Otium {MainWindow.Now.State.Version}. Otium is the Latin word for time that is your own.\n\nThis product uses the TMDB API but is not endorsed or certified by TMDB. Titles, episodes, covers and descriptions also come from Simkl, TVmaze (CC BY-SA), AniList, Kitsu, Steam, Open Library, Apple Books, Deezer and Wikipedia. Trailers are played by YouTube and Steam. Each belongs to its owner." }));
-        return all;
-    }
-    /// New versions: how it stands, which kind you want, and whether they go in by themselves.
-    readonly StackPanel newer = new() { Spacing = 14 }; readonly DispatcherTimer look = new() { Interval = TimeSpan.FromMilliseconds(900) };
-    StackPanel Newer() { look.Tick += async (_, _) => Draw(await Updates.Read()); Unloaded += (_, _) => look.Stop(); _ = First(); return newer; async Task First() => Draw(await Updates.Read()); }
-    void Draw(UpdateData? u)
-    {
-        if (u is null) return; if (u.State is "checking" or "downloading") look.Start(); else look.Stop();
-        newer.Children.Clear(); newer.Children.Add(new TextBlock { Text = "Updates", Style = Look.Of("Head") });
-        var big = u.State switch { "none" => $"Version {u.Now} is the newest", "checking" => "Looking for a newer version", "found" => $"Version {u.Version} is here", "downloading" => $"Getting version {u.Version}, {(u.Size > 0 ? u.Done / u.Size : 0):P0}", "ready" => $"Version {u.Version} is ready", _ => $"You have version {u.Now}" };
-        var small = u.State switch { "ready" => u.Stuck != "" ? $"It did not go in last time: {u.Stuck.TrimEnd('.')}. Your library and settings are untouched." : "It goes in when you close the app. Your library and settings stay as they are.", "failed" => u.Problem, "found" => $"You have {u.Now}.", _ => "New versions come from the public releases on GitHub. Nothing about you is sent." };
-        newer.Children.Add(new StackPanel { Spacing = 2, Children = { new TextBlock { Text = big, FontSize = 16, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold }, new TextBlock { Text = small, Style = Look.Of("Soft") } } });
-        if (u.State == "downloading") newer.Children.Add(new ProgressBar { Maximum = Math.Max(1, u.Size), Value = u.Done, Width = 420, HorizontalAlignment = HorizontalAlignment.Left });
-        async void Ask_(Ask a) { await Engine.Post("update", a); Draw(await Updates.Read()); look.Start(); }
-        var acts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        if (u.State == "ready") acts.Children.Add(u.Stuck != "" ? Look.Button("Install it now", "Small", () => _ = Updates.ByHand()) : Look.Button("Restart now", "Small", () => _ = Updates.Restart())); else if (u.State == "found") acts.Children.Add(Look.Button("Get it", "Small", () => Ask_(new Ask { Op = "get" }))); else if (u.State is not ("checking" or "downloading")) acts.Children.Add(Look.Button("Check now", "Small", () => Ask_(new Ask { Op = "check" })));
-        if (u.News.Count > 0) acts.Children.Add(Look.Button($"What is new in {u.Now}", "Small", () => MainWindow.Now.News(u))); newer.Children.Add(acts);
-        var auto = new ToggleSwitch { Header = "Put new versions in by themselves", IsOn = u.Auto, OnContent = "On", OffContent = "Off" }; auto.Toggled += (_, _) => Ask_(new Ask { Op = "set", On = auto.IsOn }); newer.Children.Add(auto);
-        var kinds = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        foreach (var (v, l) in new[] { ("stable", "Finished versions"), ("beta", "Beta, new things first") }) { var b = new RadioButton { Content = l, Style = Look.Of("Pill"), GroupName = "channel", IsChecked = u.Channel == v }; b.Click += (_, _) => { if (u.Channel != v) Ask_(new Ask { Op = "set", Value = v }); }; kinds.Children.Add(b); }
-        newer.Children.Add(kinds); newer.Children.Add(new TextBlock { Text = u.Channel == "beta" ? "Beta versions come earlier and may still have rough edges. You can go back at any time; the next finished version then takes over." : "The calm choice: only versions that are done.", Style = Look.Of("Soft") });
-    }
     /// The seven switches, also used on the first evening.
     public static UIElement Kinds(Action<List<string>> changed)
     {
@@ -197,8 +142,4 @@ public sealed partial class AccountsView : UserControl, IScreen
         }
         return g;
     }
-    public Task Fresh() => Load();
-    public void Land() { }
-    public void Sleep() => poll.Stop();
-    public void Wake() => _ = Load();
 }

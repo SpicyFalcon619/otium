@@ -25,9 +25,11 @@ Otium asks these services directly from your computer. None of them endorses or 
 | TVmaze | Series, episodes, cast | Data licensed under CC BY-SA 4.0, tvmaze.com |
 | Simkl | Your lists, charts, scores | simkl.com |
 | AniList | Anime, manga, characters | anilist.co |
-| Kitsu | Descriptions of anime episodes | kitsu.app |
+| Kitsu | Descriptions of anime episodes, covers | kitsu.app |
+| MangaDex | Covers of manga volumes, when you choose one | mangadex.org |
 | Steam | Games, prices, reviews | Not affiliated with Valve |
-| Open Library, Apple Books | Books and manga volumes | openlibrary.org, books.apple.com |
+| GOG | Covers of games | gog.com |
+| Open Library, Apple Books, Apple Music | Books, manga volumes, covers of songs | openlibrary.org, books.apple.com, music.apple.com |
 | Deezer | Songs, albums, 30-second previews | deezer.com |
 | Wikipedia, Wikidata | What no other catalogue has | Text under CC BY-SA 4.0 |
 | YouTube | Trailers, played by YouTube's own player | YouTube Terms of Service apply |

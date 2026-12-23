@@ -33,7 +33,7 @@ public sealed partial class OwnView : UserControl
             b.Click += (_, _) => { over = 0; var off = Math.Round(d.MyRating) == v; act(new Ask { Op = "set", Rating = off ? 0 : v }, off ? "Rating removed" : $"You gave it {v}"); Motion.Pop(b); }; dots.Add(b); rate.Children.Add(b);
         }
         rate.PointerExited += (_, _) => { over = 0; Numbers(); }; rate.Children.Add(said);
-        Button Step(string glyph, int by, string name) { var b = new Button { Style = Look.Of("Icon"), Content = glyph }; AutomationProperties.SetName(b, name); ToolTipService.SetToolTip(b, name); b.Click += (_, _) => act(new Ask { Op = "step", By = by }, null); return b; }
+        Button Step(string glyph, int by, string name) { var b = new Button { Style = Look.Of("Icon"), Content = glyph, FontSize = 14 }; AutomationProperties.SetName(b, name); ToolTipService.SetToolTip(b, name); b.Click += (_, _) => act(new Ask { Op = "step", By = by }, null); return b; }
         counter.Children.Add(Step("\uE738", -1, "One less")); counter.Children.Add(count); counter.Children.Add(Step("\uE710", 1, "One more"));
         Content = new StackPanel { Spacing = 12, Children = { new TextBlock { Text = "Yours", Style = Look.Of("Head") }, Look.Across(line), rate, counter } };
         Show(of);
@@ -43,7 +43,7 @@ public sealed partial class OwnView : UserControl
         d = now; foreach (var (v, b) in states) b.IsChecked = d.Mine && v == d.Status;
         Look.Show(counter, d.Mine && d.Unit is not null); var one = d.Unit == "chapters" ? "Chapter" : "Episode"; count.Text = d.Total > 0 ? $"{one} {d.Done} of {d.Total}" : $"{one} {d.Done}"; Numbers();
     }
-    static readonly SolidColorBrush Empty = Look.Ink(0x1F), Light = Look.Ink(255), Dark = new(Color.FromArgb(255, 11, 11, 14));
+    readonly SolidColorBrush Empty = Look.Ink(0x1F), Light = Look.Ink(255), Dark = new(Prefs.Dark);
     void Numbers()
     {
         double to = over > 0 ? over : d.MyRating; var full = new SolidColorBrush(accent());

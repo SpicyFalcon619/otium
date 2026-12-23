@@ -469,6 +469,6 @@ def search(q, key, have, kind=None, patience=20.0):
                 c["dupe"] = True                  # AniList has the better page for these
             c["in"] = have.find(c)
             out.append(c)
-    if any(c["medium"] == "anime" for c in out):
+    if any(c["medium"] == "anime" and c["key"].startswith("anilist-") for c in out):        # only once AniList has really answered
         out = [c for c in out if not c.get("dupe")]
     return {"q": q, "items": out, "who": list(who.values()), "missing": missing, "more": late}

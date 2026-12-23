@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 os.environ["EH_HOME"] = tempfile.mkdtemp(prefix="eh-test-")          # never touch a real library
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
@@ -64,6 +65,14 @@ class Merge(unittest.TestCase):
         self.assertEqual({r["value"] for r in m["ratings"]}, {10.0, 6.0})
 
 
+class Home(unittest.TestCase):
+    def test_a_folder_that_is_set_but_empty_never_means_the_real_library(self):
+        with mock.patch.dict(os.environ, {"EH_HOME": ""}), self.assertRaises(SystemExit):
+            core._home()
+        with mock.patch.dict(os.environ, {"EH_HOME": "somewhere"}):
+            self.assertEqual(core._home(), Path("somewhere"))
+
+
 class Titles(unittest.TestCase):
     def test_trademark_signs_and_case_do_not_matter(self):
         self.assertEqual(core.norm_title("Batman™: Arkham Knight"), core.norm_title("batman: arkham knight"))
@@ -111,7 +120,6 @@ class Pictures(unittest.TestCase):
     def test_a_game_wears_the_cover_steam_has_now_and_not_the_one_at_the_old_address(self):
         import tempfile
         from pathlib import Path
-        from unittest import mock
         d = Path(tempfile.mkdtemp(prefix="eh-core-"))
         old, new = "https://cdn.cloudflare.steamstatic.com/steam/apps/7/library_600x900.jpg", "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/7/abc/library_capsule.jpg"
         core.save_json(d / "sources" / "steam.json", {"source": "steam", "items": [core.make_item("steam", medium="game", title="A Game", ids={"steam": "7"}, poster=old), core.make_item("steam", medium="game", title="B", ids={"steam": "8"}, poster=old)]})

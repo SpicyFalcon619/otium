@@ -18,7 +18,9 @@ from datetime import date
 
 import art
 import catalog
+import covers
 import images
+import prefs
 import world as W
 from core import DATA, clean_title, load_json, save_json
 
@@ -66,7 +68,16 @@ def _clean(t):
 
 
 def from_card(c, **more):
-    """Something you do not have."""
+    """Something you do not have, with the cover you chose for it."""
+    return covers.wear_card(usual_card(c, **more), c)
+
+
+def from_item(it, aired=None, **more):
+    """Something in your library, with the cover you chose for it."""
+    return covers.wear_item(usual_item(it, aired, **more), it)
+
+
+def usual_card(c, **more):
     score = c.get("score") and (f"{round(c['score'] * 10)}% on Steam" if c.get("source") == "Steam" else f"{c['score']:.1f} on {c.get('source')}")
     ids, poster = c.get("ids") or {}, c.get("poster") or c.get("alt_poster")
     if c["medium"] == "game" and art.weak(poster):
@@ -78,8 +89,7 @@ def from_card(c, **more):
                    "hear": c["key"].split("-", 1)[1] if c["key"].startswith("deezer-") else None, "act": "plan", **more})
 
 
-def from_item(it, aired=None, **more):
-    """Something in your library."""
+def usual_item(it, aired=None, **more):
     ex, ids, p = it.get("extra") or {}, it.get("ids") or {}, it.get("progress") or {}
     app = _app(ids, ex)
     counts = p.get("unit") in ("episodes", "chapters")
@@ -159,6 +169,14 @@ def _hours(i):
     return (i.get("extra") or {}).get("playtime_hours") or 0
 
 
+APPS = re.compile(r"^(?:wallpaper engine|discord|spotify|twinmotion|unreal engine|opera gx|n0va desktop|rpg maker|game ?maker|soundpad|3dmark|steamvr|blender|krita|aseprite|obs studio|lossless scaling|borderless gaming)\b", re.I)
+
+
+def playable(i):
+    """Epic files apps, gift packs and outfits under games as well. They stay in the full list, but nobody wants one of them suggested for tonight."""
+    return i["medium"] != "game" or bool(_hours(i) or i.get("rating") or i["status"] == "planned" or ((i.get("genres") or i.get("year") or i.get("ids")) and not APPS.match(i["title"])))
+
+
 def solid(c, prior=1500):
     """A rating that a handful of fans cannot push to the top."""
     v = c.get("votes") or 0
@@ -172,8 +190,9 @@ def last(i):
 class Page:
     """Everything one screen is made of. Rows are asked for in order, and a suggestion that was used is not used again below."""
 
-    def __init__(self, lib, cards, daily, radar, no=()):
+    def __init__(self, lib, cards, daily, radar, no=(), on=None):
         self.no = no                            # what you turned down: in no row, also not in the general ones
+        self.on = tuple(on or W.KINDS)          # the sections you use
         self.items = [i for i in lib.get("items") or [] if not i.get("hidden")]
         self.by_id, self.cards, self.daily, self.radar = {i["id"]: i for i in self.items}, cards, daily, radar
         self.aired, self.meta, self.used, self.rows = radar.get("aired") or {}, lib.get("meta") or {}, set(), []
@@ -296,7 +315,7 @@ class Page:
                         "poster": f.get("poster"), "wide": f.get("wide"), "link": f.get("url")}) for f in self.radar.get("free") or [] if "free-" + f["title"] not in self.no]
 
     def deals(self):
-        return [_clean({"id": d["id"], "kind": "game", "title": d["title"], "sub": f"{d['off']}% off, {d['price']}", "poster": d.get("poster")}) for d in self.radar.get("deals") or []]
+        return [_clean({"id": d["id"], "kind": "game", "title": d["title"], "sub": f"{d['off']}% off, {d['price']}", "poster": from_item(self.by_id[d["id"]]).get("poster") if d["id"] in self.by_id else d.get("poster")}) for d in self.radar.get("deals") or []]
 
 
 def _screen_page(p, kind):
@@ -343,7 +362,7 @@ def _game_page(p):
     for g in gs[:3]:
         p.new(g, "", "game", keep=lambda c, g=g: g in (c.get("genres") or [])[:4], more=ask(kind="game", src="all", genre=g))
     p.add("Coming up", "", "tall", p.soon(("game",)))
-    idle = [i for i in games if not _hours(i) and i.get("poster") and i["status"] == "unknown"]
+    idle = [i for i in games if not _hours(i) and i.get("poster") and i["status"] == "unknown" and playable(i)]
     random.Random(date.today().isoformat()).shuffle(idle)
     p.add("You own these", "and never launched them", "tall", [p.tile(i, sub=(i.get("extra") or {}).get("platform") or "Never launched") for i in idle], more=ask(kind="game", src="mine", status="idle"))
     p.top("game", "best")
@@ -416,30 +435,34 @@ def _music_page(p):
     p.new("Around your scenes", "from playlists that share your artists", "music", shape="square", keep=lambda c: "scene" in (c.get("tags") or []))
 
 
-def _home_page(p):
-    everything = ("movie", "tv", "anime", "manga", "book")
-    p.add("Carry on", "", "wide", p.going(everything))
-    p.add("Today's seven", "one of each kind, new every morning", "tall", [from_card(c, sub=ONE[c["medium"]]) for c in p.daily.get("cards") or [] if c["key"] not in p.no])
-    p.used |= {c["key"] for c in p.daily.get("cards") or []}
-    p.top("tv", "hot")
-    p.add("Coming up", "", "tall", p.soon(("movie", "tv", "anime", "game")), n=24)
-    p.top("movie", "hot")
-    have = {i["medium"] for i in p.items}
-    for kind, title in (("movie", "Films for you"), ("tv", "Series for you"), ("game", "Games for you"), ("anime", "Anime for you"), ("music", "Songs for you"), ("book", "Books for you"), ("manga", "Manga for you")):
-        p.new(title, "", kind, spread=True, n=24, shape="square" if kind == "music" else "tall", more=ask(kind=kind, src="find"))
-        if kind == "game":
-            p.add("Free to keep", "", "wide", p.free())
-        if kind == "tv" and "movie" in have:
-            p.add("On your plan", "", "tall", [p.tile(i, sub=_line(one(i), i.get("year"))) for i in p.mine(everything, "planned")], n=30)
-        if kind == "music":
-            p.add("Never went on with", "the next part of something you finished", "tall", p.next_parts(everything))
-    p.add("On sale", "from your wishlist, US prices", "tall", p.deals())
-    p.add("Lately finished", "", "tall", [p.tile(i, sub=_line(one(i), i.get("year"))) for i in p.mine(everything, "completed")], n=24)
+def _home_page(p, rows=None, off=()):
+    """Your Home: the rows in your order, without the ones you switched off and without the sections you do not use."""
+    everything = tuple(k for k in ("movie", "tv", "anime", "manga", "book") if k in p.on)
+
+    def seven():
+        cards = [c for c in p.daily.get("cards") or [] if c["key"] not in p.no and c["medium"] in p.on]
+        p.add("Today's seven" if len(cards) == 7 else "Today's picks", "one of each kind, new every morning", "tall", [from_card(c, sub=ONE[c["medium"]]) for c in cards])
+        p.used |= {c["key"] for c in cards}
+
+    def yours(title, status, n):
+        p.add(title, "", "tall", [p.tile(i, sub=_line(one(i), i.get("year"))) for i in p.mine(everything, status)], n=n)
+    make = {"going": lambda: p.add("Carry on", "", "wide", p.going(everything)), "seven": seven, "tv-top": lambda: p.top("tv", "hot"), "movie-top": lambda: p.top("movie", "hot"),
+            "soon": lambda: p.add("Coming up", "", "tall", p.soon(tuple(k for k in ("movie", "tv", "anime", "game") if k in p.on)), n=24),
+            "plan": lambda: yours("On your plan", "planned", 30), "done": lambda: yours("Lately finished", "completed", 24), "free": lambda: p.add("Free to keep", "", "wide", p.free()),
+            "next": lambda: p.add("Never went on with", "the next part of something you finished", "tall", p.next_parts(everything)),
+            "sale": lambda: p.add("On sale", "from your wishlist, US prices", "tall", p.deals())}
+    for key, title, kind in prefs.HOME:
+        if key == kind:                         # "Films for you" and its sisters
+            make[key] = lambda title=title, kind=kind: p.new(title, "", kind, spread=True, n=24, shape="square" if kind == "music" else "tall", more=ask(kind=kind, src="find"))
+    needs = {key: kind for key, _, kind in prefs.HOME}
+    for key in rows or prefs.ROWS:
+        if key not in off and (not needs[key] or needs[key] in p.on):
+            make[key]()
 
 
 def features(p, mode):
     """A few titles for the big picture at the top: what you are in the middle of first, then the strongest suggestions with wide art."""
-    kinds = ("movie", "tv", "anime", "game") if mode == "home" else (mode,)
+    kinds = tuple(k for k in ("movie", "tv", "anime", "game") if k in p.on) or p.on[:1] if mode == "home" else (mode,)
     rnd, out = random.Random(date.today().isoformat() + mode), []
     for i in p.mine(kinds, "in_progress"):
         t = _going(p.tile(i))
@@ -478,9 +501,9 @@ def counts(p, mode):
     return [_clean({"label": a, "n": b, "more": c}) for a, b, c in out]
 
 
-def build(mode, lib, cards, daily, radar, no=()):
-    p = Page(lib, cards, daily, radar, no)
-    {"home": lambda: _home_page(p), "game": lambda: _game_page(p), "music": lambda: _music_page(p), "manga": lambda: _read_page(p, "manga"), "book": lambda: _read_page(p, "book")}.get(mode, lambda: _screen_page(p, mode))()
+def build(mode, lib, cards, daily, radar, no=(), on=None, rows=None, off=()):
+    p = Page(lib, cards, daily, radar, no, on)
+    {"home": lambda: _home_page(p, rows, off), "game": lambda: _game_page(p), "music": lambda: _music_page(p), "manga": lambda: _read_page(p, "manga"), "book": lambda: _read_page(p, "book")}.get(mode, lambda: _screen_page(p, mode))()
     big = [_clean({**t, "wide": images.small(t.get("wide") or t.get("back"), wide=True)}) for t in features(p, mode)]       # the little pictures under the big one
     return {"features": big, "counts": counts(p, mode), "rows": p.rows}
 

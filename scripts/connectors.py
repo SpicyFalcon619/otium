@@ -22,9 +22,9 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
-from core import DATA, EXPORTS, load_json, make_item, save_json
+from core import DATA, EXPORTS, SOURCES, load_json, make_item, save_json
 
-UA = "Otium/3.1 (desktop app)"
+UA = "Otium/3.2 (desktop app)"
 SECRETS = DATA / "secrets"
 # Simkl app id of "Otium". Client ids are public by design (safe to ship), and every user signs in with their own account.
 SIMKL_DEFAULT_CLIENT_ID = "03b137e8365850064d5d7efbc87135141597a7e2a85fee69fa0df8bf3172a59a"
@@ -33,6 +33,10 @@ SIMKL_DEFAULT_CLIENT_ID = "03b137e8365850064d5d7efbc87135141597a7e2a85fee69fa0df
 def simkl_cid(cfg=None):
     from core import load_config
     return ((cfg or load_config()).get("simkl") or {}).get("client_id") or SIMKL_DEFAULT_CLIENT_ID
+
+
+class Closed(RuntimeError):
+    """The site only answers a person in a browser. That is its choice: nothing here tries to pass for one."""
 
 
 class Skip(Exception):
@@ -91,6 +95,8 @@ def http(url, *, data=None, headers=None, timeout=30, retries=2):
         try:
             req = urllib.request.Request(url, data=body, headers=h)
             with urllib.request.urlopen(req, timeout=timeout) as r:
+                if r.headers.get("x-amzn-waf-action"):
+                    raise Closed(f"{host} only answers a browser")
                 raw = r.read()
                 if r.headers.get("Content-Encoding") == "gzip":
                     raw = gzip.decompress(raw)
@@ -203,12 +209,15 @@ MAL_XML_STATUS = {"watching": "in_progress", "reading": "in_progress", "complete
 
 def mal(cfg):
     user = (cfg.get("myanimelist") or {}).get("username")
-    items, notes = [], []
-    for name, text in export_files("mal", "*.xml", "*.xml.gz"):
-        items += _mal_xml(text)
+    items, notes, lists = [], [], {}
+    for name, text in export_files("mal", "*.xml", "*.xml.gz"):        # anime and manga come as two files; the names carry the date, so the newest of each comes last
+        got = _mal_xml(text)
+        lists.update({kind: [i for i in got if i["medium"] == kind] for kind in {i["medium"] for i in got}})
         notes.append(f"read export {name}")
-    if items:
-        return items, notes, user
+    if lists:
+        for kind in {"anime", "manga"} - set(lists):                   # only one of the two so far: the other stays as it was last read
+            lists[kind] = [i for i in (load_json(SOURCES / "mal.json", {}) or {}).get("items") or [] if i.get("medium") == kind]
+        return [i for kind in sorted(lists) for i in lists[kind]], notes, user
     if not user:
         raise Skip("no MyAnimeList username or export yet")
     for kind in ("anime", "manga"):
@@ -217,6 +226,8 @@ def mal(cfg):
             url = f"https://myanimelist.net/{kind}list/{urllib.parse.quote(user)}/load.json?status=7&offset={offset}"
             try:
                 page = json.loads(http(url))
+            except Closed:
+                raise                           # an empty answer here must never replace the list you already have
             except RuntimeError as e:
                 notes.append(f"{kind} list: {e} (is the list public? You can also drop the XML export in exports/mal/)")
                 break
@@ -735,7 +746,7 @@ def epic(cfg):
         items.append(make_item(
             "epic", medium="game", title=d.get("DisplayName"),
             status="unknown", ids={"epic": d.get("CatalogItemId")},
-            extra={"installed": True, "edition": d.get("DisplayName"), "platform": "Epic Games"}))
+            extra={"installed": True, "edition": d.get("DisplayName"), "platform": "Epic Games", "epic_app": ":".join(d.get(k) or "" for k in ("CatalogNamespace", "CatalogItemId", "AppName")) if d.get("AppName") else None}))
     if items:
         notes.append(f"found {len(items)} installed game(s) in the Epic launcher folder")
     # Library export from Legendary or Heroic, if you ever use them (they log in with your own account)

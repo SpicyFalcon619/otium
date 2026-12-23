@@ -182,6 +182,24 @@ class Pages(unittest.TestCase):
             with mock.patch.object(catalog, "search", return_value={"items": items, "more": more, "missing": []}):
                 self.assertEqual((pages.search({"q": "the ring"})["best"] or {}).get("key"), want)
 
+    def test_a_film_from_wikipedia_with_the_exact_name_stands_above_a_longer_title(self):
+        film = {"key": "wiki-1", "medium": "movie", "title": "Megamind", "year": 2010, "votes": 0, "genres": [], "ids": {}, "source": "Wikipedia"}
+        show = {"key": "maze-tv-2", "medium": "tv", "title": "Megamind Rules!", "year": 2024, "votes": 5000, "genres": [], "ids": {}, "source": "TVmaze"}
+        for more, items, want in ((False, [show, film], "wiki-1"), (True, [show, film], None), (False, [show], "maze-tv-2")):
+            with self.subTest(more=more, n=len(items)), mock.patch.object(catalog, "search", return_value={"items": items, "more": more, "missing": []}):
+                got = pages.search({"q": "megamind"})
+                self.assertEqual((got["best"] or {}).get("key"), want)
+                if want == "wiki-1":
+                    self.assertEqual(got["rows"][0]["title"], "Movies")
+
+    def test_a_famous_numbered_part_stands_above_something_little_known_with_the_bare_name(self):
+        film = {"key": "wiki-1", "medium": "movie", "title": "Grand Theft Auto", "year": 1977, "votes": 0, "genres": [], "ids": {}, "source": "Wikipedia"}
+        game = {"key": "steam-1", "medium": "game", "title": "Grand Theft Auto V Legacy", "votes": 1_900_000, "genres": [], "ids": {"steam": "1"}, "source": "Steam"}
+        other = {**game, "key": "steam-2", "title": "It Takes Two"}
+        for q, items, want in (("grand theft auto", [film, game], "steam-1"), ("it", [{**film, "title": "It"}, other], "wiki-1")):
+            with self.subTest(q=q), mock.patch.object(catalog, "search", return_value={"items": items, "more": False, "missing": []}):
+                self.assertEqual(pages.search({"q": q})["best"]["key"], want)
+
     def test_a_song_without_a_number_is_found_by_name_and_artist(self):
         it = core.make_item("spotify", medium="music", title="Get Lucky (Radio Edit) [feat. Pharrell Williams]", creator="Daft Punk, Pharrell Williams", status="completed")
         it = {**it, "id": "song1", "extra": {}}
@@ -263,6 +281,24 @@ class Pages(unittest.TestCase):
                 got = catalog.search("daft punk", None, W.Have({"items": []}), "person")
         self.assertEqual([c["key"] for c in got["who"]], ["person-deezer-1"])
         catalog.ASKED.clear()
+
+    def test_a_series_from_japan_stays_when_the_anime_site_does_not_answer(self):
+        show = {"key": "maze-tv-9", "medium": "tv", "title": "Naruto", "lang": "ja", "genres": ["Animation"], "votes": 4000, "ids": {}}
+        other = {"key": "wiki-7", "medium": "anime", "title": "Naruto season 2", "votes": 0, "genres": [], "ids": {}}
+        real = {"key": "anilist-20", "medium": "anime", "title": "Naruto", "votes": 500000, "genres": [], "ids": {}}
+
+        def ask(anime):
+            catalog.ASKED.clear()
+            with mock.patch.object(catalog, "simkl_chart", return_value=[]), mock.patch.object(catalog, "maze_search", return_value=[show]), mock.patch.object(catalog, "wiki_search", return_value=[other]), mock.patch("connectors.simkl_token", return_value=None), \
+                    mock.patch.object(W, "_get", side_effect=RuntimeError), mock.patch.object(W, "dz", side_effect=RuntimeError), mock.patch.object(W, "al_query", **anime), mock.patch.object(W, "al_card", side_effect=lambda m: m):
+                for _ in range(20):
+                    got = catalog.search("naruto", None, W.Have({"items": []}))
+                    if not got["more"]:
+                        break
+            catalog.ASKED.clear()
+            return {c["key"] for c in got["items"]}
+        self.assertEqual(ask({"side_effect": RuntimeError}), {"maze-tv-9", "wiki-7"})
+        self.assertEqual(ask({"return_value": {"a": {"media": [real]}}}), {"anilist-20", "wiki-7"})
 
     def test_an_old_page_on_disk_is_read_again_in_the_new_form(self):
         path = lookup.DETAILS / "wiki-5.json"

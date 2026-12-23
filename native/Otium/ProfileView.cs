@@ -5,23 +5,26 @@ using Windows.UI;
 
 namespace Otium;
 
-/// You: what your own lists say about you, your goals, and the accounts behind it.
+/// You: your picture and banner, what your own lists say about you, your goals, and the accounts behind it.
 public sealed partial class ProfileView : UserControl, IScreen
 {
     readonly ScrollViewer scroll = new() { HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false };
-    readonly StackPanel body = new() { Spacing = 44, Margin = new(56, 76, 56, 34) };
+    readonly StackPanel body = new() { Spacing = 44, Margin = new(56, 40, 56, 34) }; readonly ProfileHead head = new(false); readonly Grid root = new();
     readonly ItemsRepeater rows = new() { ItemTemplate = Look.RowT, VerticalCacheLength = 0.5, Layout = new Shelving() };
     readonly System.Collections.ObjectModel.ObservableCollection<Row> lines = []; Grid? halves;
     ProfileData? data; bool asleep; double wasAt;
-    static readonly Color Warm = Color.FromArgb(255, 255, 180, 84);
-    public Color Ground => Color.FromArgb(255, 14, 14, 18);
+    public Color Ground => head.Ground;
+    public Color Scrim => head.Scrim;
+    public bool Night => head.Wide && scroll.VerticalOffset < head.ActualHeight - 56;
     public double Down => scroll.VerticalOffset;
     public event Action? Moved;
 
     public ProfileView()
     {
-        var all = new StackPanel(); all.Children.Add(body); all.Children.Add(rows); all.Children.Add(new Border { Height = 40 });
-        scroll.Content = all; Content = new Grid { Background = new SolidColorBrush(Ground), Children = { scroll } };
+        var all = new StackPanel(); all.Children.Add(head); all.Children.Add(body); all.Children.Add(rows); all.Children.Add(new Border { Height = 40 });
+        head.Doors.Children.Add(Look.Button("Edit profile", "Act", () => MainWindow.Now.Settings("profile"))); head.Doors.Children.Add(Look.Button("Settings", "Act", () => MainWindow.Now.Settings("look")));
+        head.Painted += () => { root.Background = new SolidColorBrush(head.Ground); Moved?.Invoke(); };
+        scroll.Content = all; root.Background = new SolidColorBrush(Ground); root.Children.Add(scroll); Content = root;
         scroll.ViewChanged += (_, _) => Moved?.Invoke(); rows.ElementPrepared += Look.RowReady; SizeChanged += (_, _) => { if (halves is not null) Fold(halves); }; _ = Load();
     }
     static TextBlock T(string text, double size, double opacity = 1, bool bold = false) => new() { Text = text, FontSize = size, Opacity = opacity, FontWeight = bold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal, TextWrapping = TextWrapping.Wrap };
@@ -29,15 +32,8 @@ public sealed partial class ProfileView : UserControl, IScreen
     {
         var d = await Engine.Get("profile", Wire.Default.ProfileData);
         if (d is null || d.Error is not null) { body.Children.Clear(); body.Children.Add(T("Your profile could not be read. Close the app and open it again.", 16)); return; }
-        data = d; foreach (var r in d.Rows) r.Ready(); Merge.Rows(lines, d.Rows);
+        data = d; if (!asleep) _ = head.Show(d); foreach (var r in d.Rows) r.Ready(); Merge.Rows(lines, d.Rows);
         body.Children.Clear(); if (!asleep && rows.ItemsSource is null) rows.ItemsSource = lines;
-
-        var name = d.Name == "" ? "You" : d.Name;
-        var head = new Grid { ColumnSpacing = 26 }; head.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); head.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); head.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        head.Children.Add(new Border { Width = 104, Height = 104, CornerRadius = new(52), Background = new SolidColorBrush(Warm), Child = new TextBlock { Text = name[..1].ToUpper(), FontFamily = Look.Poster, FontSize = 62, Foreground = new SolidColorBrush(Ground), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 0, 6) } });
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; words.Children.Add(new TextBlock { Text = name, FontFamily = Look.Poster, FontSize = 64, LineHeight = 62, LineStackingStrategy = LineStackingStrategy.BlockLineHeight }); if (d.Line != "") words.Children.Add(T(d.Line, 15.5, 0.8)); Grid.SetColumn(words, 1); head.Children.Add(words);
-        var doors = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center }; doors.Children.Add(Look.Button("Accounts and settings", "Act", MainWindow.Now.Accounts)); Grid.SetColumn(doors, 2); head.Children.Add(doors);
-        body.Children.Add(head);
 
         if (d.Stats.Count > 0)
         {
@@ -54,7 +50,7 @@ public sealed partial class ProfileView : UserControl, IScreen
         var acc = new StackPanel { Spacing = 14 }; acc.Children.Add(new TextBlock { Text = "Where this comes from", Style = Look.Of("Head") });
         var chips = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 250, ItemHeight = 54 };
         foreach (var a in d.Accounts) { var p = new StackPanel(); p.Children.Add(T(a.Name, 15, 1, true)); p.Children.Add(T(a.State == "bad" ? "Needs attention" : a.Line.Split(',')[0], 13, 0.7)); chips.Children.Add(p); }
-        acc.Children.Add(d.Accounts.Count > 0 ? chips : T("No accounts yet. Connect one and your lists appear here by themselves.", 14.5, 0.8));
+        acc.Children.Add(d.Accounts.Count > 0 ? chips : T("No accounts yet. Connect one and your lists appear here by themselves.", 14.5, 0.8)); if (d.Accounts.Count == 0) acc.Children.Add(Look.Button("Connect an account", "Act", MainWindow.Now.Accounts));
         body.Children.Add(acc);
     }
     void Fold(Grid g) { var narrow = ActualWidth is > 0 and < 940; for (var i = 0; i < g.Children.Count; i++) { var e = (FrameworkElement)g.Children[i]; while (g.RowDefinitions.Count < 4) g.RowDefinitions.Add(new() { Height = GridLength.Auto }); Grid.SetColumn(e, narrow ? 0 : i % 2); Grid.SetRow(e, narrow ? i : i / 2); Grid.SetColumnSpan(e, narrow ? 2 : 1); } }
@@ -64,8 +60,8 @@ public sealed partial class ProfileView : UserControl, IScreen
     {
         var g = new Grid { ColumnSpacing = 14, Height = 24 }; g.ColumnDefinitions.Add(new() { Width = new(112) }); g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); g.ColumnDefinitions.Add(new() { Width = new(92) });
         g.Children.Add(new TextBlock { Text = label, FontSize = 14, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
-        var track = new Grid { Height = 8, CornerRadius = new(4), Background = new SolidColorBrush(Color.FromArgb(0x1A, 255, 255, 255)) }; track.ColumnDefinitions.Add(new() { Width = new(Math.Max(0.001, share), GridUnitType.Star) }); track.ColumnDefinitions.Add(new() { Width = new(Math.Max(0, 1 - share), GridUnitType.Star) });
-        var fill = new Border { CornerRadius = new(4), Background = new SolidColorBrush(Warm) }; if (share > 0) Motion.Grow(fill, false, 120); track.Children.Add(fill); Grid.SetColumn(track, 1); g.Children.Add(track);
+        var track = new Grid { Height = 8, CornerRadius = new(4), Background = Look.Ink(0x1A) }; track.ColumnDefinitions.Add(new() { Width = new(Math.Max(0.001, share), GridUnitType.Star) }); track.ColumnDefinitions.Add(new() { Width = new(Math.Max(0, 1 - share), GridUnitType.Star) });
+        var fill = new Border { CornerRadius = new(4), Background = Prefs.Brush }; if (share > 0) Motion.Grow(fill, false, 120); track.Children.Add(fill); Grid.SetColumn(track, 1); g.Children.Add(track);
         var v = new TextBlock { Text = value, FontSize = 13, Opacity = 0.75, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right }; Grid.SetColumn(v, 2); g.Children.Add(v); return g;
     }
     static UIElement Genres(ProfileData d)
@@ -83,7 +79,7 @@ public sealed partial class ProfileView : UserControl, IScreen
             g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
             var col = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Spacing = 5 };
             if (d.Hist[i] > 0) col.Children.Add(new TextBlock { Text = d.Hist[i].ToString("N0"), FontSize = 12.5, Opacity = 0.75, HorizontalAlignment = HorizontalAlignment.Center });
-            var bar = new Border { Height = d.Hist[i] == 0 ? 2 : 4 + 172 * d.Hist[i] / top, CornerRadius = new(4), Background = new SolidColorBrush(d.Hist[i] == 0 ? Color.FromArgb(0x1A, 255, 255, 255) : Warm) }; if (d.Hist[i] > 0) Motion.Grow(bar, true, 120 + i * 45); col.Children.Add(bar); Grid.SetColumn(col, i); g.Children.Add(col);
+            var bar = new Border { Height = d.Hist[i] == 0 ? 2 : 4 + 172 * d.Hist[i] / top, CornerRadius = new(4), Background = d.Hist[i] == 0 ? Look.Ink(0x1A) : Prefs.Brush }; if (d.Hist[i] > 0) Motion.Grow(bar, true, 120 + i * 45); col.Children.Add(bar); Grid.SetColumn(col, i); g.Children.Add(col);
             var n = new TextBlock { Text = (i + 1).ToString(), FontSize = 13, Opacity = 0.75, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom }; Grid.SetColumn(n, i); Grid.SetRow(n, 1); g.Children.Add(n);
         }
         p.Children.Add(g); return p;
@@ -109,6 +105,6 @@ public sealed partial class ProfileView : UserControl, IScreen
     }
     public Task Fresh() => Load();
     public void Land() { }
-    public void Sleep() { asleep = true; wasAt = scroll.VerticalOffset; rows.ItemsSource = null; }
-    public void Wake() { if (!asleep) return; asleep = false; rows.ItemsSource = lines; UpdateLayout(); scroll.ChangeView(null, wasAt, null, true); }
+    public void Sleep() { asleep = true; wasAt = scroll.VerticalOffset; rows.ItemsSource = null; head.Sleep(); }
+    public void Wake() { if (!asleep) return; asleep = false; if (data is { } d) _ = head.Show(d); rows.ItemsSource = lines; UpdateLayout(); scroll.ChangeView(null, wasAt, null, true); }
 }

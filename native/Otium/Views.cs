@@ -8,12 +8,15 @@ namespace Otium;
 /// What every screen can do for the window around it.
 public interface IScreen
 {
-    Color Ground { get; }                               // the colour the bar takes once the page is scrolled
+    Color Ground { get; }                               // what the page stands on, and the colour the bar takes once it is scrolled
+    bool Night => false;                                // a picture lies under the bar just now: its words are white, also in the light theme
+    Color Scrim => Ground;                              // and this is the bar's colour for as long
     double Down { get; }                                // how far it is scrolled
     event Action? Moved;
     void Sleep();                                       // let go of pictures
     void Wake();
     void Land();                                        // put the keyboard somewhere sensible
+    bool Key(Windows.System.VirtualKey k) => false;     // a key it wants for itself, before the arrows move about
     Task Fresh();                                       // something in your library changed: show it, and let everything else stay where it is
 }
 
@@ -31,13 +34,15 @@ public sealed partial class SectionView : UserControl, IScreen
     Section? data; List<Tile> features = []; Tile? shown; int asked; bool asleep; double wasAt;
     Button main = null!, info = null!, other = null!, hear = null!;
     public Color Ground => hero.Ground;
+    public Color Scrim => hero.Scrim;
+    public bool Night => features.Count > 0 && scroll.VerticalOffset < hero.ActualHeight - 56;
     public double Down => scroll.VerticalOffset;
     public event Action? Moved;
 
     public SectionView(string mode)
     {
         this.mode = mode;
-        var page = new StackPanel(); page.Children.Add(hero); page.Children.Add(Look.Across(shortcuts)); page.Children.Add(rows); page.Children.Add(new Border { Height = 40 });
+        var page = new StackPanel(); page.Children.Add(hero); page.Children.Add(Look.Under()); page.Children.Add(Look.Across(shortcuts)); page.Children.Add(rows); page.Children.Add(new Border { Height = 40 });
         scroll.Content = page; root.Children.Add(scroll); root.Children.Add(message); Content = root;
         scroll.ViewChanged += (_, _) => Moved?.Invoke(); Look.Hold(scroll);
         SizeChanged += (_, e) => hero.Fit(e.NewSize.Height);
@@ -54,7 +59,7 @@ public sealed partial class SectionView : UserControl, IScreen
     readonly DispatcherTimer turn = new() { Interval = TimeSpan.FromSeconds(1) }; bool rest; long since = Environment.TickCount64;
     void Turn()
     {
-        if (!Look.Motion || asleep || rest || busy || features.Count < 2 || scroll.VerticalOffset > 40 || Visibility != Visibility.Visible || !MainWindow.Now.Calm || Sound.Now is not null || Environment.TickCount64 - since < 12000 || shown?.AddedUid is not null) { if (scroll.VerticalOffset > 40 || !MainWindow.Now.Calm) since = Environment.TickCount64; return; }
+        if (!Look.Motion || !Prefs.Now.Turn || asleep || rest || busy || features.Count < 2 || scroll.VerticalOffset > 40 || Visibility != Visibility.Visible || !MainWindow.Now.Calm || Sound.Now is not null || Environment.TickCount64 - since < 12000 || shown?.AddedUid is not null) { if (scroll.VerticalOffset > 40 || !MainWindow.Now.Calm) since = Environment.TickCount64; return; }
         _ = Feature(features[(features.IndexOf(shown!) + 1) % features.Count]);
     }
 
@@ -74,7 +79,7 @@ public sealed partial class SectionView : UserControl, IScreen
         if (asleep) return;
         if (rows.ItemsSource is null) rows.ItemsSource = lines;
         hero.Visibility = features.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        message.Text = got.Rows.Count > 0 ? "" : got.Building ? "Finding things you might like. The first time takes about a minute." : "Nothing here yet. Connect an account from your profile, or use the search to add something.";
+        message.Text = got.Rows.Count > 0 ? "" : got.Building ? "Finding things you might like. The first time takes about a minute." : "Nothing here yet. Connect an account in Settings, or use the search to add something.";
         if (features.Count > 0) { if (!features.SequenceEqual(before)) hero.Thumbs(features.Count > 1 ? features : null); await Feature(shown is not null && features.Contains(shown) ? shown : features[Math.Clamp(shown is null ? 0 : before.IndexOf(shown), 0, features.Count - 1)], quiet); }
         if (got.Building && got.Rows.Count < 4) { await Task.Delay(5000); if (!asleep && IsLoaded) await Load(true); }
     }
@@ -149,18 +154,20 @@ public sealed partial class ListView_ : UserControl, IScreen
     readonly StackPanel filters = new() { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new(56, 14, 56, 26) };
     readonly ItemsRepeater grid = new() { ItemTemplate = Look.TileT, Margin = new(56, 0, 56, 0), VerticalCacheLength = 0.5 };
     readonly TextBox find = new() { Style = Look.Of("Field"), PlaceholderText = "Find in this list", Width = 240 };
+    readonly Button any = new() { Style = Look.Of("Act"), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, 0, 6), Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { new FontIcon { Glyph = "\uE8B1", FontSize = 15 }, new TextBlock { Text = "Pick one for me" } } } };
     readonly System.Collections.ObjectModel.ObservableCollection<Tile> tiles = [];
     readonly Dictionary<string, string> ask = [];
     int page = 1, turn; string shape = "tall"; bool more, loading, asleep, built, landed; double wasAt;
     readonly DispatcherTimer typing = new() { Interval = TimeSpan.FromMilliseconds(300) };
-    public Color Ground => Color.FromArgb(255, 14, 14, 18);
+    public Color Ground => Prefs.Room;
     public double Down => scroll.VerticalOffset;
     public event Action? Moved;
 
     public ListView_(string query)
     {
         foreach (var part in query.Split('&')) { var kv = part.Split('=', 2); ask[kv[0]] = Uri.UnescapeDataString((kv.Length > 1 ? kv[1] : "").Replace('+', ' ')); }
-        var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(56, 62, 56, 0) }; head.Children.Add(title); head.Children.Add(hint);
+        var words = new StackPanel { Orientation = Orientation.Horizontal }; words.Children.Add(title); words.Children.Add(hint); var head = new Grid { Margin = new(56, 62, 56, 0), Children = { words, any } }; title.TextTrimming = TextTrimming.CharacterEllipsis;
+        any.Click += (_, _) => MainWindow.Now.Pick(Words); Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(any, "Pick one for me"); Look.Press(any); Look.Show(any, false);
         var all = new StackPanel(); all.Children.Add(head); all.Children.Add(filters); all.Children.Add(grid); all.Children.Add(message);
         scroll.Content = all; Content = new Grid { Background = new SolidColorBrush(Ground), Children = { scroll } };
         grid.ElementPrepared += Look.Ready; grid.ElementClearing += Look.Gone; grid.ItemsSource = tiles;
@@ -188,7 +195,7 @@ public sealed partial class ListView_ : UserControl, IScreen
         var seen = tiles.Select(t => t.Id ?? t.Key).ToHashSet();
         foreach (var t in got.Tiles) if (seen.Add(t.Id ?? t.Key)) { t.Shape = got.Shape; tiles.Add(t); }
         more = got.More; page++;
-        message.Text = tiles.Count > 0 ? "" : "Nothing here with these filters.";
+        message.Text = tiles.Count > 0 ? "" : "Nothing here with these filters."; Look.Show(any, tiles.Count > 1);
         if (!landed) { landed = true; DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { if (!asleep && scroll.VerticalOffset < 1) Land(); }); }
         if (more && got.Tiles.Count < 30) await Next();
     }
@@ -208,7 +215,7 @@ public sealed partial class ListView_ : UserControl, IScreen
         filters.Children.Clear();
         foreach (var g in d.Groups)
         {
-            var box = new ComboBox { Height = 42, CornerRadius = new(21), Padding = new(18, 0, 0, 0), FontSize = 14, MinWidth = 130, Background = new SolidColorBrush(Color.FromArgb(0x1F, 255, 255, 255)), BorderThickness = new(0) };
+            var box = new ComboBox { Height = 42, CornerRadius = new(21), Padding = new(18, 0, 0, 0), FontSize = 14, MinWidth = 130, Background = Look.Ink(0x1F), BorderThickness = new(0) };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, g.Title);
             foreach (var o in g.Options) box.Items.Add(new ComboBoxItem { Content = o.Label, Tag = o.Value });
             box.SelectedIndex = Math.Max(0, g.Options.FindIndex(o => o.Value == g.Value));
@@ -233,7 +240,7 @@ public sealed partial class SearchView : UserControl, IScreen
     readonly DispatcherTimer typing = new() { Interval = TimeSpan.FromMilliseconds(380) };
     readonly BestCard best = new() { Margin = new(56, 0, 56, 30) };
     string kind = ""; int turn; bool asleep; double wasAt; System.Collections.ObjectModel.ObservableCollection<Row> got = [];
-    public Color Ground => Color.FromArgb(255, 14, 14, 18);
+    public Color Ground => Prefs.Room;
     public double Down => scroll.VerticalOffset;
     public event Action? Moved;
 
@@ -253,7 +260,7 @@ public sealed partial class SearchView : UserControl, IScreen
         typing.Tick += (_, _) => { typing.Stop(); _ = Go(); };
         box.TextChanged += (_, _) => { typing.Stop(); typing.Start(); };
         box.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { typing.Stop(); _ = Go(); } };
-        if (text != "") box.Text = text; else _ = Go();
+        box.Text = text; _ = Go();
     }
     async Task Go()
     {
@@ -293,7 +300,7 @@ public sealed partial class SearchView : UserControl, IScreen
 /// The one title you most likely mean, large.
 public sealed partial class BestCard : UserControl
 {
-    readonly Grid card = new() { Height = 236, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new(16), Background = Look.Ink(0x14) };
+    readonly Grid card = new() { Height = 236, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new(16), RequestedTheme = ElementTheme.Dark, Background = new SolidColorBrush(Color.FromArgb(255, 32, 32, 38)) };
     readonly Image back = new() { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }, cover = new() { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock name = new() { FontFamily = Look.Poster, FontSize = 44, LineHeight = 44, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis }, meta = new() { FontSize = 14.5, Opacity = 0.84, Margin = new(0, 4, 0, 0) }, text = new() { FontSize = 14, LineHeight = 21, Opacity = 0.84, MaxLines = 2, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new(0, 8, 0, 0) };
     readonly StackPanel acts = new() { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new(0, 14, 0, 0) }; readonly Border frame; Tile? t; int turn;
@@ -301,7 +308,7 @@ public sealed partial class BestCard : UserControl
     {
         Visibility = Visibility.Collapsed; card.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); card.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         var pic = new Grid { Children = { back, new Microsoft.UI.Xaml.Shapes.Rectangle { Fill = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 0), GradientStops = { new() { Color = Color.FromArgb(0xF2, 14, 14, 18), Offset = 0 }, new() { Color = Color.FromArgb(0xC8, 14, 14, 18), Offset = 0.5 }, new() { Color = Color.FromArgb(0x30, 14, 14, 18), Offset = 1 } } } } } };
-        Grid.SetColumnSpan(pic, 2); card.Children.Add(pic); frame = new Border { Width = 132, Height = 198, CornerRadius = new(8), Margin = new(19), Background = Look.Ink(0x1C), Child = cover }; card.Children.Add(frame);
+        Grid.SetColumnSpan(pic, 2); card.Children.Add(pic); frame = new Border { Width = 132, Height = 198, CornerRadius = new(8), Margin = new(19), Background = new SolidColorBrush(Color.FromArgb(0x1C, 255, 255, 255)), Child = cover }; card.Children.Add(frame);
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(6, 0, 28, 0), MaxWidth = 640, HorizontalAlignment = HorizontalAlignment.Left, Children = { name, meta, text, acts } }; Grid.SetColumn(words, 1); card.Children.Add(words);
         SizeChanged += (_, e) => card.Width = Math.Min(1180, e.NewSize.Width);
         card.Tapped += (_, e) => { if (t is not null && Motion.Up<Button>(e.OriginalSource as DependencyObject) is null) MainWindow.Now.Page(t, cover); }; Content = card;
@@ -317,8 +324,8 @@ public sealed partial class BestCard : UserControl
     }
     void Acts(Tile n)
     {
-        acts.Children.Clear(); acts.Children.Add(Look.Button("Open", "Act", () => MainWindow.Now.Page(n, cover))); if (n.Mine || n.Key is null || n.Kind is "person" or "album") return;
-        Button b = null!; void Mark(bool on) { n.Mine = on; b.IsEnabled = !on; b.Content = (n.Kind, on) switch { ("game", true) => "On your wishlist", ("game", _) => "Add to wishlist", ("music", true) => "Saved", ("music", _) => "Save it", (_, true) => "On your plan", _ => "Add to plan" }; if (!on) n.Id = null; }
+        var open = Look.Button("Open", "Act", () => MainWindow.Now.Page(n, cover)); acts.Children.Clear(); acts.Children.Add(open); if (n.Mine || n.Key is null || n.Kind is "person" or "album") return;
+        Button b = null!; void Mark(bool on) { n.Mine = on; if (on && b.FocusState != FocusState.Unfocused) open.Focus(FocusState.Programmatic); b.IsEnabled = !on; b.Content = (n.Kind, on) switch { ("game", true) => "On your wishlist", ("game", _) => "Add to wishlist", ("music", true) => "Saved", ("music", _) => "Save it", (_, true) => "On your plan", _ => "Add to plan" }; if (!on) n.Id = null; }
         b = Look.Button("", "Act", async () => { Mark(true); if (await Engine.Post("do", new Ask { Op = "add", Key = n.Key }) is { Ok: true } a) { n.Id = a.Id; MainWindow.Now.Added(a, n.Title, n.Kind, null, n.Key, () => Mark(false)); } else { Mark(false); MainWindow.Now.Say("That did not work. Try again."); } }); Mark(false); acts.Children.Add(b);
     }
     async Task Paint(Tile n, int me)
@@ -336,15 +343,19 @@ public static class Sound
     static Windows.Media.Playback.MediaPlayer? player; static int turn;
     public static string? Now { get; private set; }
     public static event Action? Changed;
-    public static async void Toggle(string? id)
+    public static async void Toggle(string? id) { var same = id == Now; Stop(); if (id is not null && !same && !await Play(id)) MainWindow.Now.Say("There is no preview of this song"); }
+    /// True once it can be heard. Also when something else was started meanwhile: then there is nothing to say about it.
+    public static async Task<bool> Play(string id)
     {
-        var same = id == Now; Stop(); if (id is null || same) return;
+        Stop();
         var me = ++turn; Now = id; Changed?.Invoke();
         var url = (await Engine.Get("preview?id=" + Uri.EscapeDataString(id), Wire.Default.UrlAnswer))?.Url;
-        if (me != turn) return;
-        if (url is null) { Stop(); MainWindow.Now.Say("There is no preview of this song"); return; }
+        if (me != turn) return true;
+        if (url is null) { Stop(); return false; }
         var ui = MainWindow.Now.DispatcherQueue; player = new() { Source = Windows.Media.Core.MediaSource.CreateFromUri(new Uri(url)), Volume = 0.6 };
-        player.MediaEnded += (_, _) => ui.TryEnqueue(() => { if (me == turn) Stop(); }); player.MediaFailed += (_, _) => ui.TryEnqueue(() => { if (me == turn) Stop(); }); player.Play();
+        var heard = new TaskCompletionSource<bool>(); player.MediaOpened += (_, _) => heard.TrySetResult(true);
+        player.MediaEnded += (_, _) => ui.TryEnqueue(() => { if (me == turn) Stop(); }); player.MediaFailed += (_, _) => ui.TryEnqueue(() => { if (me == turn) Stop(); heard.TrySetResult(false); }); player.Play();
+        await Task.WhenAny(heard.Task, Task.Delay(8000)); return me != turn && !heard.Task.IsCompleted || heard.Task is { IsCompleted: true, Result: true };
     }
     public static void Stop() { turn++; player?.Dispose(); player = null; if (Now is null) return; Now = null; Changed?.Invoke(); }
 }

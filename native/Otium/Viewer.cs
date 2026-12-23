@@ -17,7 +17,7 @@ public interface IOver { bool Key(VirtualKey k); void Closing(); void Land(); }
 /// Pictures in full size, one after the other.
 public sealed partial class Viewer : UserControl, IOver
 {
-    readonly List<Tile> all; readonly string name; int at, turn; bool closed;
+    readonly List<Tile> all; readonly string name; readonly Tile? of; int at, turn; bool closed;
     readonly Image picture = new() { Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     readonly ScrollViewer zoom = new() { ZoomMode = ZoomMode.Enabled, MinZoomFactor = 1, MaxZoomFactor = 5, HorizontalScrollMode = ScrollMode.Enabled, VerticalScrollMode = ScrollMode.Enabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, IsTabStop = false, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center };
     readonly TextBlock count = new() { FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
@@ -25,13 +25,14 @@ public sealed partial class Viewer : UserControl, IOver
     readonly ScrollViewer film = new() { HorizontalScrollMode = ScrollMode.Enabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false, Height = 62, HorizontalAlignment = HorizontalAlignment.Center };
     readonly Button before, after; readonly List<Tile> thumbs; bool drag; Windows.Foundation.Point from; double h0, v0;
 
-    public static void Open(List<Tile> all, Tile first, string name)
+    /// `of` is the title they belong to, when it is one that can wear them.
+    public static void Open(List<Tile> all, Tile first, string name, Tile? of = null)
     {
-        Motion.Take("pic", Look.Picture(first.Holder)); MainWindow.Now.Over(new Viewer(all, all.IndexOf(first), name));
+        Motion.Take("pic", Look.Picture(first.Holder)); MainWindow.Now.Over(new Viewer(all, all.IndexOf(first), name, of));
     }
-    Viewer(List<Tile> all, int at, string name)
+    Viewer(List<Tile> all, int at, string name, Tile? of)
     {
-        (this.all, this.at, this.name) = (all, Math.Max(0, at), name);
+        (this.all, this.at, this.name, this.of) = (all, Math.Max(0, at), name, of);
         var g = new Grid { Background = new SolidColorBrush(Color.FromArgb(255, 6, 6, 8)) }; g.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) }); g.RowDefinitions.Add(new() { Height = GridLength.Auto });
         var room = new Grid { Children = { picture } }; zoom.Content = room; zoom.Margin = new(76, 56, 76, 16); g.Children.Add(zoom);
         zoom.SizeChanged += (_, e) => { room.Width = e.NewSize.Width; room.Height = e.NewSize.Height; };
@@ -47,10 +48,16 @@ public sealed partial class Viewer : UserControl, IOver
         thumbs = [.. all.Select((t, i) => new Tile { Shape = "thumb", Wide = t.Poster ?? t.Wide, Title = $"Picture {i + 1}", Shown = true, Do = _ => { var by = i - this.at; if (by != 0) Go(by); } })];
         strip.ItemsSource = thumbs; strip.ElementPrepared += Look.Ready; strip.ElementClearing += Look.Gone; film.Content = strip;
         var foot = new Grid { Margin = new(28, 0, 28, 20), ColumnSpacing = 24 }; foot.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); foot.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); foot.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); Grid.SetRow(foot, 1);
-        var acts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Children = { Look.Button("Save", "Small", () => _ = Store(false)), Look.Button("Set as wallpaper", "Small", () => _ = Store(true)) } };
+        var acts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Children = { Look.Button("Save", "Small", () => _ = Store(false)), As() } };
         Grid.SetColumn(film, 1); Grid.SetColumn(acts, 2); foot.Children.Add(count); foot.Children.Add(film); foot.Children.Add(acts); g.Children.Add(foot);
         Look.Show(film, all.Count > 1); Content = g;
         Loaded += async (_, _) => { await Draw(0); };
+        Button As()
+        {
+            var b = Look.Button("Use it as", "Small", () => { }); var m = new MenuFlyout(); void One(string text, Action go) { var i = new MenuFlyoutItem { Text = text }; i.Click += (_, _) => go(); m.Items.Add(i); }
+            if (of is not null) { One("The cover of this title", () => _ = Wardrobe.From(of, this.all[this.at], false)); if (of.Kind != "music") One("The big picture of this title", () => _ = Wardrobe.From(of, this.all[this.at], true)); m.Items.Add(new MenuFlyoutSeparator()); }
+            One("My profile picture", () => _ = Portrait.FromTile(this.all[this.at], true)); One("My banner", () => _ = Portrait.FromTile(this.all[this.at], false)); One("Wallpaper", () => _ = Store(true)); b.Click += (_, _) => m.ShowAt(b); return b;
+        }
         Button Arrow(string glyph, string label, HorizontalAlignment side, int by)
         {
             var b = new Button { Style = Look.Of("Icon"), Width = 48, Height = 48, CornerRadius = new(24), FontSize = 18, Content = glyph, HorizontalAlignment = side, VerticalAlignment = VerticalAlignment.Center, Margin = new(16) }; b.Click += (_, _) => Go(by); Look.Press(b);
@@ -119,7 +126,7 @@ public sealed partial class Theatre : UserControl, IOver
     /// The way out: the same place as the back button.
     public static Button Close()
     {
-        var b = new Button { Style = Look.Of("Icon"), Content = "\uE711", HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new(12, 9, 0, 0) }; b.Click += (_, _) => MainWindow.Now.Shut();
+        var b = new Button { Style = Look.Of("Icon"), Content = "\uE711", HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new(12, 8, 0, 0) }; b.Click += (_, _) => MainWindow.Now.Shut();
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, "Back to the page"); ToolTipService.SetToolTip(b, "Back to the page (Esc)"); return b;
     }
     Theatre(List<Tile> all, int at)
