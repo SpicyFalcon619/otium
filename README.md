@@ -27,6 +27,7 @@ and your library is a folder on your own computer.
 - **Suggestions with a reason.** Picks from outside your library, based on what you rated, next to what is popular with everybody.
 - **Something for tonight.** A shuffle through your plan or through what you do not know yet, and three small games with your own titles.
 - **Yours to arrange.** Dark or light, your accent, your own order of sections, and the cover you like best for any title.
+- **Opens the right app.** Links to Steam, Spotify and Epic Games go to the app when you have it, and to the web page when you do not.
 - **Works without any account.** Say what you like, or just start adding.
 - **Light.** About 110 to 200 MB for the window and 50 to 65 MB for the engine behind it while in use. Minimized, the window gives nearly all of its memory back.
 
@@ -53,12 +54,13 @@ To remove it: Windows Settings, Apps, Otium. Your library stays unless you tick 
 
 ## Connect your accounts
 
-Open your profile (top right), then **Accounts**. Otium never asks for the password of another site.
+Press your picture (top right), then **Accounts**. Otium never asks for the password of another site.
 
 | Account | How to connect | What you get |
 |---|---|---|
 | Simkl | Press *Connect* and type the short code on simkl.com | Films, series and anime, with ratings and episodes |
-| AniList, MyAnimeList | Type your name there (the list must be public) | Anime and manga |
+| AniList | Type your name there (the list must be public) | Anime and manga |
+| MyAnimeList | Export your list there and choose the file. The site turns programs away at the moment, so typing your name does not work for now | Anime and manga |
 | IMDb | Download your lists from IMDb and choose the files | Ratings and watchlist |
 | Letterboxd | *Export your data* in its settings, then choose the ZIP | Films, ratings, dates, likes, watchlist |
 | Steam | Nothing to do: it is read from Steam on this PC | Games, hours, wishlist |
@@ -102,7 +104,7 @@ A game controller works everywhere as well.
 ## Good to know
 
 - Spotify's Liked Songs and play counts are private and cannot be read.
-- IMDb and Letterboxd change only when you choose a newer file.
+- IMDb, Letterboxd and, for now, MyAnimeList change only when you choose a newer file.
 - Some networks filter YouTube. A trailer that is refused there says so and offers the next one.
 - Something wrong? `%APPDATA%\Otium\app.log` says what happened. Please leave out anything private when you share it.
 
@@ -124,6 +126,7 @@ Building needs Windows, Python 3.10 or newer, the .NET 10 SDK and the C++ build 
 | `scripts/core.py`, `connectors.py`, `accounts.py` | Reading, merging and connecting accounts |
 | `scripts/catalog.py`, `lookup.py`, `episodes.py`, `people.py` | The public catalogues behind search and pages |
 | `scripts/shelves.py`, `pages.py`, `world.py` | What the screens show, and the suggestions |
+| `scripts/fun.py`, `covers.py`, `prefs.py` | The shuffle and the games, covers of your choice, and your settings |
 | `scripts/updates.py`, `native/Setup`, `native/pack.py` | Updates, the installer, and the script that builds it |
 | `app/` | The browser version from before 3.0. It still runs on the same engine |
 
