@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
 import catalog
+import igdb
 import world as W
 from core import load_json, norm_title
 
@@ -121,14 +122,18 @@ def _awards(cl, said):
     return ", ".join(won[:4]) + (f" and {len(won) - 4} more" if len(won) > 4 else "") if won else None
 
 
+def _sold(cl):
+    n = max((int(float(v)) for v in _of(cl, "P2664") if v), default=0)
+    return f"{n / 1e6:.1f} million copies".replace(".0 ", " ") if n >= 1e6 else None
+
+
 def facts(cl, said):
     def those(p, n=3):
         return ", ".join(list(dict.fromkeys(filter(None, ((said.get(i) or (None,))[0] for i in _of(cl, p)))))[:n])
     days = sorted(t for t in _of(cl, "P577") if t)
     first = next((d for d in days if _day(d)[0]), days[0] if days else None)
-    sold = max((int(float(v)) for v in _of(cl, "P2664") if v), default=0)
     out = [(a, those(p)) for a, p in MAKERS] + [("Released", _day(first)[1] if first else None), ("Plays on", ", ".join(SHORT.get(x, x) for x in those("P400", 8).split(", "))), ("Players", those("P404", 4).replace(" video game", "").replace(" mode", "").capitalize()),
-           ("Takes place in", those("P840", 2)), ("Engine", those("P408", 1)), ("Series", those("P179", 1)), ("Sold", f"{sold / 1e6:.1f} million copies".replace(".0 ", " ") if sold >= 1e6 else None), ("Won", _awards(cl, said))]
+           ("Takes place in", those("P840", 2)), ("Engine", those("P408", 1)), ("Series", those("P179", 1)), ("Sold", _sold(cl)), ("Won", _awards(cl, said))]
     return [(a, b) for a, b in out if b], _day(first)[0] if first else None
 
 
@@ -248,12 +253,31 @@ def _like(card):
     return [g for n, _, g in sorted(rows, key=lambda x: (-x[0], -x[1])) if n >= min(2, len(want)) and n][:14]
 
 
+def better(card, d, qid):
+    """IGDB writes about games for a living, so its page is the page. Wikidata adds what it lacks: Metacritic, OpenCritic, prizes, who plays whom."""
+    try:
+        cl = claims(qid) if qid else {}
+        said = names([i for q in ("P166", "P674") for i in _of(cl, q)] + [_side(c, "P175") for c in _good(cl, "P674")])
+    except (RuntimeError, ValueError, KeyError, TypeError):
+        cl, said = {}, {}
+    grades = scores(cl)
+    d["scores"] = grades + [s for s in d["scores"] if s["label"] != "Critics" or not grades]
+    d["facts"] += [("Sold", _sold(cl)), ("Won", _awards(cl, said))]
+    d.update(cast=_faces(cl, said), cast_title="Characters")
+    d["card"] = {**d["card"], "key": card["key"], "ids": {**d["card"]["ids"], **card["ids"]}, "poster": d["card"]["poster"] or card["poster"], "overview": d["card"]["overview"] or card["overview"]}
+    return d
+
+
 def page(pid):
     p = article(pid)
     card = p and catalog.wiki_card(p)
     if not card:
         raise ValueError("Wikipedia has no page for this title")
-    qid, lead_play = card["ids"].get("wikidata"), parts(p.get("extract"))
+    qid = card["ids"].get("wikidata")
+    known = igdb.find(name=card["title"], year=card.get("year"))
+    if known:
+        return better(card, igdb.page(known), qid)
+    lead_play = parts(p.get("extract"))
     lead, plays = lead_play
 
     away = []

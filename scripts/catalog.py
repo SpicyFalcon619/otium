@@ -13,6 +13,7 @@ import urllib.parse
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import date
 
+import igdb
 import world as W
 from core import DATA, load_json, save_json
 
@@ -463,9 +464,12 @@ def search(q, key, have, kind=None, patience=20.0):
         fans = {a["id"]: (W.dz(f"album/{a['id']}").get("fans") or 0) for a in [a for a in disc if W.norm_title(a["title"]) == near][:1]}          # how many like the one with exactly this name
         return dz_artists(who.get("data") or []) + [face(f"album-{a['id']}", a["title"], ", ".join(x for x in ("Album" if a.get("record_type") == "album" else "Single" if a.get("record_type") == "single" else "EP", (a.get("artist") or {}).get("name")) if x), a.get("cover_big"), fans.get(a["id"])) for a in disc]
 
+    def console():
+        return igdb.search(q)
+
     def wiki():
         return wiki_search(q, [kind] if kind else None)
-    asks = {"screen": (screen, ("movie", "tv")), "anime": (ani, ("anime", "manga", "person")), "games": (games, ("game",)), "books": (books, ("book",)), "songs": (songs, ("music",)), "records": (records, ("music", "person")), "people": (people, ("movie", "tv", "person")), "writers": (writers, ("book", "person")), "wiki": (wiki, ("movie", "tv", "game", "book"))}
+    asks = {"screen": (screen, ("movie", "tv")), "anime": (ani, ("anime", "manga", "person")), "games": (games, ("game",)), **({"console": (console, ("game",))} if igdb.AT else {}), "books": (books, ("book",)), "songs": (songs, ("music",)), "records": (records, ("music", "person")), "people": (people, ("movie", "tv", "person")), "writers": (writers, ("book", "person")), "wiki": (wiki, ("movie", "tv", "game", "book"))}
     asks = {n: f for n, (f, kinds) in asks.items() if kind is None or kind in kinds}
     ask = (W.norm_title(q) or q, kind, bool(key))
     with LOCK:
@@ -481,7 +485,7 @@ def search(q, key, have, kind=None, patience=20.0):
     if waiting:                                   # first answers after about a second; the app asks again for the rest
         wait(waiting, timeout=min(patience, max(0.1, end - time.time())), return_when=FIRST_COMPLETED)
         time.sleep(0.15)
-    out, who, missing, titles, late, near = [], {}, [], set(), False, W.norm_title(q).split()
+    out, who, missing, titles, late, near, years = [], {}, [], set(), False, W.norm_title(q).split(), {}
     for n, j in now["jobs"].items():
         if not j.done():
             late = late or time.time() < end
@@ -498,7 +502,12 @@ def search(q, key, have, kind=None, patience=20.0):
             name = (W.Have._fam(c["medium"]), W.norm_title(c["title"]))
             if n == "wiki" and name in titles:    # it only fills gaps: anything another catalogue has stays theirs
                 continue
+            if n == "wiki" and c["medium"] == "game" and "console" in now["jobs"] and "console" not in missing:
+                continue                          # IGDB knows games better, and it has answered
+            if n == "console" and any(not y or not c.get("year") or abs(y - c["year"]) <= 1 for y in years.get(name, ())):
+                continue                          # Steam has it, with a price. An older game of the same name is another one
             titles.add(name)
+            years.setdefault(name, []).append(c.get("year"))
             c = {k: v for k, v in c.items() if v not in (None, [], "")}
             if n == "screen" and c.get("lang") == "ja" and "Animation" in c.get("genres", []):
                 c["dupe"] = True                  # AniList has the better page for these

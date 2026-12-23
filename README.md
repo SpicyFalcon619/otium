@@ -137,7 +137,7 @@ Building needs Windows, Python 3.10 or newer, the .NET 10 SDK and the C++ build 
 | `scripts/shelves.py`, `pages.py`, `world.py` | What the screens show, and the suggestions |
 | `scripts/fun.py`, `tunes.py`, `covers.py`, `prefs.py` | The Lounge, what artists play, covers of your choice, and your settings |
 | `scripts/updates.py`, `native/Setup`, `native/pack.py` | Updates, the installer, and the script that builds it |
-| `service/` | A small web service for signing in to MyAnimeList. Not online yet, so the app does not use it |
+| `service/`, `scripts/igdb.py` | A small web service that keeps the keys of MyAnimeList and IGDB out of the app. Not online yet, so the app does not use it |
 | `app/` | The browser version from before 3.0. It still runs on the same engine |
 
 `EH_HOME` moves the data folder, `EH_PORT` the port, and `EH_NO_AUTOSYNC=1` keeps a test copy quiet.

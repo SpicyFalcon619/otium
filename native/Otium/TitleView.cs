@@ -259,7 +259,7 @@ public sealed partial class TitleView : UserControl, IScreen
             var at = (Button)hero.Buttons[i]; if (at.Content is FontIcon icon) icon.Glyph = w.Text; else if (at.Content as string != w.Text) at.Content = w.Text; if (w.Tip is not null) Called(at, w.Tip);
         }
     }
-    static readonly (string Part, string Name)[] Sites = [("steam", "Steam"), ("spotify", "Spotify"), ("wikipedia", "Wikipedia"), ("themoviedb", "TMDB"), ("simkl", "Simkl"), ("anilist", "AniList"), ("myanimelist", "MyAnimeList"), ("openlibrary", "Open Library"), ("apple", "Apple Books"), ("deezer", "Deezer"), ("letterboxd", "Letterboxd"), ("imdb", "IMDb"), ("epicgames", "Epic Games"), ("tvmaze", "TVmaze")];
+    static readonly (string Part, string Name)[] Sites = [("steam", "Steam"), ("spotify", "Spotify"), ("wikipedia", "Wikipedia"), ("themoviedb", "TMDB"), ("simkl", "Simkl"), ("anilist", "AniList"), ("myanimelist", "MyAnimeList"), ("openlibrary", "Open Library"), ("apple", "Apple Books"), ("deezer", "Deezer"), ("letterboxd", "Letterboxd"), ("imdb", "IMDb"), ("epicgames", "Epic Games"), ("tvmaze", "TVmaze"), ("igdb", "IGDB")];
     static string Site(string host) => Sites.FirstOrDefault(s => host.Contains(s.Part)).Name ?? host.Replace("www.", "");
     static void Called(FrameworkElement e, string text) { Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(e, text); ToolTipService.SetToolTip(e, text); }
 

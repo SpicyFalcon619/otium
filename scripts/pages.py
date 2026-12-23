@@ -151,6 +151,8 @@ KNOWN = {"person": 5000000, "album": 700000, "music": 1500000, "movie": 12000, "
 def fame(c):
     """How likely it is the one you mean, when several kinds have the same name: how well known it is, and whether you have it.
     Wikipedia counts no votes. What has an article of its own there is not something that nobody knows."""
+    if c["key"].startswith("igdb-"):               # its votes are few, but so are those of everything there
+        return 0.1 + min(1.5, (c.get("fame") or 0) / 600) + (2 if c.get("in") else 0)
     known = 0.1 if not c.get("votes") and c["key"].startswith("wiki-") else min(3, (c.get("votes") or 0) / KNOWN.get(c["medium"], 1e9))
     return known + (2 if c.get("in") else 0) - (0.5 if c.get("dupe") else 0)
 

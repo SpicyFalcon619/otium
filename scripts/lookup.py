@@ -12,12 +12,13 @@ from datetime import date
 
 import art
 import catalog
+import igdb
 import world as W
 from core import DATA, load_json, save_json
 
 DETAILS = DATA / "cache" / "title"
 KEEP = 5 * 86400
-FORM = 6                              # what a page on disk looks like; an older one is read again
+FORM = 7                              # what a page on disk looks like; an older one is read again
 
 
 def _q(**kw):
@@ -236,6 +237,9 @@ def _needs(htm):
 
 
 def _steam(app):
+    pool_ = ThreadPoolExecutor(1)               # how long it takes, and the critics: worth a few seconds, never the page
+    more = pool_.submit(igdb.find, 6, steam=app)
+    pool_.shutdown(wait=False)
     x = W.steam_items([app])
     c = W.steam_card({**x[0], "type": 0}) if x else None
     if not c:
@@ -254,11 +258,11 @@ def _steam(app):
     ach = d.get("achievements") or {}
     need = d.get("pc_requirements") if isinstance(d.get("pc_requirements"), dict) else {}
     films = [{"title": v.get("name") or "Trailer", "sub": "Trailer", "img": v.get("thumbnail"), "stream": (v.get("hls_h264") or (v.get("mp4") or {}).get("max") or "").replace("http://", "https://")} for v in d.get("movies") or []]
-    crit = d.get("metacritic") or {}
+    crit, g = d.get("metacritic") or {}, more.result() or {}
     return {"card": c, "videos": [v for v in films if v["stream"]][:12], "shots": [{"s": s["path_thumbnail"], "l": s["path_full"], "w": 1920, "h": 1080} for s in (d.get("screenshots") or [])[:24]],
             "bits": [(f"{c.get('price')}, {c['off']}% off" if c.get("off") else c.get("price"))], "app": str(app),
-            "scores": ([{"label": "Steam", "value": f"{int(c['score'] * 10)}%", "sub": f"{c['votes']:,} reviews"}] if c.get("score") else []) + ([{"label": "Metacritic", "value": str(crit["score"]), "sub": "critics", "url": crit.get("url")}] if crit.get("score") else []),
-            "facts": [("Made by", c.get("creator")), ("Published by", ", ".join((d.get("publishers") or [])[:2])), ("Price", (f"{c.get('price')}, {c['off']}% off" if c.get("off") else c.get("price"))), ("Released", (d.get("release_date") or {}).get("date") or c.get("date")),
+            "scores": ([{"label": "Steam", "value": f"{int(c['score'] * 10)}%", "sub": f"{c['votes']:,} reviews"}] if c.get("score") else []) + ([{"label": "Metacritic", "value": str(crit["score"]), "sub": "critics", "url": crit.get("url")}] if crit.get("score") else [s for s in igdb.scores(g) if s["label"] == "Critics"]),
+            "facts": [("Made by", c.get("creator")), *igdb.lasts(g), ("Published by", ", ".join((d.get("publishers") or [])[:2])), ("Price", (f"{c.get('price')}, {c['off']}% off" if c.get("off") else c.get("price"))), ("Released", (d.get("release_date") or {}).get("date") or c.get("date")),
                       ("Players", ", ".join(x["description"] for x in (d.get("categories") or []) if x["description"] in ("Single-player", "Multi-player", "Co-op", "Online Co-op", "PvP"))),
                       ("Controller", {"full": "Full support", "partial": "Partial support"}.get(d.get("controller_support"))), ("Achievements", ach.get("total")), ("Languages", len([p for p in re.sub(r"<br>.*", "", d.get("supported_languages") or "").split(",") if p.strip()]) or None)],
             "needs": _needs(need.get("recommended")) or _needs(need.get("minimum")), "needs_title": "What your PC needs, at best" if _needs(need.get("recommended")) else "What your PC needs",
@@ -412,12 +416,19 @@ def _wiki(pid):
     return {"card": c, "facts": [("About", (lambda s: s[:1].upper() + s[1:])(p.get("description") or "")), ("By", c.get("creator"))], "similar": []}
 
 
+def _igdb(n):
+    g = igdb.find(id=n)
+    if not g:
+        raise RuntimeError("IGDB did not answer")
+    return igdb.page(g)
+
+
 def preview(tid):
     """Preview links expire within minutes, so they are always asked for fresh."""
     return W.dz(f"track/{int(tid)}").get("preview") or None
 
 
-KEY = re.compile(r"^((?:tmdb|simkl)-(?:movie|tv)|maze-tv|anilist|steam|ol|apple|deezer|wiki)-([A-Za-z0-9]+)$")
+KEY = re.compile(r"^((?:tmdb|simkl)-(?:movie|tv)|maze-tv|anilist|steam|ol|apple|deezer|wiki|igdb)-([A-Za-z0-9]+)$")
 
 
 def title(key, tmdb_key):
@@ -433,7 +444,7 @@ def title(key, tmdb_key):
         raise ValueError("this page needs a free TMDB key (Accounts)")
     try:
         d = {"tmdb-movie": lambda: _screen("movie", n, tmdb_key), "tmdb-tv": lambda: _screen("tv", n, tmdb_key), "anilist": lambda: _anilist(n), "steam": lambda: _steam(n), "ol": lambda: _book(n), "apple": lambda: _apple(n),
-             "deezer": lambda: _song(n), "simkl-movie": lambda: _simkl("movie", n), "simkl-tv": lambda: _simkl("tv", n), "wiki": lambda: _wiki(n), "maze-tv": lambda: _series(n)}[site]()
+             "deezer": lambda: _song(n), "simkl-movie": lambda: _simkl("movie", n), "simkl-tv": lambda: _simkl("tv", n), "wiki": lambda: _wiki(n), "igdb": lambda: _igdb(n), "maze-tv": lambda: _series(n)}[site]()
     except (RuntimeError, ValueError, KeyError, TypeError):
         if old:                                 # offline: yesterday's page beats an error
             return old
@@ -544,7 +555,7 @@ def seek(it, tmdb_key):
 
     def game():
         W.steam_tags()
-        c = next((c for c in (W.steam_card(x) for x in catalog.steam_find(name, 10) if x.get("name")) if c and W.norm_title(c["title"]) == W.norm_title(name)), None) or same(catalog.wiki_search(name, ["game"]))
+        c = next((c for c in (W.steam_card(x) for x in catalog.steam_find(name, 10) if x.get("name")) if c and W.norm_title(c["title"]) == W.norm_title(name)), None) or same(_quiet(igdb.search, name)) or same(catalog.wiki_search(name, ["game"]))
         return c and c["key"]
 
     def book():
