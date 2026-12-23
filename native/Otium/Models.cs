@@ -161,7 +161,7 @@ public sealed class Section { public List<Tile> Features { get; set; } = []; pub
 public sealed class AppState
 {
     public string Name { get; set; } = ""; public List<string> Kinds { get; set; } = []; public string Img { get; set; } = ""; public string Version { get; set; } = "";
-    public int Count { get; set; } public bool Fresh { get; set; } public bool Busy { get; set; } public bool Building { get; set; } public int Bad { get; set; } public int Todo { get; set; } public int News { get; set; } public string Home { get; set; } = "";
+    public int Count { get; set; } public bool Fresh { get; set; } public bool Busy { get; set; } public bool Building { get; set; } public int Bad { get; set; } public int Todo { get; set; } public int News { get; set; } public bool Cloud { get; set; } public string Home { get; set; } = "";
     public string Bio { get; set; } = ""; public string Pic { get; set; } = ""; public string Banner { get; set; } = "auto"; public LookData Look { get; set; } = new(); public List<HomeRow> Rows { get; set; } = [];
 }
 /// What was chosen in Settings. The engine keeps it and sees to it that every value is a good one.
@@ -250,6 +250,14 @@ public sealed class Account
     public string Problem { get; set; } = ""; public string Mode { get; set; } = ""; public string Ask { get; set; } = ""; public string Value { get; set; } = ""; public bool Secret { get; set; } public int Count { get; set; }
     public bool File { get; set; } public string Accept { get; set; } = ""; public List<Choice> Steps { get; set; } = []; public List<Choice> Options { get; set; } = []; public bool CanSend { get; set; } public bool Sends { get; set; }
     public bool SignIn { get; set; } public int Waiting { get; set; } public string Code { get; set; } = ""; public string CodeUrl { get; set; } = "";
+    /// The page where the site gives you your file, and what of it has arrived while the Downloads folder is watched.
+    public string Fetch { get; set; } = ""; public bool Watching { get; set; } public List<string> Got { get; set; } = []; public List<string> Left { get; set; } = [];
+}
+/// Online sync: whether it is offered at all, who is signed in, and the PCs that share the library.
+public sealed class CloudData
+{
+    public bool Offered { get; set; } public bool On { get; set; } public string Email { get; set; } = ""; public string Waiting { get; set; } = ""; public bool Busy { get; set; } public string Problem { get; set; } = ""; public int Rev { get; set; }
+    public string When { get; set; } = ""; public List<Choice> Pcs { get; set; } = []; public string? Error { get; set; }
 }
 public sealed class AccountsData { public List<Account> Accounts { get; set; } = []; public string? Error { get; set; } }
 /// The Fun section: what can be played with, and what came of it so far.
@@ -296,5 +304,5 @@ public sealed class Ask
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(Section)), JsonSerializable(typeof(AppState)), JsonSerializable(typeof(ListData)), JsonSerializable(typeof(SearchData)), JsonSerializable(typeof(TitleData)), JsonSerializable(typeof(ProfileData)),
- JsonSerializable(typeof(AccountsData)), JsonSerializable(typeof(UrlAnswer)), JsonSerializable(typeof(NoticeData)), JsonSerializable(typeof(NoticeAnswer)), JsonSerializable(typeof(EpisodeData)), JsonSerializable(typeof(FeatsData)), JsonSerializable(typeof(UpdateData)), JsonSerializable(typeof(CoverData)), JsonSerializable(typeof(FunData)), JsonSerializable(typeof(SpinData)), JsonSerializable(typeof(QuizData)), JsonSerializable(typeof(OutboxData)), JsonSerializable(typeof(Row)), JsonSerializable(typeof(Answer)), JsonSerializable(typeof(Ask))]
+ JsonSerializable(typeof(AccountsData)), JsonSerializable(typeof(CloudData)), JsonSerializable(typeof(UrlAnswer)), JsonSerializable(typeof(NoticeData)), JsonSerializable(typeof(NoticeAnswer)), JsonSerializable(typeof(EpisodeData)), JsonSerializable(typeof(FeatsData)), JsonSerializable(typeof(UpdateData)), JsonSerializable(typeof(CoverData)), JsonSerializable(typeof(FunData)), JsonSerializable(typeof(SpinData)), JsonSerializable(typeof(QuizData)), JsonSerializable(typeof(OutboxData)), JsonSerializable(typeof(Row)), JsonSerializable(typeof(Answer)), JsonSerializable(typeof(Ask))]
 public sealed partial class Wire : JsonSerializerContext { }

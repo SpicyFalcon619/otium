@@ -4,6 +4,8 @@ data/
 backups/
 *.token
 .env*
+scripts/google-app.json
+client_secret*.json
 
 # Raw exports from the sites (can hold more than the tracker uses) and files made from them
 exports/**

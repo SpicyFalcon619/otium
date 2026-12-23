@@ -80,7 +80,7 @@ public sealed partial class MainWindow : Window
 #if DEBUG
         if (Environment.GetEnvironmentVariable("EH_AUDIT") is { } where) { Home(); await Tour(where); return; }
 #endif
-        Home(); Updates.Begin(); _ = Watch(false); _ = Attention(); Tell.Begin();
+        Home(); Updates.Begin(); _ = Watch(false); _ = Attention(); Tell.Begin(); if (State.Cloud) _ = Cloud.Follow();
     }
     public async Task Refresh()
     {
@@ -265,6 +265,12 @@ public sealed partial class MainWindow : Window
         if (key is null) return;
         if (await Engine.Post("do", new Ask { Op = "no", Key = key }) is not { Ok: true }) { Say("That did not work. Try again."); return; }
         Say($"{title} will not be suggested again", async () => { await Engine.Post("do", new Ask { Op = "forget", Key = key }); Changed(); }); Changed();
+    }
+    /// Another PC of yours has brought something: new titles and ratings, or another colour, theme or picture.
+    public async Task Arrived()
+    {
+        if (view is WelcomeView) return; var (light, was) = (Prefs.Light, System.Text.Json.JsonSerializer.Serialize(State.Look, Wire.Default.LookData)); await Refresh();
+        if (Prefs.Light != light) Anew(); else { if (System.Text.Json.JsonSerializer.Serialize(State.Look, Wire.Default.LookData) != was) Worn(); Changed(); }
     }
     /// The accounts are being read. When that is done, what they brought is shown.
     public async Task Watch(bool tell)

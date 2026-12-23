@@ -23,7 +23,7 @@ public sealed partial class AccountRow : UserControl
         this.owner = owner;
         var head = new Grid { ColumnSpacing = 20, MinHeight = 72 }; head.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); head.ColumnDefinitions.Add(new() { Width = new(190) }); head.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); head.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { name, group } };
-        open = Look.Button("", "Small", () => { wide = !wide; Draw(true); }); open.VerticalAlignment = VerticalAlignment.Center;
+        open = Look.Button("", "Small", Press); open.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(words, 1); Grid.SetColumn(line, 2); Grid.SetColumn(open, 3); head.Children.Add(dot); head.Children.Add(words); head.Children.Add(line); head.Children.Add(open);
         Content = new StackPanel { Children = { head, more, new Border { Height = 1, Background = Look.Ink(0x1C) } } };
         AllowDrop = true;
@@ -31,31 +31,50 @@ public sealed partial class AccountRow : UserControl
         Drop += async (_, e) => { if (a.File && e.DataView.Contains(StandardDataFormats.StorageItems)) foreach (var f in await e.DataView.GetStorageItemsAsync()) if (f is StorageFile s) await Take(s.Path); };
     }
     public void Fill(Account fresh) { a = fresh; if (a.Code != "" || a.State == "busy") wide = true; Draw(false); }
+    /// One click where one is enough: a site that only asks for your yes opens at once. The others show what they need first.
+    void Press()
+    {
+        wide = !wide; Draw(true);
+        if (wide && a is { State: "todo", Mode: "code" or "signin" }) Begin();
+    }
+    async void Begin() { var got = await owner.Post(a.Mode == "code" ? "connect" : "signin", new Ask { Service = a.Key }); if (got?.Url is { } u) Look.Browse(u); }
+    async void Fetch() { var page = a.Fetch; if (await owner.Post("fetch", new Ask { Service = a.Key }) is { Error: null }) Look.Browse(page); }
     public void Expand() { wide = true; Draw(true); }
 
-    static TextBlock Soft(string t) => new() { Text = t, Style = Look.Of("Soft") };
+    static TextBlock Soft(string t) => new() { Text = t, Style = Look.Of("Soft"), TextWrapping = TextWrapping.Wrap };
     void Draw(bool force)
     {
         dot.Background = a.State switch { "ok" => Tone(120, 214, 150), "bad" => Tone(240, 170, 90), "busy" => Tone(140, 180, 255), _ => Look.Ink(0x40) }; static SolidColorBrush Tone(byte r, byte g, byte b) => new(Prefs.On(Color.FromArgb(255, r, g, b)));
         name.Text = a.Name; group.Text = a.Group; line.Text = a.State == "bad" && a.Count > 0 ? a.Line + ". The last update failed" : a.Line;
         open.Content = wide ? "Close" : a.State is "ok" or "bad" ? "Manage" : a.State == "extra" ? "Add a key" : a.State == "busy" ? "Show" : "Connect"; Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(open, $"{open.Content} {a.Name}");
         Look.Show(more, wide);
-        var stamp = $"{a.Key}{a.State}{a.Code}{a.Sends}{a.CanSend}{a.SignIn}{a.Problem}{a.Waiting}{string.Join(',', a.Options.Select(o => o.On))}{a.Value}";
+        var stamp = $"{a.Key}{a.State}{a.Code}{a.Sends}{a.CanSend}{a.SignIn}{a.Problem}{a.Waiting}{a.Watching}{a.Got.Count}{string.Join(',', a.Options.Select(o => o.On))}{a.Value}";
         if (!wide || !force && stamp == drawn) return;          // while you are typing, an update never clears the box
         drawn = stamp; more.Children.Clear();
         more.Children.Add(Soft(a.Gives));
         if (a.Problem != "") more.Children.Add(new TextBlock { Text = a.Problem, FontSize = 14.5, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Prefs.On(Color.FromArgb(255, 246, 190, 120), 4.8)) });
-        if (a.Code != "")
+        if (a.CodeUrl != "")
         {
-            more.Children.Add(Soft($"Type this code on {a.CodeUrl.Replace("https://", "")}. The app notices by itself when you are done."));
-            more.Children.Add(new TextBlock { Text = a.Code, FontFamily = Look.Poster, FontSize = 72, CharacterSpacing = 120, IsTextSelectionEnabled = true });
-            more.Children.Add(Line(Look.Button("Open the page", "Act", () => Look.Browse(a.CodeUrl)), Look.Button("Copy the code", "Act", () => { var p = new DataPackage(); p.SetText(a.Code); Clipboard.SetContent(p); MainWindow.Now.Say("Code copied"); }), Look.Button("Cancel", "Act", () => Go("disconnect"))));
+            more.Children.Add(Soft(a.Code == "" ? $"{a.Name} is open in your browser. Accept there, and your lists come here by themselves." : $"{a.Name} is open in your browser with this code filled in. Accept there, and your lists come here by themselves. If the box is empty, type the code."));
+            if (a.Code != "") more.Children.Add(new TextBlock { Text = a.Code, FontFamily = Look.Poster, FontSize = 72, CharacterSpacing = 120, IsTextSelectionEnabled = true });
+            var row = new List<UIElement> { Look.Button("Open the page again", "Act", () => Look.Browse(a.CodeUrl)) };
+            if (a.Code != "") row.Add(Look.Button("Copy the code", "Act", () => { var p = new DataPackage(); p.SetText(a.Code); Clipboard.SetContent(p); MainWindow.Now.Say("Code copied"); }));
+            row.Add(Look.Button("Cancel", "Act", () => Go("cancel"))); more.Children.Add(Line([.. row]));
+            return;
+        }
+        if (a.Watching)
+        {
+            Steps();
+            more.Children.Add(Soft((a.Got.Count > 0 ? $"Got {string.Join(" and ", a.Got)}. " : "") + $"Waiting for {string.Join(" and ", a.Left)}. Only files from {a.Name} are taken, and they stay in your Downloads folder too."));
+            more.Children.Add(Line(Look.Button(a.Got.Count > 0 ? "That was all" : "Cancel", "Act", () => Go("cancel")), Look.Button("Choose the file myself", "Act", Choose)));
             return;
         }
         if (a.State == "busy") { more.Children.Add(Soft(a.Line + ". This can take a minute. You can go on using the app.")); return; }
-        if (a.State != "ok") Steps();
-        if (a.Mode == "code" && a.State != "ok") more.Children.Add(Line(Look.Button($"Connect {a.Name}", "Act", async () => { var got = await owner.Post("connect", new Ask { Service = a.Key }); if (got?.Url is { } u) Look.Browse(u); })));
-        if (a.Options.Count > 1) { var pick = Line(); pick.Children.Add(Soft("Account on this PC:")); foreach (var o in a.Options) { var b = new RadioButton { Content = o.Label, IsChecked = o.On, Style = Look.Of("Pill"), GroupName = "steam" }; b.Click += (_, _) => { if (!o.On) Go("connect", o.Value); }; pick.Children.Add(b); } more.Children.Add(pick); }
+        if (a.Fetch != "") more.Children.Add(Line(Look.Button(a.State == "todo" ? $"Get my lists from {a.Name}" : "Get a newer file", "Act", Fetch), Soft(a.State == "todo" ? "Opens the right page. The file is taken by itself when you have downloaded it." : "Opens the right page and takes the file by itself.")));
+        if (a.State != "ok") { if (a.Steps.Count == 1 && a.Steps[0].Url == "") more.Children.Add(Soft(a.Steps[0].Text)); else Steps(); }
+        if (a.Mode == "code" && a.State != "ok") more.Children.Add(Line(Look.Button($"Connect {a.Name}", "Act", Begin)));
+        if (a.Mode == "signin" && a.State != "ok") more.Children.Add(Line(Look.Button($"Connect {a.Name}", "Act", Begin), Soft("or, without signing in, type your name:")));
+        if (a.Options.Count > 1) { var pick = new List<UIElement> { Soft("Account on this PC:") }; foreach (var o in a.Options) { var b = new RadioButton { Content = o.Label, IsChecked = o.On, Style = Look.Of("Pill"), GroupName = "steam" }; b.Click += (_, _) => { if (!o.On) Go("connect", o.Value); }; pick.Add(b); } more.Children.Add(Line([.. pick])); }
         if (a.Ask != "" && !(a.Mode == "auto" && a.State != "ok" && a.Options.Count == 0))
         {
             var secret = new PasswordBox { PlaceholderText = a.Ask, Width = 340, Height = 42, FontSize = 15, Padding = new(16, 9, 12, 8), CornerRadius = new(21) }; var plain = new TextBox { Text = a.Value, PlaceholderText = a.Ask, Width = 340, Style = Look.Of("Field") };
@@ -63,7 +82,7 @@ public sealed partial class AccountRow : UserControl
             (a.Secret ? (UIElement)secret : plain).KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) Send(); };
             more.Children.Add(Line(a.Secret ? secret : plain, Look.Button(a.State == "ok" ? "Save" : a.Mode == "auto" || a.Key == "tmdb" ? "Save the key" : "Connect", "Act", Send)));
         }
-        if (a.File) more.Children.Add(Line(Look.Button(a.State == "ok" ? "Choose a newer file" : "Choose the file", "Act", Choose), Soft("or drop it here")));
+        if (a.File) more.Children.Add(Line(Look.Button("Choose a file myself", a.Fetch != "" ? "Small" : "Act", Choose), Soft("or drop it here")));
         if (a.State is "ok" or "bad")
         {
             if (a.CanSend)
@@ -72,11 +91,11 @@ public sealed partial class AccountRow : UserControl
                 on.Toggled += async (_, _) => { if (on.IsOn == a.Sends) return; if (on.IsOn && !await MainWindow.Now.Sure($"Send your changes to {a.Name}?", $"Titles you add, rate or finish here are also changed on your {a.Name} account. Nothing is ever deleted there. You can switch this off at any time.", "Turn on")) { on.IsOn = false; return; } a.Sends = on.IsOn; await owner.Post("sending", new Ask { Service = a.Key, On = on.IsOn }); };
                 more.Children.Add(on);
             }
-            else if (a.SignIn) more.Children.Add(Line(Look.Button($"Sign in to {a.Name}", "Act", async () => { var got = await owner.Post("signin", new Ask { Service = a.Key }); if (got?.Url is { } u) Look.Browse(u); }), Soft("so what you add here can go there too")));
+            else if (a.SignIn) more.Children.Add(Line(Look.Button($"Sign in to {a.Name}", "Act", Begin), Soft("so private lists come too, and what you add here can go there")));
             else if (a.Key is "imdb" or "letterboxd") more.Children.Add(Line(Soft(a.Key == "imdb" ? "IMDb takes no changes from other apps. Otium lines up what is missing there and opens each page for you." : "Letterboxd takes no changes from other apps, but it takes a file. Otium makes one with everything that is new."), Look.Button("Update my sites", "Small", MainWindow.Now.Sites)));
             else if (a.Key is "steam" or "epic") more.Children.Add(Soft($"{a.Name} takes no changes from other apps. When you add something here, its page gets a button that opens the right place on {a.Name}, so it is one click for you."));
             if (a.Waiting > 0 && a.Key is "mal" or "anilist") more.Children.Add(Line(Soft($"{a.Waiting:N0} titles are on your other sites but not here."), Look.Button("Show the import file", "Small", async () => await owner.Post("open-folder", new Ask())), Look.Button("Import page", "Small", () => Look.Browse(a.Key == "mal" ? "https://myanimelist.net/import.php" : "https://anilist.co/settings/import"))));
-            more.Children.Add(a.Key == "tmdb" ? Line(Look.Button("Forget the key", "Small", () => Go("disconnect"))) : Line(Look.Button("Update now", "Small", () => Go("connect", a.Mode == "name" ? a.Value : null)), Look.Button("Disconnect", "Small", async () => { if (await MainWindow.Now.Sure($"Disconnect {a.Name}?", $"Titles that only came from {a.Name} leave this app. Nothing changes on {a.Name} itself, and you can connect it again whenever you like.", "Disconnect")) Go("disconnect"); })));
+            more.Children.Add(a.Key == "tmdb" ? Line(Look.Button("Forget the key", "Small", () => Go("disconnect"))) : Line(Look.Button("Update now", "Small", () => Go("refresh")), Look.Button("Disconnect", "Small", async () => { if (await MainWindow.Now.Sure($"Disconnect {a.Name}?", $"Titles that only came from {a.Name} leave this app. Nothing changes on {a.Name} itself, and you can connect it again whenever you like.", "Disconnect")) Go("disconnect"); })));
         }
     }
     void Steps()
@@ -88,12 +107,18 @@ public sealed partial class AccountRow : UserControl
         {
             list.RowDefinitions.Add(new() { Height = GridLength.Auto });
             var step = Look.Caps((n + 1).ToString(), 20); step.Opacity = 0.7; Put(step, 0); Put(new TextBlock { Text = s.Text, FontSize = 15, TextWrapping = TextWrapping.Wrap }, 1);
-            if (s.Url != "") Put(Look.Button(s.Label, "Small", () => Look.Browse(s.Url)), 2);
+            if (s.Url != "") Put(Look.Button(s.Label, "Small", async () => { Look.Browse(s.Url); if (a.Fetch != "" && !a.Watching) await owner.Post("fetch", new Ask { Service = a.Key }); }), 2);      // whichever button they start with, the file is waited for
             n++;
         }
         more.Children.Add(list);
     }
-    static StackPanel Line(params UIElement[] all) { var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 }; foreach (var e in all) { if (e is FrameworkElement f) f.VerticalAlignment = VerticalAlignment.Center; p.Children.Add(e); } return p; }
+    /// Things side by side. Words take the room that is left and go on in a second line, so nothing behind them is pushed out of the window.
+    static Grid Line(params UIElement[] all)
+    {
+        var p = new Grid { ColumnSpacing = 10, HorizontalAlignment = HorizontalAlignment.Left };
+        foreach (var e in all) { if (e is FrameworkElement f) { f.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(f, p.ColumnDefinitions.Count); } p.ColumnDefinitions.Add(new() { Width = e is TextBlock { Text.Length: > 24 } ? new(1, GridUnitType.Star) : GridLength.Auto }); p.Children.Add(e); }
+        return p;
+    }
     async void Go(string what, string? value = null) => await owner.Post(what, new Ask { Service = a.Key, Value = value });
     async Task Take(string path) => await owner.Post("file", new Ask { Service = a.Key, Path = path });
     async void Choose()

@@ -54,7 +54,24 @@ public sealed partial class WelcomeView : UserControl, IScreen
             Spacing = 20, MaxWidth = 600, Margin = new(56, 40, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
             Children = { new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Margin = new(0, 0, 0, 4), Children = { Look.Mark(34), Look.Caps("Otium", 40) } }, Big("Everything you watch, play, read and hear"), Words("Your films, series, anime, games, manga, books and music in one place, with where you left off and what to try next. It stays on this PC."), box, new TextBlock { Text = "What are you into?", Style = Look.Of("Head"), Margin = new(0, 10, 0, -6) }, AccountsView.Kinds(k => kinds = k), new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 14, 0, 0), Children = { Lead("Continue", Next) } } },
         };
+        if (MainWindow.Now.State.Cloud) ((StackPanel)stage.Child).Children.Add(Elsewhere());
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => box.Focus(FocusState.Programmatic));
+    }
+    /// Somebody who has Otium on another PC skips all of this: one sign-in, and the library is here.
+    StackPanel Elsewhere()
+    {
+        var words = new TextBlock { Text = "Do you have Otium on another PC?", FontSize = 14, Opacity = 0.8, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 380 }; var on = Look.Button("Sign in with Google", "Small", () => _ = Cloud.SignIn()); var there = false;
+        async void Heard()
+        {
+            if (there || Cloud.Now is not { } d) return;
+            if (d.Waiting != "") { words.Text = "Google is open in your browser. Accept there, and your library comes here."; return; }
+            if (!d.On) { words.Text = "Do you have Otium on another PC?"; return; }
+            Look.Show(on, false); if (d.Problem != "") { words.Text = d.Problem; return; }
+            if (d.Busy || d.Pcs.Count == 0) { words.Text = "Bringing your library here"; return; }
+            if (d.Pcs.Count == 1) { words.Text = "You are signed in, and this is your first PC. Go on here; the next one will have everything."; return; }
+            there = true; await Engine.Post("profile", new Ask { Welcomed = true }); await MainWindow.Now.Refresh(); MainWindow.Now.Home(); MainWindow.Now.Say("Your library is here");
+        }
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Margin = new(0, 6, 0, 0), Children = { words, on } }; row.Loaded += (_, _) => { Cloud.Told += Heard; Heard(); }; row.Unloaded += (_, _) => Cloud.Told -= Heard; return row;
     }
     void Sites()
     {

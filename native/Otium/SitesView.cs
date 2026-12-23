@@ -51,7 +51,7 @@ public sealed partial class SitesView : UserControl, IScreen
     /// The site's name, how old the list is that was compared, and the way to a newer one.
     static UIElement Title(string site, TextBlock of)
     {
-        of.VerticalAlignment = VerticalAlignment.Center; var newer = Look.Button("Get a newer one", "Link", MainWindow.Now.Accounts); AutomationProperties.SetName(newer, $"Get a newer list from {site}"); newer.VerticalAlignment = VerticalAlignment.Center;
+        of.VerticalAlignment = VerticalAlignment.Center; var newer = Look.Button("Get a newer one", "Link", MainWindow.Now.Accounts); AutomationProperties.SetName(newer, $"Get a newer one from {site}"); newer.VerticalAlignment = VerticalAlignment.Center;
         return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { Head(site), new Border { Child = of, Padding = new(4, 3, 0, 0) }, newer } };
     }
 

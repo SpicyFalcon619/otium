@@ -61,11 +61,11 @@ Press your picture (top right), then **Accounts**. Otium never asks for the pass
 
 | Account | How to connect | What you get |
 |---|---|---|
-| Simkl | Press *Connect* and type the short code on simkl.com | Films, series and anime, with ratings and episodes |
-| AniList | Type your name there (the list must be public) | Anime and manga |
-| MyAnimeList | Export your list there and choose the file. The site turns programs away at the moment, so typing your name does not work for now | Anime and manga |
-| IMDb | Download your lists from IMDb and choose the files | Ratings and watchlist |
-| Letterboxd | *Export your data* in its settings, then choose the ZIP | Films, ratings, dates, likes, watchlist |
+| Simkl | Press *Connect*. simkl.com opens with the code filled in, and you accept | Films, series and anime, with ratings and episodes |
+| AniList | Sign in there and accept, or type your name if the list is public | Anime and manga |
+| MyAnimeList | Press *Get my lists* and export them there. Otium takes the files from your Downloads folder by itself | Anime and manga |
+| IMDb | Press *Get my lists* and export them there. Otium takes the files by itself | Ratings and watchlist |
+| Letterboxd | Press *Get my lists* and export your data there. Otium takes the ZIP by itself | Films, ratings, dates, likes, watchlist |
 | Steam | Nothing to do: it is read from Steam on this PC | Games, hours, wishlist |
 | Epic Games | Installed games are found by themselves; a text file adds the rest | Your games |
 | Spotify | Paste the link to your profile | Public playlists |
@@ -79,7 +79,8 @@ Everything you add, rate or finish is saved in Otium at once. Where it goes from
 | Site | What happens |
 |---|---|
 | Simkl | Sent by itself, once you have switched that on |
-| AniList, MyAnimeList | Prepared, but this version cannot sign in to them yet, so nothing is sent |
+| AniList | Sent by itself, once you have signed in to it from Otium and switched that on |
+| MyAnimeList | Nothing is sent. Your lists come in with the files it lets you download |
 | Letterboxd | It takes no changes from other apps, but it takes a file. *Update my sites* makes one with everything new and opens the right page |
 | IMDb | It takes neither. *Update my sites* goes through what is missing, one page and one click for each title |
 | Steam, Epic Games | They accept no such changes from other apps. One button opens the exact page |
@@ -89,6 +90,7 @@ Everything you add, rate or finish is saved in Otium at once. Where it goes from
 ## Privacy
 
 - Your library, settings and sign-ins are in `%APPDATA%\Otium` on your computer. There is no server of ours, and there are no statistics and no ads.
+- Online sync is off until you sign in with Google. It then keeps a copy in a hidden folder of your own Google Drive, which only Otium can open. Your sign-ins and keys stay on each PC.
 - Otium talks to the accounts you connect, to public catalogues and their picture servers, and to GitHub to look for a new version. The catalogues receive what you search for or open: a name, a tag or a public number.
 - A trailer is played by YouTube's own player inside the app, only after you press it.
 
@@ -109,7 +111,7 @@ A game controller works everywhere as well.
 ## Good to know
 
 - Spotify's Liked Songs and play counts are private and cannot be read.
-- IMDb, Letterboxd and, for now, MyAnimeList change only when you choose a newer file.
+- IMDb, Letterboxd and MyAnimeList change only when you bring in a newer file.
 - Some networks filter YouTube. A trailer that is refused there says so and offers the next one.
 - Something wrong? `%APPDATA%\Otium\app.log` says what happened. Please leave out anything private when you share it.
 

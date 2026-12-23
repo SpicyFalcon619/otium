@@ -4,6 +4,7 @@ Nothing here comes from a site and nothing here is sent to one, so a sync can ne
 """
 from __future__ import annotations
 
+import copy
 import threading
 import uuid
 from datetime import date
@@ -17,7 +18,7 @@ CARD = ("key", "medium", "title", "year", "poster", "alt_poster", "creator", "ge
 
 
 def load():
-    return {**EMPTY, **(load_json(FILE, {}) or {})}
+    return {**copy.deepcopy(EMPTY), **(load_json(FILE, {}) or {})}
 
 
 def turned_down(mine=None):

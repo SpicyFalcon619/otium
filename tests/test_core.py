@@ -157,6 +157,29 @@ class Pictures(unittest.TestCase):
         with mock.patch.multiple(core, DATA=d, SOURCES=d / "sources", LIBRARY=d / "library.json", OVERRIDES=d / "overrides.json"):
             self.assertEqual({i["title"]: i["poster"] for i in core.build_library()["items"]}, {"A Game": new, "B": old})
 
+    def test_a_file_can_be_read_while_it_is_being_saved(self):
+        # Windows refuses both for a moment when they meet: a page did not open because of it.
+        import threading
+        f, wrong, end = Path(tempfile.mkdtemp(prefix="eh-core-")) / "a.json", [], threading.Event()
+        core.save_json(f, {"n": 0})
+
+        def read():
+            while not end.is_set():
+                try:
+                    if "n" not in core.load_json(f, {}):
+                        wrong.append("empty")
+                except Exception as e:
+                    wrong.append(repr(e))
+        readers = [threading.Thread(target=read) for _ in range(4)]
+        [t.start() for t in readers]
+        try:
+            for n in range(300):
+                core.save_json(f, {"n": n})
+        finally:
+            end.set()
+            [t.join() for t in readers]
+        self.assertEqual((wrong[:3], core.load_json(f), [p.name for p in f.parent.iterdir()]), ([], {"n": 299}, ["a.json"]))
+
 
 if __name__ == "__main__":
     unittest.main()

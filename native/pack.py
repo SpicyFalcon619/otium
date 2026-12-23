@@ -2,6 +2,7 @@
 
     python native/pack.py            build everything (about a minute and a half)
     python native/pack.py --quick    keep the app that was built last, only pack it again
+    python native/pack.py --no-sync  without online sync, for a copy that has no registration at Google (native/google_app.py)
 
 The installer brings its own trimmed copy of Python, so nothing has to be on the PC beforehand. Nothing is downloaded while building.
 """
@@ -84,6 +85,8 @@ def check():
 
 def main():
     version = (ROOT / "VERSION").read_text().strip()
+    if not (ROOT / "scripts" / "google-app.json").exists() and "--no-sync" not in sys.argv:
+        sys.exit("scripts/google-app.json is missing, so online sync would be gone from this version. Run python native/google_app.py first, or add --no-sync.")
     if "--quick" not in sys.argv or not APP.exists():
         dotnet(HERE / "Otium", APP)
     if PACK.exists():

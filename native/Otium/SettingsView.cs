@@ -10,7 +10,7 @@ namespace Otium;
 /// How you like it. The parts stand at the left, one of them is open; a choice shows at once and is kept without a button to save it.
 public sealed partial class SettingsView : UserControl, IScreen
 {
-    static readonly (string Key, string Label, string Sign)[] Parts = [("profile", "Profile", "\uE77B"), ("look", "Appearance", "\uE790"), ("order", "Sections and Home", "\uE8FD"), ("general", "General", "\uE713"), ("tell", "Notifications", "\uEA8F"), ("accounts", "Accounts", "\uE71B"), ("updates", "Updates", "\uE895"), ("about", "Your data and about", "\uE946")];
+    static readonly (string Key, string Label, string Sign)[] Parts = [("profile", "Profile", "\uE77B"), ("look", "Appearance", "\uE790"), ("order", "Sections and Home", "\uE8FD"), ("general", "General", "\uE713"), ("tell", "Notifications", "\uEA8F"), ("accounts", "Accounts", "\uE71B"), ("cloud", "Online sync", "\uE753"), ("updates", "Updates", "\uE895"), ("about", "Your data and about", "\uE946")];
     readonly ScrollViewer scroll = new() { HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false };
     readonly Grid root = new() { Background = new SolidColorBrush(Prefs.Room) }; readonly StackPanel side = new() { Spacing = 3 }, page = new() { Spacing = 40, HorizontalAlignment = HorizontalAlignment.Left }; readonly ScrollViewer strip;
     readonly TextBlock title = new() { Text = "Settings", FontFamily = Look.Poster, FontSize = 54, Margin = new(56, 62, 0, 0), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left };
@@ -24,11 +24,12 @@ public sealed partial class SettingsView : UserControl, IScreen
     {
         foreach (var (k, l, g) in Parts)
         {
+            if (k == "cloud" && !MainWindow.Now.State.Cloud) continue;
             var b = new RadioButton { Style = Look.Of("Side"), GroupName = "settings" + GetHashCode(), Tag = k, Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { new FontIcon { Glyph = g, FontSize = 15 }, new TextBlock { Text = l } } } };
             AutomationProperties.SetName(b, l); b.Checked += (_, _) => Show(k); side.Children.Add(b);
         }
         strip = Look.Across(side); scroll.Content = page; root.Children.Add(scroll); root.Children.Add(title); root.Children.Add(strip); Content = root;
-        scroll.ViewChanged += (_, _) => Moved?.Invoke(); SizeChanged += (_, e) => Fit(e.NewSize.Width); Unloaded += (_, _) => look.Stop(); look.Tick += async (_, _) => { if (await Updates.Read() is { } u) Draw(u); };
+        scroll.ViewChanged += (_, _) => Moved?.Invoke(); SizeChanged += (_, e) => Fit(e.NewSize.Width); Loaded += (_, _) => { Cloud.Told -= Drawn; Cloud.Told += Drawn; }; Unloaded += (_, _) => { look.Stop(); Cloud.Told -= Drawn; }; look.Tick += async (_, _) => { if (await Updates.Read() is { } u) Draw(u); };
         page.ChildrenTransitions = null; Fit(1400); Open(part);
     }
     public void Open(string part) { foreach (RadioButton b in side.Children) if ((string)b.Tag == part) b.IsChecked = true; }
@@ -51,7 +52,7 @@ public sealed partial class SettingsView : UserControl, IScreen
     static FrameworkElement Line(string name, string? about, FrameworkElement? choice, bool under = false)
     {
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2, Children = { new TextBlock { Text = name, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap } } }; if (about is not null) words.Children.Add(Soft(about));
-        if (choice is not null && AutomationProperties.GetName(choice) == "") AutomationProperties.SetName(choice, name);
+        if (choice is not null && AutomationProperties.GetName(choice) == "") AutomationProperties.SetName(choice, choice is Button { Content: string says } && !name.StartsWith(says) ? $"{says}, {name}" : name);     // what is written on a button comes first: voice control goes by it
         if (under) { var s = new StackPanel { Spacing = 14, Padding = new(0, 16, 0, 18), Children = { words } }; if (choice is not null) s.Children.Add(choice); return s; }
         var g = new Grid { ColumnSpacing = 28, MinHeight = 68, Padding = new(0, 12, 0, 12) }; g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); g.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); g.Children.Add(words);
         if (choice is not null) { choice.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(choice, 1); g.Children.Add(choice); } return g;
@@ -66,7 +67,7 @@ public sealed partial class SettingsView : UserControl, IScreen
 
     void Show(string part)
     {
-        if (open == part) return; open = At = part; look.Stop(); page.Children.Clear(); scroll.ChangeView(null, 0, null, true); foreach (var e in part switch { "look" => Appearance(), "order" => Order(), "general" => General(), "tell" => Told(), "accounts" => Accounts(), "updates" => News(), "about" => About(), _ => Profile() }) page.Children.Add(e);
+        if (open == part) return; open = At = part; look.Stop(); page.Children.Clear(); scroll.ChangeView(null, 0, null, true); foreach (var e in part switch { "look" => Appearance(), "order" => Order(), "general" => General(), "tell" => Told(), "accounts" => Accounts(), "cloud" => Online(), "updates" => News(), "about" => About(), _ => Profile() }) page.Children.Add(e);
         if (IsLoaded) Motion.Enter(page, 0, 14, 0, 300);
     }
 
@@ -198,6 +199,28 @@ public sealed partial class SettingsView : UserControl, IScreen
         {
             if (await Engine.Post("sync", new Ask()) is null) { MainWindow.Now.Say("The app's engine did not answer. Try again."); return; } MainWindow.Now.Say("Updating everything. This takes a minute or two."); _ = MainWindow.Now.Watch(true);
         })));
+    }
+
+    /* ------------------------------------------------ online sync */
+    readonly ContentControl online = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false }; string drawn = "";
+    IEnumerable<UIElement> Online() { drawn = ""; _ = Cloud.Follow(); yield return online; }
+    void Drawn()
+    {
+        if (open != "cloud" || Cloud.Now is not { } d) return; var stamp = $"{d.On}{d.Email}{d.Waiting}{d.Busy}{d.Problem}{d.When}{string.Join('|', d.Pcs.Select(p => p.Label + p.Text))}"; if (stamp == drawn) return; drawn = stamp;
+        static StackPanel Row(params Button[] all) { var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 }; foreach (var b in all) p.Children.Add(b); return p; }
+        var parts = new StackPanel { Spacing = 40 }; online.Content = parts;
+        if (d.Waiting != "") { parts.Children.Add(Group(null, Line("Google is open in your browser", "Choose your account there and tick the box for Otium's own folder. The rest goes by itself.", Row(Look.Button("Open the page again", "Small", () => Look.Browse(d.Waiting)), Look.Button("Cancel", "Small", () => _ = Cloud.Do("cancel")))))); return; }
+        if (!d.On)
+        {
+            parts.Children.Add(Group(null, Line("The same library on every PC", "Sign in with Google here and on your other PCs. What you rate, plan, note and change on one is then on all of them.", Look.Button("Sign in with Google", "Act", () => _ = Cloud.SignIn()))));
+            parts.Children.Add(Group("Where it is kept", Line("In your own Google Drive", "In a hidden folder that only Otium can open. Otium cannot see your other files, and has no server of its own.", null), Line("What stays on this PC", "Your sign-ins to other sites, your keys, and the files you handed over.", null))); return;
+        }
+        var state = d.Busy ? "Bringing everything together" : d.Problem != "" ? d.Problem : d.When != "" ? $"Everything is in sync, checked {d.When}" : "Signed in"; var again = d.Problem.Contains("Sign in");
+        parts.Children.Add(Group(null, Line(d.Email != "" ? d.Email : "Signed in with Google", state, again ? Look.Button("Sign in again", "Small", () => _ = Cloud.SignIn()) : d.Busy ? null : Look.Button("Sync now", "Small", () => _ = Cloud.Do("now")))));
+        if (d.Pcs.Count > 0) parts.Children.Add(Group("Your PCs", [.. d.Pcs.Select(p => Line(p.Label, p.Text, null))]));
+        parts.Children.Add(Group("Leaving",
+            Line("Sign out on this PC", "Your library stays here and on your other PCs. They just no longer follow each other.", Look.Button("Sign out", "Small", () => _ = Cloud.Do("out"))),
+            Line("Delete the online copy", "Your Google Drive is emptied of it, and every PC is signed out. Each keeps the library it has.", Look.Button("Delete", "Small", async () => { if (await MainWindow.Now.Sure("Delete the online copy?", "It cannot be brought back, but nothing is lost: every PC keeps its library. Your PCs no longer follow each other until you sign in again.", "Delete it")) await Cloud.Do("erase"); }))));
     }
 
     /* ------------------------------------------------ updates */

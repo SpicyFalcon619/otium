@@ -5,7 +5,9 @@ ever asked for: you sign in on the site itself, or give a public name, or hand o
 """
 from __future__ import annotations
 
+import csv
 import json
+import os
 import re
 import secrets
 import shutil
@@ -18,7 +20,7 @@ from datetime import date, datetime
 
 import connectors as C
 import crosssync
-from core import CONFIG, DATA, EXPORTS, SOURCES, SYNC_LOG, build_library, load_config, load_json, now_iso, save_json
+from core import CONFIG, DATA, EXPORTS, SOURCES, STORE, SYNC_LOG, build_library, load_config, load_json, now_iso, save_json
 
 SENT = DATA / "sent.json"
 BUSY: dict = {}                       # service -> what is happening now
@@ -26,7 +28,9 @@ CODES: dict = {}                      # a sign-in that is waiting for you: servi
 LOCK = threading.RLock()
 
 # Ids of this app on the two sites that need one for signing in. They are public by design, like Simkl's. Empty: signing in is not offered.
-APP_IDS = {"anilist": "", "mal": ""}
+APP_IDS = {"anilist": "61254", "mal": ""}
+STORE_IDS = {"anilist": "", "mal": ""}         # the Store's copy listens on a port of its own, which a site may want registered separately
+WAIT = 900                                     # how long a sign-in or a download is waited for, in seconds
 
 FIRST = [("simkl", "Films, TV and anime"), ("anilist", "Anime and manga"), ("mal", "Anime and manga"), ("imdb", "Films and TV"), ("letterboxd", "Films"), ("steam", "Games"), ("epic", "Games"), ("spotify", "Music"), ("duolingo", "Languages"), ("tmdb", "Extra")]
 NAME = {"simkl": "Simkl", "anilist": "AniList", "mal": "MyAnimeList", "imdb": "IMDb", "letterboxd": "Letterboxd", "steam": "Steam", "epic": "Epic Games", "spotify": "Spotify", "duolingo": "Duolingo", "tmdb": "TMDB"}
@@ -37,12 +41,12 @@ GIVES = {"simkl": "Your films, series and anime, with ratings and episodes. The 
          "imdb": "Your ratings and your watchlist.", "letterboxd": "Every film you logged, with ratings, dates, likes and your watchlist.",
          "steam": "Your games, the hours in them and your wishlist, read from Steam on this PC.", "epic": "The games installed through the Epic launcher, and your full list if you add it.",
          "spotify": "The public playlists on your profile, with covers.", "duolingo": "Your courses and XP.", "tmdb": "Optional. More films and series to find, where to stream them, and trailers."}
-STEPS = {"imdb": [("IMDb has no way to connect, but it lets you download your lists.", "", ""), ("Open your ratings, choose the three dots, then Export.", "Your ratings", "https://www.imdb.com/list/ratings"),
-                  ("Do the same on your watchlist.", "Your watchlist", "https://www.imdb.com/list/watchlist"), ("Download both files here, then choose them below.", "Your exports", "https://www.imdb.com/exports/")],
-         "letterboxd": [("Letterboxd has no way to connect, but one click gives you everything as a file.", "", ""), ("Choose Export your data.", "Letterboxd settings", "https://letterboxd.com/settings/data/"), ("Choose the ZIP file below. No need to unzip it.", "", "")],
-         "simkl": [("Press Connect. The app shows a short code and opens Simkl in your browser.", "", ""), ("Sign in there, type the code, and come back here.", "", "")],
+STEPS = {"imdb": [("Open your ratings, choose the three dots, then Export.", "Your ratings", "https://www.imdb.com/list/ratings"),
+                  ("Do the same on your watchlist.", "Your watchlist", "https://www.imdb.com/list/watchlist"), ("Download both files here. Otium takes them from your Downloads folder by itself.", "Your exports", "https://www.imdb.com/exports/")],
+         "letterboxd": [("Choose Export your data. Otium takes the file from your Downloads folder by itself.", "Letterboxd settings", "https://letterboxd.com/settings/data/")],
+         "simkl": [("Press Connect. Simkl opens in your browser and asks whether Otium may see your lists. Accept, and you are done.", "", "")],
          "anilist": [("Type your AniList name. Your lists are public unless you changed that.", "", "")],
-         "mal": [("Export your anime and your manga there, and choose the two files below. Each is one click.", "Export page", "https://myanimelist.net/panel.php?go=export"), ("Or type your name. MyAnimeList turns apps away at the moment, so this may not work. Your lists need to be public.", "", "")],
+         "mal": [("Export your anime and your manga there. Otium takes the two files from your Downloads folder by itself.", "Export page", "https://myanimelist.net/panel.php?go=export"), ("Or type your name. MyAnimeList turns apps away at the moment, so this may not work. Your lists need to be public.", "", "")],
          "steam": [("Nothing to do if Steam is installed here: it is read by itself.", "", ""), ("To add games you own but never launched, paste a free Steam key.", "Get a Steam key", "https://steamcommunity.com/dev/apikey")],
          "epic": [("Installed games are found by themselves.", "", ""), ("Epic has no public library. For the full list, copy the game names from your purchases into a text file, one on each line, and choose it below.", "Your Epic purchases", "https://www.epicgames.com/account/transactions")],
          "spotify": [("In Spotify open your profile, choose the three dots, then Share, then Copy link to profile.", "", ""), ("Paste it here. Liked Songs and play counts are private, so they are not included.", "", "")],
@@ -103,7 +107,12 @@ def sends(service):
 
 
 def app_id(service):
-    return (load_config().get(service) or {}).get("app_id") or APP_IDS.get(service)
+    return (load_config().get(service) or {}).get("app_id") or (STORE_IDS if STORE else APP_IDS).get(service)
+
+
+def by_click(service):
+    """Connected by accepting it on the site itself, without typing anything here."""
+    return service == "simkl" or service in ("anilist", "mal") and bool(app_id(service))
 
 
 def _ago(iso):
@@ -127,21 +136,30 @@ def overview():
         saved = (cfg.get(svc) or {}).get(field) if svc else None
         bad = next((reports[x] for x in srcs if x in reports and reports[x]["ok"] is False), None)
         when = max((counts[x].get("retrieved") or "" for x in srcs if x in counts), default="")
-        busy, code = BUSY.get(s), CODES.get(s)
-        a = {"key": s, "name": NAME[s], "group": group, "gives": GIVES[s], "count": n, "steps": [{"text": t, "label": l, "url": u} for t, l, u in STEPS[s]], "ask": ASKS.get(s), "secret": s in ("tmdb", "steam"),
+        busy, code, watch = BUSY.get(s), CODES.get(s), WATCH.get(s)
+        if code and time.time() - code["at"] > WAIT:
+            CODES.pop(s, None)
+            code = None
+        a = {"key": s, "name": NAME[s], "group": group, "gives": GIVES[s], "count": n, "steps": [{"text": t, "label": l, "url": u} for t, l, u in ([(f"Press Connect. {NAME[s]} opens in your browser and asks whether Otium may see your lists. Accept, and you are done.", "", "")] if by_click(s) and s != "simkl" else STEPS[s])], "ask": ASKS.get(s), "secret": s in ("tmdb", "steam"),
              "value": "" if s in ("tmdb", "steam") else saved or "", "file": bool(s in FILES), "folder": FILES.get(s, ("", ""))[0], "accept": FILES.get(s, ("", ""))[1], "button": "Connect"}
         if s == "tmdb":
             a.update(state="ok" if saved else "extra", line="Key saved" if saved else "Optional")
         elif s in gone:
             a.update(state="todo", line="Not connected")
         elif n and not (bad and s in ("anilist", "mal", "duolingo", "spotify") and not when):
-            a.update(state="bad" if bad else "ok", line=f"{n:,} {'courses' if s == 'duolingo' else 'songs' if s == 'spotify' else 'titles'}" + (f", updated {_ago(when)}" if _ago(when) else ""), problem=plain(s, "; ".join(bad.get("notes") or [])) if bad else "")
+            a.update(state="bad" if bad else "ok", line=f"{n:,} {'course' if s == 'duolingo' else 'song' if s == 'spotify' else 'title'}{'' if n == 1 else 's'}" + (f", updated {_ago(when)}" if _ago(when) else ""), problem=plain(s, "; ".join(bad.get("notes") or [])) if bad else "")
         elif bad and (saved or s in ("simkl", "imdb", "letterboxd")):
             a.update(state="bad", line="Needs attention", problem=plain(s, "; ".join(bad.get("notes") or [])))
+        elif s in ("simkl", "anilist", "mal") and signed_in(s):
+            a.update(state="ok", line="Connected. Your list there is still empty")
         else:
-            a.update(state="todo", line="Not connected")
-        if s in ("simkl",):
-            a["mode"] = "code"
+            import cloud
+            far, pc = cloud.from_afar(s)
+            a.update(state="todo", line=f"{far:,} title{'' if far == 1 else 's'} from {pc or 'your other PC'}" if far else "Not connected")
+        if s in WANTS and not by_click(s):
+            a["fetch"] = next(u for _, _, u in STEPS[s] if u)
+        if by_click(s):
+            a["mode"] = "code" if s == "simkl" else "signin"
         else:
             a["mode"] = "file" if s in ("imdb", "letterboxd") else "auto" if s in ("steam", "epic") else "name"
         if s == "steam":
@@ -155,8 +173,12 @@ def overview():
             a.update(canSend=can or s == "simkl" and a["state"] == "ok", sends=sends(s), signIn=not can and bool(app_id(s)) and a["state"] == "ok" and s != "simkl")
         if s in gaps and gaps[s] and a["state"] == "ok":
             a["waiting"] = len(gaps[s])
+        if watch:
+            a.update(watching=True, got=watch["got"], left=[w for w in WANTS[s] if w not in watch["got"]])
         if busy:
             a.update(state="busy", line=busy)
+        elif watch:
+            a.update(state="busy", line="Waiting for your file")
         if code:
             a.update(state="busy", line="Waiting for you in the browser", code=code.get("code") or "", codeUrl=code.get("url") or "")
         out.append({k: v for k, v in a.items() if v not in (None, "", [])})
@@ -203,11 +225,19 @@ def connect(service, value, start):
     return {"ok": True}
 
 
+def refresh(service, start):
+    """Read a connected account again, with the permission, name or file it already has."""
+    if service not in NAME or service in off():
+        raise ValueError("this account is not connected")
+    start(service)
+    return {"ok": True}
+
+
 def disconnect(service):
     """Forget an account: its name or token and what was read from it. Your own ratings and notes stay, and the site itself is not touched."""
     if service not in NAME:
         raise ValueError("unknown account")
-    CODES.pop(service, None)
+    cancel(service)
     if service in FIELD:
         svc, field = FIELD[service]
         _config(lambda c: (c.get(svc) or {}).pop(field, None))
@@ -219,7 +249,8 @@ def disconnect(service):
     if service != "tmdb":
         _config(lambda c: c.update(off=sorted({*(c.get("off") or []), service})))
         for n in _srcs(service):
-            (SOURCES / f"{n}.json").unlink(missing_ok=True)
+            for p in (SOURCES / f"{n}.json", *SOURCES.glob(f"{n}~*.json")):      # the second: read on another PC of yours
+                p.unlink(missing_ok=True)
         build_library()
     return {"ok": True}
 
@@ -243,12 +274,106 @@ def take_file(service, path, start):
     return {"ok": True}
 
 
+def cancel(service):
+    """Stop waiting for a sign-in or a file. What was connected before stays as it is."""
+    CODES.pop(service, None)
+    WATCH.pop(service, None)
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ files that arrive by themselves
+#
+# Three sites only let you download your lists. After you press the button for one of them, the Downloads folder is watched for that one
+# file: new since then, with the name or the first line that site gives it. Nothing else in the folder is opened, and nothing is moved.
+
+WATCH: dict = {}                      # service -> {at, got}
+WANTS = {"letterboxd": ["your films"], "imdb": ["your ratings", "your watchlist"], "mal": ["your anime", "your manga"]}
+PACE = 2
+
+
+def downloads():
+    """Where this person's browser puts files. Windows knows, also when the folder was moved."""
+    from pathlib import Path
+    if os.environ.get("OTIUM_DOWNLOADS"):
+        return Path(os.environ["OTIUM_DOWNLOADS"])
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
+            return Path(os.path.expandvars(winreg.QueryValueEx(k, "{374DE290-123F-4565-9164-39C4925E467B}")[0]))
+    except (ImportError, OSError):
+        return Path.home() / "Downloads"
+
+
+def which(service, path):
+    """What a downloaded file is, in the words of WANTS, or None when it is something else."""
+    name = path.name.lower()
+    if service == "letterboxd":
+        return "your films" if re.match(r"letterboxd-.+\.zip$", name) else None
+    if service == "mal":
+        m = re.match(r"(anime|manga)list_.+\.xml(\.gz)?$", name)
+        return f"your {m.group(1)}" if m else None
+    if service == "imdb" and name.endswith(".csv"):
+        try:
+            with open(path, encoding="utf-8-sig", errors="replace") as f:
+                head = next(csv.reader([f.readline(4000)]), [])
+        except OSError:
+            return None
+        return None if "Const" not in head else "your watchlist" if "Position" in head else "your ratings" if "Your Rating" in head else None
+    return None
+
+
+def fetch(service, start):
+    """Wait for the file a site lets you download, and take it as soon as it is there."""
+    if service not in WANTS:
+        raise ValueError("this site is connected in another way")
+    folder = downloads()
+    if not folder.is_dir():
+        raise ValueError("Your Downloads folder was not found. Choose the file yourself instead.")
+    mark = WATCH[service] = {"at": time.time(), "got": []}
+    seen = {}
+
+    def look():
+        for p in folder.iterdir():
+            try:
+                if p.suffix.lower() not in FILES[service][1].split(",") or not p.is_file():
+                    continue
+                st = p.stat()
+            except OSError:
+                continue
+            stamp = (st.st_size, st.st_mtime_ns)
+            if max(st.st_mtime, st.st_ctime) < mark["at"] - 2 or not st.st_size or seen.get(p) == "read":
+                continue
+            if seen.get(p) != stamp:            # still arriving: it has to look the same twice
+                seen[p] = stamp
+                continue
+            what = which(service, p)
+            seen[p] = "read"
+            if what and WATCH.get(service) is mark:
+                take_file(service, str(p), start)
+                if what not in mark["got"]:
+                    mark["got"].append(what)
+
+    def wait():
+        while time.time() < mark["at"] + WAIT and WATCH.get(service) is mark and len(mark["got"]) < len(WANTS[service]):
+            try:
+                look()
+            except (OSError, ValueError):
+                pass                            # a file that is held by the browser, or one too large: the next look decides
+            time.sleep(PACE)
+        if WATCH.get(service) is mark:
+            WATCH.pop(service, None)
+    threading.Thread(target=wait, daemon=True).start()
+    return {"ok": True}
+
+
 def simkl_begin(start):
     """Simkl's own sign-in: it gives a short code, you type it on their site, and the token stays on this PC."""
     dev = C._simkl_post("/oauth2/device", {"client_id": C.simkl_cid(), "scope": "media:read media:write"})
     if not dev.get("device_code"):
         raise ValueError("Simkl did not answer. Try again in a moment.")
-    url = dev.get("verification_uri") or "https://simkl.com/pin"
+    url = dev.get("verification_uri_complete") or dev.get("verification_uri") or "https://simkl.com/pin"      # the first has the code filled in
+    if not url.startswith("https://simkl.com/"):
+        url = "https://simkl.com/pin"
     mark = {"code": dev["user_code"], "url": url, "at": time.time()}
     CODES["simkl"] = mark
 
@@ -275,7 +400,9 @@ def simkl_begin(start):
     return {"ok": True, "code": dev["user_code"], "url": url}
 
 
-# ------------------------------------------------------------------ signing in to AniList and MyAnimeList (only to send changes)
+# ------------------------------------------------------------------ signing in to AniList and MyAnimeList
+#
+# Signing in lets the app read your lists, private ones too. Sending changes there is a second question, asked on its own (`set_sending`).
 
 def signin_begin(service, port):
     cid = app_id(service)
@@ -290,10 +417,10 @@ def signin_begin(service, port):
     return {"ok": True, "url": mark["url"]}
 
 
-def signin_end(service, q):
+def signin_end(service, q, start=None):
     """The site sent you back with the answer. Only accepted while a sign-in you started here is waiting."""
     mark = CODES.get(service)
-    if not mark or time.time() - mark["at"] > 900:
+    if not mark or time.time() - mark["at"] > WAIT:
         raise ValueError("this sign-in was not started from the app")
     if service == "anilist":
         token = {"access_token": q.get("access_token"), "expires_at": time.time() + int(q.get("expires_in") or 31536000)}
@@ -302,9 +429,13 @@ def signin_end(service, q):
             raise ValueError("the sign-in did not match")
         token = _mal_token({"grant_type": "authorization_code", "code": q["code"], "code_verifier": mark["verifier"], "redirect_uri": mark["back"]})
     if not token.get("access_token"):
+        CODES.pop(service, None)
         raise ValueError("the site gave no permission")
     save_json(C.SECRETS / f"{service}-token.json", token)
     CODES.pop(service, None)
+    _config(lambda c: c.update(off=[x for x in c.get("off") or [] if x != service]))
+    if start:
+        start(service)
     return {"ok": True}
 
 
@@ -449,7 +580,7 @@ def places(it, card=None):
         return []
     kind, ids, there = it["medium"], it["ids"], {s["name"] for s in it["sources"]}
     sent, gone = (load_json(SENT, {}) or {}).get(it["id"]) or {}, off()
-    used = {p.stem for p in SOURCES.glob("*.json")}
+    used = {p.stem.split("~")[0] for p in SOURCES.glob("*.json")}
     out = []
 
     def put(site, text, state, button="", url=""):

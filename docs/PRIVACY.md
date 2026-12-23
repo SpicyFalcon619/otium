@@ -4,13 +4,15 @@ Last changed: 23 December 2026. This applies to Otium for Windows, both from the
 
 ## In short
 
-Otium has no account and no server of its own. Its developer receives nothing about you: no names, no lists, no usage statistics, no crash reports. There are no advertisements and no trackers.
+Otium has no account of its own and no server. Its developer receives nothing about you: no names, no lists, no usage statistics, no crash reports. There are no advertisements and no trackers.
 
 ## What Otium keeps, and where
 
 Your library, ratings, notes, settings, profile picture and saved covers are files in a folder on your own PC. **Settings**, **Your data and about**, **Open** shows it.
 
 If you connect a site that uses a sign-in, the permission it gives (a token) is saved in the same folder, protected by your Windows account like your other files. Otium never asks for or stores the password of another site. **Settings**, **Accounts** disconnects a site and removes its token.
+
+Some sites only let you download your lists as a file. When you press **Get my lists** for one of them, Otium watches your Downloads folder for up to 15 minutes, takes a copy of the files from that site, and leaves the originals where they are. It goes by the names of the files; for IMDb, whose files have no fixed name, it reads the first line of new CSV files to see whether they are IMDb's. At any other time it does not look in that folder.
 
 Otium also reads which games Steam and Epic Games have installed or listed on this PC, so they can appear in your library.
 
@@ -22,6 +24,7 @@ Otium talks directly to the services below, over the internet, to do what you as
 - **Accounts you connect:** the site is asked for your lists, with the public name you typed or the permission you gave.
 - **Sending changes:** only for a site where you switch it on, your ratings and list changes are sent to that site.
 - **Notifications:** off until you switch them on. The services above are then asked, now and then, about titles on your list, the artists you play most, and what is given away. The comparing is done on your PC, and the messages are shown by Windows on your PC; no message goes through a server of Otium.
+- **Online sync:** off until you sign in with Google under **Settings**, **Online sync**. Otium then keeps a copy of your library, ratings, notes, plans, diary, settings, your profile picture and banner, covers of your own, and the name of each PC, in a hidden folder of your own Google Drive, so your other PCs can read it. Otium asks Google for access to that one folder and for your email address, which it only shows to you and keeps on your PC. It cannot see any other file in your Drive. Sign-ins, keys and the names of your accounts on other sites are never put there. **Delete the online copy** in the same place empties the folder and gives the permission back. Nobody but you and Google, which stores your Drive, has this copy, and it is used for nothing else.
 - **Trailers:** played by YouTube's own player, or by Steam. YouTube may set cookies in the player.
 - **New versions:** the copy from the installer asks GitHub whether there is a newer version. The copy from the Microsoft Store does not; the Store updates it.
 

@@ -162,14 +162,36 @@ def _fuzzy(d):
     return f"{d['year']:04d}-{d.get('month') or 1:02d}-{d.get('day') or 1:02d}"
 
 
+def _permission(service):
+    """The permission from signing in on the site, or None. A permission that has run out is the same as none; the site not answering is not."""
+    import accounts
+    try:
+        return accounts.token(service)
+    except urllib.error.HTTPError:
+        return None
+
+
+def anilist_name(key):
+    """Whose permission this is: the list that belongs to the person who signed in, whatever name was typed before."""
+    doc = json.loads(http("https://graphql.anilist.co", data={"query": "{Viewer{name}}"}, headers={"Authorization": f"Bearer {key}"}))
+    return ((doc.get("data") or {}).get("Viewer") or {}).get("name")
+
+
 def anilist(cfg):
-    user = (cfg.get("anilist") or {}).get("username")
+    user, key, notes = (cfg.get("anilist") or {}).get("username"), _permission("anilist"), []
+    if key:
+        try:
+            user = anilist_name(key) or user
+        except RuntimeError as e:
+            if not user or not re.search(r"HTTP 40[013]", str(e)):
+                raise
+            key, notes = None, ["the sign-in has run out; read as a public list"]
     if not user:
         raise Skip("no AniList username yet")
     items = []
     for mtype in ("ANIME", "MANGA"):
-        doc = json.loads(http("https://graphql.anilist.co", data={"query": ANILIST_Q,
-                                                                   "variables": {"name": user, "type": mtype}}))
+        doc = json.loads(http("https://graphql.anilist.co", data={"query": ANILIST_Q, "variables": {"name": user, "type": mtype}},
+                              headers={"Authorization": f"Bearer {key}"} if key else None))
         if doc.get("errors"):
             raise RuntimeError("AniList: " + "; ".join(e.get("message", "?") for e in doc["errors"]))
         seen = set()
@@ -197,7 +219,7 @@ def anilist(cfg):
                     extra={"format": m["format"], "public_score": m["averageScore"],
                            "alt_title": m["title"]["romaji"] if m["title"]["english"] else None,
                            "overview": desc[:700], "rewatches": e["repeat"]}))
-    return items, [], user
+    return items, notes, user
 
 
 # ------------------------------------------------------------------ MyAnimeList (public list JSON, or XML export)
@@ -207,8 +229,49 @@ MAL_XML_STATUS = {"watching": "in_progress", "reading": "in_progress", "complete
                   "on-hold": "paused", "dropped": "dropped", "plan to watch": "planned", "plan to read": "planned"}
 
 
+MAL_API_STATUS = {"watching": "in_progress", "reading": "in_progress", "completed": "completed", "on_hold": "paused", "dropped": "dropped",
+                  "plan_to_watch": "planned", "plan_to_read": "planned"}
+
+
+def _mal_api(who, headers):
+    """Both lists through MyAnimeList's own door for apps. All or nothing: half a list must never replace a whole one."""
+    items = []
+    for kind in ("anime", "manga"):
+        a = kind == "anime"
+        total, done = ("num_episodes", "num_episodes_watched") if a else ("num_chapters", "num_chapters_read")
+        url = f"https://api.myanimelist.net/v2/users/{urllib.parse.quote(who)}/{kind}list?" + urllib.parse.urlencode(
+            {"limit": 1000, "nsfw": "true", "fields": f"list_status{{start_date,finish_date}},{total},media_type,start_date,genres,alternative_titles"})
+        for _ in range(50):
+            page = json.loads(http(url, headers=headers))
+            for row in page.get("data") or []:
+                n, st = row.get("node") or {}, row.get("list_status") or {}
+                if not n.get("id") or not n.get("title"):
+                    continue
+                english, score, year = (n.get("alternative_titles") or {}).get("en"), st.get("score") or None, re.match(r"\d{4}", n.get("start_date") or "")
+                pic = n.get("main_picture") or {}
+                items.append(make_item(
+                    "mal", medium=kind, title=english or n["title"], year=int(year.group()) if year else None, status=MAL_API_STATUS.get(st.get("status"), "unknown"),
+                    rating=score, rating_raw=f"{score}/10" if score else None, ids={"mal": n["id"]}, poster=pic.get("large") or pic.get("medium"),
+                    url=f"https://myanimelist.net/{kind}/{n['id']}", genres=[g.get("name") for g in n.get("genres") or [] if g.get("name")],
+                    progress={"done": st.get(done) or 0, "total": n.get(total) or None, "unit": "episodes" if a else "chapters"},
+                    dates={"started": st.get("start_date"), "finished": st.get("finish_date"), "last": _date(st.get("updated_at"))},
+                    extra={"format": n.get("media_type"), "alt_title": n["title"] if english and english != n["title"] else None}))
+            url = (page.get("paging") or {}).get("next")
+            if not url:
+                break
+            if urllib.parse.urlsplit(url)[:2] != ("https", "api.myanimelist.net"):       # the permission goes nowhere else
+                raise RuntimeError("MyAnimeList named another address for the next page")
+            time.sleep(0.5)
+    return items
+
+
 def mal(cfg):
-    user = (cfg.get("myanimelist") or {}).get("username")
+    import accounts
+    user, key, app = (cfg.get("myanimelist") or {}).get("username"), _permission("mal"), accounts.app_id("mal")
+    if key:
+        return _mal_api("@me", {"Authorization": f"Bearer {key}"}), [], user
+    if app and user and not any(True for _ in export_files("mal", "*.xml", "*.xml.gz")):
+        return _mal_api(user, {"X-MAL-CLIENT-ID": app}), [], user
     items, notes, lists = [], [], {}
     for name, text in export_files("mal", "*.xml", "*.xml.gz"):        # anime and manga come as two files; the names carry the date, so the newest of each comes last
         got = _mal_xml(text)

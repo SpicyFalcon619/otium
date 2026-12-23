@@ -22,12 +22,14 @@ Nothing here talks to the network. Library = merge(all source files) + overrides
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import shutil
 import tempfile
 import threading
+import time
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
@@ -113,10 +115,29 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
+TURNS = {}                                              # one lock for each file: reading and replacing it take turns
+
+
+def _turn(path):
+    return TURNS.setdefault(os.path.normcase(os.path.abspath(path)), threading.Lock())
+
+
+def patient(do, tries=40):
+    """Windows says "permission denied" while another program (a sync, a virus scanner) has the file. That lasts a moment, so ask again (about a second in all)."""
+    for i in range(tries):
+        try:
+            return do()
+        except PermissionError:
+            if i == tries - 1:
+                raise
+            time.sleep(min(0.002 * (i + 1), 0.03))
+
+
 def load_json(path: Path, default=None):
     try:
-        with open(path, encoding="utf-8") as f:
-            return json.load(f)
+        with _turn(path):
+            text = patient(lambda: Path(path).read_text(encoding="utf-8"))
+        return json.loads(text)
     except FileNotFoundError:
         return default
     except json.JSONDecodeError as e:
@@ -128,7 +149,8 @@ def load_side(path, default):
     try:
         return load_json(path, default)
     except SystemExit:
-        path.replace(path.with_name(path.stem + ".damaged" + path.suffix))
+        with contextlib.suppress(OSError):              # another page met it first and has put it aside already
+            patient(lambda: path.replace(path.with_name(path.stem + ".damaged" + path.suffix)))
         return default
 
 
@@ -138,7 +160,12 @@ def save_json(path: Path, obj) -> None:
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name, suffix=".tmp")
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(obj, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, path)
+    try:
+        with _turn(path):
+            patient(lambda: os.replace(tmp, path))
+    except OSError:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def load_config() -> dict:
@@ -355,7 +382,7 @@ def apply_overrides(items: list[dict], overrides: dict) -> list[dict]:
     for it in items:
         for k in it["keys"] + [f"id:{it['id']}"]:
             index.setdefault(k, it)
-    for oid, ov in (overrides or {}).items():
+    for oid, ov in sorted((overrides or {}).items(), key=lambda o: o[1].get("updated") or ""):       # two PCs can know one title by two names: the later change counts
         target = index.get(f"id:{oid}")
         if target is None:
             target = next((index[k] for k in ov.get("keys", []) if k in index), None)
@@ -383,15 +410,26 @@ def build_library() -> dict:
         return _build()
 
 
+def looked_up(name):
+    """What was looked up about your titles on this PC, and behind it what another PC of yours knows already (`cloud.place_facts`)."""
+    mine, theirs = load_json(DATA / "cache" / f"{name}.json", {}) or {}, load_side(DATA / "cloud" / "known" / f"{name}.json", {}) or {}
+    if not theirs:
+        return mine
+    out = {**theirs, **{k: v for k, v in mine.items() if v or k not in theirs}}
+    if name == "art":                           # looked for here and not found counts less than found over there
+        out.update({k: v for k, v in theirs.items() if v.get("poster") and not (mine.get(k) or {}).get("poster")})
+    return out
+
+
 def _build() -> dict:
     raw, sources = [], []
-    for path in sorted(SOURCES.glob("*.json")):
+    for path in sorted(SOURCES.glob("*.json"), key=lambda p: p.stem.split("~")):        # "simkl~<pc>" is from another PC of yours and comes right after your own
         doc = load_json(path, {}) or {}
         sources.append({"name": doc.get("source", path.stem), "account": doc.get("account"),
                         "retrieved": doc.get("retrieved"), "count": doc.get("count", len(doc.get("items", []))),
                         "notes": doc.get("notes", [])})
         raw.extend(doc.get("items", []))
-    tmdb = load_json(DATA / "cache" / "tmdb.json", {}) or {}
+    tmdb = looked_up("tmdb")
     for it in raw:  # Letterboxd files miniseries (Chernobyl, Loki) under films; TMDB says which ones are series
         if it["medium"] == "movie" and it.get("source") == "letterboxd" and (tmdb.get(stable_id(it)) or {}).get("seasons"):
             it["medium"] = "tv"
@@ -417,7 +455,7 @@ def _build() -> dict:
             it["genres"] = t["genres"]
         if not it.get("year") and (t.get("released") or "")[:4].isdigit():
             it["year"] = int(t["released"][:4])
-    steam = load_json(DATA / "cache" / "steam.json", {}) or {}
+    steam = looked_up("steam")
     for it in items:  # store tags and descriptions for games: the platforms' own lists carry none
         g = steam.get(str(it["ids"].get("steam") or it["extra"].get("steam_app") or "")) if it["medium"] == "game" else None
         if not g:
@@ -432,12 +470,12 @@ def _build() -> dict:
         for k, v in (("overview", g.get("overview")), ("backdrop", g.get("bd")), ("steam_score", g.get("score")), ("labels", g.get("labels")), ("release", g.get("date"))):
             if v and not it["extra"].get(k):
                 it["extra"][k] = v
-    art = load_json(DATA / "cache" / "art.json", {}) or {}
+    art = looked_up("art")
     for it in items:  # covers looked up by name, for what no site had one for, or only the wide store picture
         a = art.get(it["id"])
         if a and a.get("poster") and (not it.get("poster") or "/header" in it["poster"]):
             it["poster"] = a["poster"]
-    facts = load_json(DATA / "cache" / "facts.json", {}) or {}
+    facts = looked_up("facts")
     for it in items:  # looked up by name for what no site described; only what is still empty
         f = facts.get(it["id"]) or {}
         for k in ("year", "genres", "creator"):
