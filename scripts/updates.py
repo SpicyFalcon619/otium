@@ -2,6 +2,7 @@
 
 Stable gets finished versions. Beta also gets the ones marked "pre-release" there. A download is only ever used when its size and its
 SHA-256 are the ones GitHub states for that file, and it is checked again right before it is started. Nothing about you is sent.
+The copy from the Microsoft Store never looks: the Store updates it.
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from core import CONFIG, DATA, ROOT, VERSION, load_config, load_json, save_json
+from core import CONFIG, DATA, ROOT, STORE, VERSION, load_config, load_json, save_json
 
 REPO = "SpicyFalcon619/otium"
 TEST = os.environ.get("OTIUM_FEED")                       # tests bring their own feed
@@ -105,6 +106,8 @@ def _sweep():
 
 def check(get=False):
     """Look for a newer version and, if wanted, bring it here. Runs once at a time."""
+    if STORE:
+        return
     if not LOCK.acquire(blocking=False):
         return
     try:
@@ -171,7 +174,7 @@ def news(version=VERSION):
 
 
 def page(q=None):
-    p, old = prefs(), _kept()
+    p, old = prefs(), None if STORE else _kept()
     out = {**{k: v for k, v in STATE.items() if k != "at"}, **p, "now": VERSION, "notes": STATE["notes"][:4000]}
     if old and STATE["state"] in ("idle", "none", "failed"):
         out.update(state="ready", version=old["version"], notes=old["notes"][:4000])
@@ -188,6 +191,8 @@ def page(q=None):
 def act(b, config):
     """check: look now. get: look and download. set: channel or automatic. seen: the news was shown. take: the installer, checked again."""
     op = b.get("op")
+    if STORE and op not in ("seen", "auto"):
+        return {"error": "The Microsoft Store updates this copy."}
     if op == "take":
         old = _kept()
         if not old or _sum(old["path"]) != old["sha256"]:
@@ -216,7 +221,7 @@ def act(b, config):
         return {"ok": True}
     if op == "auto" and not (load_config().get("updates") or {}).get("seen"):
         config(lambda cfg: cfg.setdefault("updates", {}).update(seen=VERSION))      # the first version here: what the next one is compared with
-    if op == "auto" and (not prefs()["auto"] or time.time() - STATE["at"] < EVERY):
+    if op == "auto" and (STORE or not prefs()["auto"] or time.time() - STATE["at"] < EVERY):
         return {"ok": True}
     if op in ("check", "get", "auto"):
         STATE["state"] = "checking" if STATE["state"] not in ("downloading",) else STATE["state"]

@@ -23,7 +23,7 @@ public partial class App : Application
     /// One window at a time: starting it again brings the open one forward.
     static bool Alone()
     {
-        mine = new Mutex(true, "Otium-" + (Environment.GetEnvironmentVariable("EH_PORT") ?? "8765"), out var first);
+        mine = new Mutex(true, "Otium-" + Place.Port, out var first);
         if (first) return true;
         foreach (var p in System.Diagnostics.Process.GetProcessesByName("Otium"))
             using (p) if (p.Id != Environment.ProcessId && p.MainWindowHandle != 0) { if (IsIconic(p.MainWindowHandle)) ShowWindow(p.MainWindowHandle, 9); SetForegroundWindow(p.MainWindowHandle); return false; }
@@ -36,7 +36,7 @@ public partial class App : Application
     {
         try
         {
-            var dir = Environment.GetEnvironmentVariable("EH_HOME") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Otium");
+            var dir = Place.Home;
             Directory.CreateDirectory(dir);
             File.AppendAllText(Path.Combine(dir, "app.log"), $"{DateTime.Now:s} {what}\n");
         }

@@ -8,7 +8,7 @@ namespace Otium;
 /// The part that syncs and suggests: a hidden helper process on this PC only. It closes with the window.
 public static class Engine
 {
-    public static readonly int Port = int.TryParse(Environment.GetEnvironmentVariable("EH_PORT"), out var p) ? p : 8765;
+    public static readonly int Port = int.TryParse(Place.Port, out var p) ? p : 8765;
     static readonly HttpClient Http = new(new SocketsHttpHandler { UseProxy = false, MaxConnectionsPerServer = 20, PooledConnectionIdleTimeout = TimeSpan.FromSeconds(20) })
     { BaseAddress = new Uri($"http://127.0.0.1:{Port}/"), Timeout = TimeSpan.FromSeconds(90), DefaultRequestHeaders = { ConnectionClose = true } };
 
@@ -24,7 +24,7 @@ public static class Engine
         var own = Path.Combine(dir, "python", "pythonw.exe");
         var start = new ProcessStartInfo(File.Exists(own) ? own : "pythonw.exe") { WorkingDirectory = dir, UseShellExecute = false, CreateNoWindow = true };
         foreach (var a in new[] { Path.Combine(dir, "tracker.py"), "--no-browser", "--parent", Environment.ProcessId.ToString() }) start.ArgumentList.Add(a);
-        start.Environment["EH_PORT"] = Port.ToString();
+        start.Environment["EH_PORT"] = Port.ToString(); if (Place.Store) { start.Environment["EH_HOME"] = Place.Home; start.Environment["OTIUM_STORE"] = "1"; }
         try { using var _ = Process.Start(start); }
         catch (Exception e) { return "The engine could not start: " + e.Message; }
         for (var i = 0; i < 300; i++) { await Task.Delay(40); if (await Probe() == "ready") return null; }

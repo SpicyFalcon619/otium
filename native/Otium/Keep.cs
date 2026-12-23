@@ -3,7 +3,7 @@ namespace Otium;
 /// What this window needs to know before the engine is there: where it stood and how large it was. One small file beside the library.
 public static class Keep
 {
-    static string Dir => Environment.GetEnvironmentVariable("EH_HOME") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Otium");
+    static string Dir => Place.Home;
     static string File_ => Path.Combine(Dir, "window.txt");
     static HashSet<string>? on;
     static HashSet<string> On { get { if (on is null) try { on = File.Exists(File_) ? [.. File.ReadAllLines(File_).Where(l => l != "")] : []; } catch (IOException) { on = []; } return on; } }

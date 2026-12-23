@@ -72,6 +72,21 @@ class Home(unittest.TestCase):
         with mock.patch.dict(os.environ, {"EH_HOME": "somewhere"}):
             self.assertEqual(core._home(), Path("somewhere"))
 
+    def test_the_store_copy_brings_the_library_once_and_leaves_the_old_one(self):
+        base = Path(tempfile.mkdtemp(prefix="eh-test-"))
+        old, home = base / "Otium", base / "LocalState" / "Library"
+        for f in ("data/library.json", "data/covers/cache/a.png", "data/cache/world/movie.json", "exports/imdb/ratings.csv", "config.json"):
+            (old / f).parent.mkdir(parents=True, exist_ok=True)
+            (old / f).write_text("old")
+        self.assertTrue(core._bring_library(home, old))
+        self.assertEqual(sorted(p.relative_to(home).as_posix() for p in home.rglob("*") if p.is_file()),
+                         ["config.json", "data/covers/cache/a.png", "data/library.json", "exports/imdb/ratings.csv"])
+        self.assertTrue((old / "data" / "cache" / "world" / "movie.json").exists())
+        (home / "data" / "library.json").write_text("new")
+        self.assertFalse(core._bring_library(home, old))                    # never again, and never over what is there
+        self.assertEqual((home / "data" / "library.json").read_text(), "new")
+        self.assertFalse(core._bring_library(base / "Empty", base / "Nobody"))
+
 
 class Titles(unittest.TestCase):
     def test_trademark_signs_and_case_do_not_matter(self):

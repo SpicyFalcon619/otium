@@ -176,6 +176,12 @@ public sealed partial class SettingsView : UserControl, IScreen
     {
         if (open != "updates") { look.Stop(); return; } if (u.State is "checking" or "downloading") look.Start(); else look.Stop();
         var stamp = $"{u.State}{u.Version}{u.Done}{u.Auto}{u.Channel}{u.Stuck}{u.Problem}"; if (stamp == known) return; known = stamp;       // a switch is not taken from under your hand
+        if (Place.Store)
+        {
+            var on = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 }; if (u.News.Count > 0) on.Children.Add(Look.Button($"What is new in {u.Now}", "Small", () => MainWindow.Now.News(u)));
+            on.Children.Add(Look.Button("Open the Store", "Small", () => _ = Windows.System.Launcher.LaunchUriAsync(new("ms-windows-store://downloadsandupdates"))));
+            newer.Content = Group(null, Line($"You have version {u.Now}", "The Microsoft Store brings new versions by itself. Your library and settings stay as they are.", on)); return;
+        }
         var big = u.State switch { "none" => $"Version {u.Now} is the newest", "checking" => "Looking for a newer version", "found" => $"Version {u.Version} is here", "downloading" => $"Getting version {u.Version}, {(u.Size > 0 ? u.Done / u.Size : 0):P0}", "ready" => $"Version {u.Version} is ready", _ => $"You have version {u.Now}" };
         var small = u.State switch { "ready" => u.Stuck != "" ? $"It did not go in last time: {u.Stuck.TrimEnd('.')}. Your library and settings are untouched." : "It goes in when you close the app. Your library and settings stay as they are.", "failed" => u.Problem, "found" => $"You have {u.Now}.", _ => "New versions come from the public releases on GitHub. Nothing about you is sent." };
         async void Ask_(Ask a) { await Engine.Post("update", a); look.Start(); if (await Updates.Read() is { } n) Draw(n); }
@@ -191,7 +197,7 @@ public sealed partial class SettingsView : UserControl, IScreen
     static IEnumerable<UIElement> About()
     {
         var s = MainWindow.Now.State;
-        yield return Group(null, Line("Your data folder", "Your library, your choices and every picture are kept on this PC, in your own folder.", Look.Button("Open", "Small", () => Look.Folder(MainWindow.Now.State.Home))));
+        yield return Group(null, Line("Your data folder", Place.Store ? "Your library, your choices and every picture are kept on this PC. Windows removes this folder together with the app, so copy it first if you want to keep it." : "Your library, your choices and every picture are kept on this PC, in your own folder.", Look.Button("Open", "Small", () => Look.Folder(MainWindow.Now.State.Home))));
         yield return new StackPanel { Spacing = 16, Children = {
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Children = { Look.Mark(44), new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = "Otium", FontFamily = Look.Poster, FontSize = 34, LineHeight = 34, LineStackingStrategy = LineStackingStrategy.BlockLineHeight }, Soft($"Version {s.Version}. Latin for time that is your own.") } } } },
             Soft("This product uses the TMDB API but is not endorsed or certified by TMDB. Titles, episodes, covers and descriptions also come from Simkl, TVmaze (CC BY-SA), AniList, Kitsu, Steam, GOG, Open Library, Apple Music and Apple Books, Deezer, MangaDex and Wikipedia. Trailers are played by YouTube and Steam. Each belongs to its owner."),

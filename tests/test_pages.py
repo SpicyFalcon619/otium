@@ -362,6 +362,19 @@ class Versions(unittest.TestCase):
 
 
 @unittest.skipUnless(SAFE, "refuses to run on anything but a temporary folder")
+class FromTheStore(unittest.TestCase):
+    def test_the_store_copy_never_looks_for_versions_itself(self):
+        kept = {}
+        with mock.patch.object(U, "STORE", True), mock.patch.object(U, "_open", side_effect=AssertionError("asked the internet")), \
+                mock.patch.object(U, "load_config", return_value={}):
+            U.check(get=True)
+            for op in ("check", "get", "take", "set"):
+                self.assertIn("error", U.act({"op": op, "on": True}, None))
+            self.assertEqual(U.act({"op": "auto"}, lambda f: f(kept)), {"ok": True})
+            self.assertEqual(kept["updates"]["seen"], U.VERSION)                 # so the next version can still say what is new
+            self.assertNotEqual(U.page()["state"], "ready")
+
+
 class Downloading(unittest.TestCase):
     BYTES = b"MZ" + bytes(range(256)) * 900
 

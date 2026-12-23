@@ -87,7 +87,7 @@ Sending is **off** for every site until you switch it on for that site. Otium ne
 - Otium talks to the accounts you connect, to public catalogues and their picture servers, and to GitHub to look for a new version. The catalogues receive what you search for or open: a name, a tag or a public number.
 - A trailer is played by YouTube's own player inside the app, only after you press it.
 
-The full list of services and licences is in [THIRD-PARTY.md](THIRD-PARTY.md).
+The whole [privacy policy](docs/PRIVACY.md) is one page. The full list of services and licences is in [THIRD-PARTY.md](THIRD-PARTY.md).
 
 ## Keys
 
@@ -114,6 +114,7 @@ A game controller works everywhere as well.
 python -m unittest discover -s tests     run the tests (no internet, no real library)
 native/Otium/build.ps1                   build the app into native/out/app
 python native/pack.py                    build the installer into native/out
+python native/store.py                   then the Microsoft Store package from the same files
 python scripts/sync.py                   update the library from the command line
 ```
 

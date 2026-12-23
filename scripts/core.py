@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import tempfile
 import threading
 import unicodedata
@@ -59,7 +60,35 @@ def _home() -> Path:
     return new
 
 
+
+STORE = bool(os.environ.get("OTIUM_STORE"))     # the copy from the Microsoft Store: the Store updates it, and Windows gives it a folder of its own
+
+
+def _bring_library(home: Path, old: Path):
+    """The first start of the Store's copy on a PC that already has Otium from the installer: its library is copied, and the old one is left as it is.
+    Pictures and suggestions are fetched again. `data` comes last and arrives as a whole, so a start that was cut short begins again."""
+    if (home / "data").exists() or not (old / "data").is_dir() or home == old:
+        return False
+    part = home / "data.part"
+    try:
+        home.mkdir(parents=True, exist_ok=True)
+        shutil.rmtree(part, ignore_errors=True)
+        cache = str(old / "data" / "cache")
+        shutil.copytree(old / "data", part, ignore=lambda d, names: ["cache"] if os.path.join(d, "cache") == cache else [])
+        if (old / "exports").is_dir():
+            shutil.copytree(old / "exports", home / "exports", dirs_exist_ok=True)
+        if (old / "config.json").is_file():
+            shutil.copy2(old / "config.json", home / "config.json")
+        part.rename(home / "data")
+        return True
+    except OSError:
+        shutil.rmtree(part, ignore_errors=True)
+        return False
+
+
 HOME = _home()
+if STORE and os.environ.get("APPDATA"):
+    _bring_library(HOME, Path(os.environ["APPDATA"]) / "Otium")
 DATA = HOME / "data"
 SOURCES = DATA / "sources"
 EXPORTS = HOME / "exports"
