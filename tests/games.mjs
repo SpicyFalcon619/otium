@@ -18,10 +18,10 @@ const GAMES = [
   game(5, "Harbor Lights", 2026, { total_rating: undefined, total_rating_count: undefined, hypes: 700 }),
 ];
 const BIG = { ...GAMES[1], slug: "night-harbor--1", url: "https://www.igdb.com/games/night-harbor--1", summary: "A town by the sea.", aggregated_rating: 88.4, aggregated_rating_count: 40, rating: 90, rating_count: 860,
-  artworks: [{ id: 1, image_id: "ar1", width: 2560, height: 1440 }], screenshots: [{ id: 1, image_id: "sc1", width: 1920, height: 1080 }], videos: [{ id: 1, name: "Launch Trailer", video_id: "dQw4w9WgXcQ" }, { id: 2, name: "x", video_id: "\"><script>" }],
+  artworks: [{ id: 1, image_id: "ar1", width: 2560, height: 1440, artwork_type: { id: 3, name: "Key art with logo" } }, { id: 2, image_id: "ar2", width: 2000, height: 1000, artwork_type: { id: 4, name: "Key art without logo" } }, { id: 3, image_id: "ar3", width: 9000, height: 3000, alpha_channel: true }], screenshots: [{ id: 1, image_id: "sc1", width: 1920, height: 1080 }], videos: [{ id: 1, name: "Launch Trailer", video_id: "dQw4w9WgXcQ" }, { id: 2, name: "x", video_id: "\"><script>" }],
   themes: [{ id: 19, name: "Horror" }], game_modes: [{ id: 1, name: "Single player" }], player_perspectives: [{ id: 2, name: "Third person" }], platforms: [{ id: 167, name: "PlayStation 5", abbreviation: "PS5" }, { id: 6, name: "PC (Microsoft Windows)", abbreviation: "PC" }],
   involved_companies: [{ id: 1, developer: true, publisher: false, company: { id: 1, name: "Quay" } }, { id: 2, developer: false, publisher: true, company: { id: 2, name: "Pier" } }], external_games: [{ id: 1, uid: "777", external_game_source: 1 }],
-  collections: [{ id: 1, games: [GAMES[1], GAMES[0], GAMES[3]] }], similar_games: [GAMES[4], GAMES[0]] };
+  collections: [{ id: 1, games: [GAMES[1], GAMES[0], GAMES[3], { ...GAMES[0], id: 11, total_rating_count: 2 }, game(12, "Night Harbor: Gold Edition", 2006, { version_parent: 1 }), game(13, "Night Harbor: The Pier", 2024, { game_type: 2 }), game(14, "Night Harbor Demo", 2004, { cover: undefined })] }], franchises: [{ id: 1, games: [game(15, "Donkey Harbor", 1981)] }], similar_games: [GAMES[4], GAMES[0]] };
 
 let tokens = 0, open = 0, most = 0;
 const times = [], said = [];
@@ -44,7 +44,7 @@ const igdb = await serve(async (r) => {
   if (at === "/game_time_to_beats") return Response.json(body.includes("game_id = 2;") ? [{ id: 1, hastily: 36000, normally: 57600, completely: 108000, count: 25 }] : []);
   const id = /where id = (\d+);/.exec(body);
   if (id) return Response.json(id[1] === "2" ? [BIG] : GAMES.filter((g) => String(g.id) === id[1]));
-  const words = (/search "([^"]*)"/.exec(body) || ["", ""])[1].toLowerCase();
+  const words = (/(?:search|~ \*)\s?"([^"]*)"/.exec(body) || ["", ""])[1].toLowerCase();
   return Response.json(GAMES.filter((g) => g.name.toLowerCase().includes(words)));
 });
 

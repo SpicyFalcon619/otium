@@ -213,7 +213,7 @@ public sealed partial class SettingsView : UserControl, IScreen
         if (!d.On)
         {
             parts.Children.Add(Group(null, Line("The same library on every PC", "Sign in with Google here and on your other PCs. What you rate, plan, note and change on one is then on all of them.", Look.Button("Sign in with Google", "Act", () => _ = Cloud.SignIn()))));
-            parts.Children.Add(Group("Where it is kept", Line("In your own Google Drive", "In a hidden folder that only Otium can open. Otium cannot see your other files, and has no server of its own.", null), Line("What stays on this PC", "Your sign-ins to other sites, your keys, and the files you handed over.", null))); return;
+            parts.Children.Add(Group("Where it is kept", Line("In your own Google Drive", "In a hidden folder that only Otium can open. Otium cannot see your other files, and no server of Otium has a copy.", null), Line("What stays on this PC", "Your sign-ins to other sites, your keys, and the files you handed over.", null))); return;
         }
         var state = d.Busy ? "Bringing everything together" : d.Problem != "" ? d.Problem : d.When != "" ? $"Everything is in sync, checked {d.When}" : "Signed in"; var again = d.Problem.Contains("Sign in");
         parts.Children.Add(Group(null, Line(d.Email != "" ? d.Email : "Signed in with Google", state, again ? Look.Button("Sign in again", "Small", () => _ = Cloud.SignIn()) : d.Busy ? null : Look.Button("Sync now", "Small", () => _ = Cloud.Do("now")))));
@@ -260,7 +260,7 @@ public sealed partial class SettingsView : UserControl, IScreen
         yield return Group(null, Line("Your data folder", Place.Store ? "Your library, your choices and every picture are kept on this PC. Windows removes this folder together with the app, so copy it first if you want to keep it." : "Your library, your choices and every picture are kept on this PC, in your own folder.", Look.Button("Open", "Small", () => Look.Folder(MainWindow.Now.State.Home))));
         yield return new StackPanel { Spacing = 16, Children = {
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Children = { Look.Mark(44), new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = "Otium", FontFamily = Look.Poster, FontSize = 34, LineHeight = 34, LineStackingStrategy = LineStackingStrategy.BlockLineHeight }, Soft($"Version {s.Version}. Latin for time that is your own.") } } } },
-            Soft("This product uses the TMDB API but is not endorsed or certified by TMDB. Titles, episodes, covers and descriptions also come from Simkl, TVmaze (CC BY-SA), AniList, Kitsu, Steam, GOG, Open Library, Apple Music and Apple Books, Deezer, MangaDex and Wikipedia. Trailers are played by YouTube and Steam. Each belongs to its owner."),
+            Soft("This product uses the TMDB API but is not endorsed or certified by TMDB. Titles, episodes, covers and descriptions also come from Simkl, TVmaze (CC BY-SA), AniList, Kitsu, IGDB, Steam, GOG, Open Library, Apple Music and Apple Books, Deezer, MangaDex and Wikipedia. Trailers are played by YouTube and Steam. Each belongs to its owner."),
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { Look.Button("The project on GitHub", "Small", () => Look.Browse("https://github.com/SpicyFalcon619/otium")), Look.Button("Report a problem", "Small", () => Look.Browse("https://github.com/SpicyFalcon619/otium/issues")) } } } };
     }
 

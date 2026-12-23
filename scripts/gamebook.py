@@ -264,6 +264,9 @@ def better(card, d, qid):
     d["scores"] = grades + [s for s in d["scores"] if s["label"] != "Critics" or not grades]
     d["facts"] += [("Sold", _sold(cl)), ("Won", _awards(cl, said))]
     d.update(cast=_faces(cl, said), cast_title="Characters")
+    for x in d["related"]:
+        if x["key"] == d["card"]["key"]:
+            x["key"] = card["key"]                  # "This one", in the row of the series
     d["card"] = {**d["card"], "key": card["key"], "ids": {**d["card"]["ids"], **card["ids"]}, "poster": d["card"]["poster"] or card["poster"], "overview": d["card"]["overview"] or card["overview"]}
     return d
 

@@ -452,7 +452,7 @@ def title(q, places=None):
     def tiles(cards, line=lambda c: None):
         return [_tile({**W.dress(c, taste), "in": have.find(c)}, by_id, taste, line(c)) for c in cards]
     if whole.get("related"):
-        near = [{**x, "sub": "This one" if c["key"] == key else c["rel"]} for x, c in zip(tiles(whole["related"]), whole["related"])]
+        near = [{**x, "sub": "This one" if c["key"] == key else c.get("rel") or ""} for x, c in zip(tiles(whole["related"]), whole["related"])]
         seen = sum(1 for x in near if x.get("mine"))
         rows.append({"title": whole.get("related_title") or "Before, after and around it", "note": f"{seen} of {len(near)} in your library" if kind == "movie" else "", "shape": sq, "tiles": near, "near": True})
     if whole.get("albums"):

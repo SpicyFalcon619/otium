@@ -32,5 +32,6 @@ Otium asks these services directly from your computer. None of them endorses or 
 | Microsoft Store | Pictures, trailers and ratings of games that also came out for Xbox | microsoft.com |
 | Open Library, Apple Books, Apple Music | Books, manga volumes, covers of songs | openlibrary.org, books.apple.com, music.apple.com |
 | Deezer | Songs, albums, 30-second previews | deezer.com |
+| IGDB | Games: descriptions, pictures, trailers, scores, series, how long they take | igdb.com, free for non-commercial use under the Twitch Developer Services Agreement |
 | Wikipedia, Wikidata | What no other catalogue has | Text under CC BY-SA 4.0 |
 | YouTube | Trailers, played by YouTube's own player | YouTube Terms of Service apply |

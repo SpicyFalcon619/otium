@@ -1,10 +1,10 @@
 # Privacy policy for Otium
 
-Last changed: 24 December 2026. This applies to Otium for Windows, both from the Microsoft Store and from the installer on GitHub.
+Last changed: 24 December 2026 (from version 3.5.0). This applies to Otium for Windows, both from the Microsoft Store and from the installer on GitHub.
 
 ## In short
 
-Otium has no account of its own and no server. Its developer receives nothing about you: no names, no lists, no usage statistics, no crash reports. There are no advertisements and no trackers.
+Otium has no account of its own, and your library is not on any server of ours. Its developer receives nothing about you: not who you are, no lists, no usage statistics, no crash reports. One small web service of Otium looks up games; what it is sent is described below. There are no advertisements and no trackers.
 
 ## What Otium keeps, and where
 
@@ -21,6 +21,7 @@ Otium also reads which games Steam and Epic Games have installed or listed on th
 Otium talks directly to the services below, over the internet, to do what you ask of it. Like any website you open, each of them sees your internet address and what was asked for, and handles that under its own privacy policy.
 
 - **Titles, pictures, scores and descriptions:** TMDB, TVmaze, Simkl, AniList, Kitsu, MangaDex, Steam, SteamSpy, GOG, Epic Games, the Microsoft Store, Open Library, Apple (iTunes, Books, Music), Deezer, Spotify, Wikipedia and Wikidata. They are asked for titles you search for or open, for titles in your library, and for charts and suggestions.
+- **Games from IGDB:** IGDB, the catalogue of games owned by Twitch, only answers to a key that must stay secret, so it cannot be put in the app. Otium therefore asks a small service of its own at `otium-library.vercel.app`, which asks IGDB. It is sent the words you type in the search, and the name, year or Steam number of a game whose page you open. It is not sent your name, your lists or anything that says which copy of Otium asks. The service keeps answers about games so that IGDB need not be asked twice, and keeps no record of who asked. Vercel, the company that runs it, sees your internet address as any website does, and keeps technical logs for a short time ([its privacy policy](https://vercel.com/legal/privacy-policy)). IGDB sees the question, not you. The code of the service is public, in the folder `service`.
 - **Accounts you connect:** the site is asked for your lists, with the public name you typed or the permission you gave.
 - **Sending changes:** only for a site where you switch it on, your ratings and list changes are sent to that site.
 - **Notifications:** off until you switch them on. The services above are then asked, now and then, about titles on your list, the artists you play most, and what is given away. The comparing is done on your PC, and the messages are shown by Windows on your PC; no message goes through a server of Otium.

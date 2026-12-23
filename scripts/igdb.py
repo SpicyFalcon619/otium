@@ -1,22 +1,23 @@
 """Games out of IGDB, the catalogue games are written about in: what it is, pictures, trailers, scores, the series, and how long it takes.
 
 IGDB wants a secret from whoever asks, so it is asked through the small service in `service/`, which keeps that secret and remembers the
-answers. Only a name or a number of the game is sent. AT is empty until the service is online; then everything here says "not there",
-and pages are made as before (`gamebook.py`, Steam).
+answers. Only a name or a number of the game is sent. With AT empty (OTIUM_GAMES=), or when the service is away, everything here says
+"not there", and pages are made without it (`gamebook.py`, Steam).
 """
 from __future__ import annotations
 
 import os
+import re
 import urllib.parse
 from datetime import datetime, timezone
 
 import world as W
 from core import norm_title
 
-AT = os.environ.get("OTIUM_GAMES") or ""
+AT = os.environ.get("OTIUM_GAMES", "https://otium-library.vercel.app").rstrip("/")
 GENRE = {"Role-playing (RPG)": "RPG", "Hack and slash/Beat 'em up": "Action", "Real Time Strategy (RTS)": "Strategy", "Turn-based strategy (TBS)": "Strategy", "Point-and-click": "Adventure", "Platform": "Platformer", "Sport": "Sports",
          "Card & Board Game": "Card Game", "Science fiction": "Sci-Fi", "Open world": "Open World", "Survival": "Survival"}
-SHORT = {"Series X|S": "Xbox Series X|S", "XONE": "Xbox One", "X360": "Xbox 360", "XBOX": "Xbox", "PC": "Windows"}
+SHORT = {"WiiU": "Wii U", "Series X|S": "Xbox Series X|S", "XONE": "Xbox One", "X360": "Xbox 360", "XBOX": "Xbox", "PC": "Windows"}
 
 
 def pic(image, size):
@@ -51,17 +52,25 @@ def find(patience=20, **q):
         return None
 
 
+def _firms(names, n):
+    return ", ".join(list(dict.fromkeys(re.sub(r"(?<=EPD) Production Group.*", "", x) for x in names or []))[:n])
+
+
 def _hours(seconds):
     h = seconds / 3600
     return f"{round(h):,} hours" if h >= 1.75 else "1 hour" if h >= 0.75 else f"{round(seconds / 60)} minutes"
 
 
 def lasts(g):
-    """How long it takes, as people who finished it say. One or two of them are no measure."""
-    t = g.get("time") or {}
-    if (t.get("count") or 0) < 3:
+    """How long it takes, as people who finished it say. One or two of them are no measure, and neither are jokes: everything takes longer
+    than the story, nobody needs a thousand hours, and a game played against others has no end."""
+    t, modes = g.get("time") or {}, set(g.get("modes") or [])
+    quick, story, all_ = (t.get(k) or 0 for k in ("story", "normal", "full"))
+    if (t.get("count") or 0) < 3 or modes and "Single player" not in modes and "Co-operative" not in modes or "Battle Royale" in modes:
         return []
-    story, all_ = t.get("normal") or t.get("story") or 0, t.get("full") or 0
+    if quick and story and not quick <= story <= quick * 5 or all_ and all_ < max(quick, story) or (story or quick) > 400 * 3600:
+        return []
+    story = story or quick
     return [(a, _hours(s)) for a, s in (("Takes about", story), ("With everything", all_ if all_ > story * 1.1 else 0)) if s]
 
 
@@ -77,14 +86,17 @@ def scores(g):
 def page(g):
     """The page of a game, all from IGDB."""
     c, names = card(g), [SHORT.get(p, p) for p in g.get("platforms") or []]
-    art = max((a for a in g.get("art") or [] if (a.get("w") or 0) > (a.get("h") or 0) * 1.3), key=lambda a: a["w"], default=None) or next(iter(g.get("shots") or []), None)
-    c.update(genres=W.canon([GENRE.get(x, x) for x in [*(g.get("genres") or []), *(g.get("themes") or [])]]), creator=", ".join((g.get("made") or [])[:2]) or None, overview=(g.get("summary") or "").strip() or None, bd=pic(art and art["id"], "1080p"))
+    wide = [a for a in g.get("art") or [] if (a.get("w") or 0) > (a.get("h") or 0) * 1.3 and not re.search(r"logo|cover|icon", re.sub("without logo", "", a.get("is") or "", flags=re.I), re.I)]
+    # behind the title there is a drawing without its name in it, if IGDB says so, otherwise a scene of the game
+    art = next((a for a in wide if "without logo" in (a.get("is") or "").lower()), None) or next(iter([*(g.get("shots") or []), *wide]), None)
+    line = sorted([*(g.get("series") or []), g], key=lambda x: x.get("date") or 9e12) if g.get("series") else []
+    c.update(genres=W.canon([GENRE.get(x, x) for x in [*(g.get("genres") or []), *(g.get("themes") or [])]]), creator=_firms(g.get("made"), 2) or None, overview=(g.get("summary") or "").strip() or None, bd=pic(art and art["id"], "1080p"))
     if g.get("steam"):
         c["ids"]["steam"] = g["steam"]
     day = g.get("date") and datetime.fromtimestamp(g["date"], timezone.utc)
     return {"card": c, "scores": scores(g), "bits": [", ".join(names[:3])] if names else [],
-            "facts": [("Made by", ", ".join((g.get("made") or [])[:3])), ("Published by", ", ".join((g.get("published") or [])[:3])), ("Released", day and f"{day.day} {day:%B %Y}"), *lasts(g), ("Plays on", ", ".join(names[:10])),
+            "facts": [("Made by", _firms(g.get("made"), 3)), ("Published by", _firms(g.get("published"), 3)), ("Released", day and f"{day.day} {day:%B %Y}"), *lasts(g), ("Plays on", ", ".join(names[:10])),
                       ("Players", ", ".join((g.get("modes") or [])[:4])), ("Seen from", ", ".join((g.get("views") or [])[:3])), ("Engine", ", ".join((g.get("engines") or [])[:1]))],
             "videos": [{"title": v["name"], "sub": "Trailer" if "trailer" in v["name"].lower() else "Video", "img": f"https://i.ytimg.com/vi/{v['id']}/mqdefault.jpg", "tube": v["id"]} for v in g.get("videos") or []],
             "shots": [{"s": pic(p["id"], "screenshot_med"), "l": pic(p["id"], "1080p"), "w": p.get("w") or 1920, "h": p.get("h") or 1080} for p in [*(g.get("shots") or []), *(g.get("art") or [])]][:24], "themes": g.get("themes") or [],
-            "related": [card(x) for x in g.get("series") or []], "related_title": "The whole series", "similar": [card(x) for x in g.get("similar") or []], "similar_title": "More like this"}
+            "related": [{**card(x), "rel": str(x.get("year") or "No date yet")} for x in line], "related_title": "The whole series", "similar": [card(x) for x in g.get("similar") or []], "similar_title": "More like this"}

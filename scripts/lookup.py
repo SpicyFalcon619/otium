@@ -484,6 +484,8 @@ def key_for(it, tmdb_key=True):
     app = i.get("steam") or it["extra"].get("steam_app")
     if it["medium"] == "game" and app:
         return f"steam-{app}"
+    if it["medium"] == "game" and i.get("igdb") and igdb.AT:
+        return f"igdb-{i['igdb']}"
     return f"ol-{i['openlibrary']}" if i.get("openlibrary") else f"apple-{i['apple']}" if i.get("apple") else f"deezer-{i['deezer']}" if i.get("deezer") else None
 
 

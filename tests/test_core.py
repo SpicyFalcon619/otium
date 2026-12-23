@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+os.environ["OTIUM_GAMES"] = ""              # and never ask the real service
 os.environ["EH_HOME"] = tempfile.mkdtemp(prefix="eh-test-")          # never touch a real library
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 

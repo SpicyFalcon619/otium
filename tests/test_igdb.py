@@ -69,9 +69,9 @@ class Games(Clean):
         for q in ("one", "one?id=1;drop", "one?id=1&steam=x", "one?steam=-1", "one?name=a&year=20055", "one?name=" + "a" * 121, "search?q=a", "search", "search?q=" + "a" * 81):
             self.assertEqual(self.ask(q)[0], 400, q)
         self.ask("search?q=" + "harbor%22%3B%20fields%20%2A%3B%20where%20id%20%3D%201%3B%5C")
-        said = json.loads(REAL(self.behind + "/seen").read())["said"][-1]
-        self.assertEqual(said.count(";"), 4)          # the four parts that are ours, and none of theirs
-        self.assertIn('search "harbor fields * where id = 1"', said)
+        said = [s for s in json.loads(REAL(self.behind + "/seen").read())["said"] if "harbor fields" in s]
+        self.assertEqual({s.count(";") for s in said}, {4})          # the four parts that are ours, and none of theirs
+        self.assertTrue(all('"harbor fields * where id = 1"' in s for s in said) and len(said) == 2)
 
     def test_it_asks_no_faster_than_it_may_and_gets_a_new_permission_by_itself(self):
         with ThreadPoolExecutor(8) as pool:
@@ -95,13 +95,30 @@ class Games(Clean):
         got = L.title("igdb-2", None)
         c, facts = got["card"], dict(got["facts"])
         self.assertEqual((c["title"], c["year"], c["creator"], c["genres"], c["ids"]), ("Night Harbor", 2023, "Quay", ["Shooter", "Horror"], {"igdb": "2", "steam": "777"}))
-        self.assertEqual(c["bd"], "https://images.igdb.com/igdb/image/upload/t_1080p/ar1.jpg")
+        self.assertEqual(c["bd"], "https://images.igdb.com/igdb/image/upload/t_1080p/ar2.jpg", "the drawing without the name in it")
         self.assertEqual((facts["Published by"], facts["Released"], facts["Takes about"], facts["With everything"], facts["Plays on"]), ("Pier", "6 May 2023", "16 hours", "30 hours", "PS5, Windows"))
         self.assertEqual([(s["label"], s["value"]) for s in got["scores"]], [("Critics", "88"), ("Players", "90")])
         self.assertEqual([v["tube"] for v in got["videos"]], ["dQw4w9WgXcQ"], "only a real number of a video")
-        self.assertEqual([x["key"] for x in got["related"]], ["igdb-1"])
+        self.assertEqual([x["key"] for x in got["related"]], ["igdb-1", "igdb-2", "igdb-13"], "the original of a remake, but no editions, no demos, nothing from another series")
         self.assertEqual([x["key"] for x in got["similar"]], ["igdb-5"], "nothing twice")
         self.assertTrue(images.allowed(c["poster"]), "the picture may be fetched")
+
+    def test_the_whole_page_opens_and_the_game_can_be_kept(self):
+        import actions
+        got = pages.title({"key": "igdb-2", "full": "1"})
+        near = got["rows"][0]
+        self.assertEqual([(t["title"], t["sub"]) for t in near["tiles"]], [("Night Harbor", "2005"), ("Night Harbor", "This one"), ("Night Harbor: The Pier", "2024")])
+        self.assertEqual(len(pages.title({"key": "igdb-5", "full": "1"})["title"]), len("Harbor Lights"))
+        done = actions.do({"op": "status", "key": "igdb-5", "status": "planned"}, pages.card)
+        it = next(i for i in pages.library()["items"] if i["id"] == done["id"])
+        self.assertEqual((it["title"], it["status"], it["ids"], L.key_for(it)), ("Harbor Lights", "planned", {"igdb": "5"}, "igdb-5"))
+
+    def test_a_time_that_cannot_be_is_left_out(self):
+        h = lambda a, b, c, n=9, modes=("Single player",): [x[1] for x in I.lasts({"time": {"story": a * 3600, "normal": b * 3600, "full": c * 3600, "count": n}, "modes": list(modes)})]     # noqa: E731
+        self.assertEqual(h(43, 115, 173), ["115 hours", "173 hours"])
+        self.assertEqual(h(10, 0, 0), ["10 hours"])
+        for odd in ((837, 3678, 180), (3, 4, 2), (1, 14, 140), (32, 847, 1792), (43, 115, 173, 2), (5, 9, 20, 9, ("Multiplayer",)), (5, 9, 20, 9, ("Single player", "Battle Royale"))):
+            self.assertEqual(h(*odd), [], odd)
 
     def test_one_that_came_from_wikipedia_gets_the_better_page_and_stays_the_same_title(self):
         article = {"pageid": 7, "title": "Night Harbor (2023 video game)", "description": "2023 video game", "extract": "Dull.", "pageprops": {"wikibase_item": "Q1"}, "thumbnail": {"source": "https://upload.wikimedia.org/a.jpg"}}

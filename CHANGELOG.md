@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.5.0-beta.1
+- Games come from IGDB, the catalogue made for games. Console games and old ones have a proper page now, with descriptions, screenshots, artwork, trailers, scores of critics and players, the whole series and games like it. Wikipedia only helps out where IGDB has nothing.
+- How long a game takes, for the story and for everything, on the page of games from Steam too.
+- The search finds console games by themselves, also when a game on Steam has the same name.
+- For this Otium asks a small service of its own, which keeps the key IGDB wants. It is sent what you search for and which game you open, never who you are. The privacy policy says it in full.
+
 ## 3.4.0
 - The light theme is light everywhere. The bar at the top turned dark over every picture; now it is light glass, and the pictures, the Lounge and the games follow the theme too.
 - The Lounge, as Fun is called now. Shuffle can be told a genre: for films, series, anime, games, manga, books and songs, each with how many titles are in it. The genre of a song is that of its artist.

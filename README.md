@@ -89,9 +89,10 @@ Everything you add, rate or finish is saved in Otium at once. Where it goes from
 
 ## Privacy
 
-- Your library, settings and sign-ins are in `%APPDATA%\Otium` on your computer. There is no server of ours, and there are no statistics and no ads.
+- Your library, settings and sign-ins are in `%APPDATA%\Otium` on your computer. There are no accounts at Otium, no statistics and no ads.
 - Online sync is off until you sign in with Google. It then keeps a copy in a hidden folder of your own Google Drive, which only Otium can open. Your sign-ins and keys stay on each PC.
 - Otium talks to the accounts you connect, to public catalogues and their picture servers, and to GitHub to look for a new version. The catalogues receive what you search for or open: a name, a tag or a public number.
+- Games are looked up at IGDB through a small service of Otium, because IGDB wants a key that cannot be put in an app. It is sent what you type in the search and the name or number of a game you open, and nothing about you. Its code is in `service/`.
 - A trailer is played by YouTube's own player inside the app, only after you press it.
 
 The whole [privacy policy](docs/PRIVACY.md) is one page. The full list of services and licences is in [THIRD-PARTY.md](THIRD-PARTY.md).
@@ -137,7 +138,7 @@ Building needs Windows, Python 3.10 or newer, the .NET 10 SDK and the C++ build 
 | `scripts/shelves.py`, `pages.py`, `world.py` | What the screens show, and the suggestions |
 | `scripts/fun.py`, `tunes.py`, `covers.py`, `prefs.py` | The Lounge, what artists play, covers of your choice, and your settings |
 | `scripts/updates.py`, `native/Setup`, `native/pack.py` | Updates, the installer, and the script that builds it |
-| `service/`, `scripts/igdb.py` | A small web service that keeps the keys of MyAnimeList and IGDB out of the app. Not online yet, so the app does not use it |
+| `service/`, `scripts/igdb.py` | Games from IGDB, and the small web service that keeps the key for it out of the app. Signing in to MyAnimeList through it is built but not online yet |
 | `app/` | The browser version from before 3.0. It still runs on the same engine |
 
 `EH_HOME` moves the data folder, `EH_PORT` the port, and `EH_NO_AUTOSYNC=1` keeps a test copy quiet.
