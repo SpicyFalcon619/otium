@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.3.0
+- Update my sites, a page of its own under your picture. It shows what each of your sites does not have yet. Letterboxd gets one file with everything new since the last one. For IMDb the titles come one at a time: open the page, rate it there, and "Done, open the next" goes on. What waits for Simkl is listed, with "Try now".
+- The menu under your picture has its background back. It was only there the first time it was opened.
+- Fun shows everything there is to do in its first line: Shuffle, This or that, Guess it and Guess the song. The games stood below the edge of the window, where nobody saw them.
+
 ## 3.2.0
 - A light theme, or whichever one Windows has. Your accent, the colour of the pages, the size of the covers and how much moves are yours to choose too, in the new Settings.
 - Fun, a section of its own. Shuffle picks something from your plan, something new or something worth another time, by kind and by mood. "This or that" lets sixteen titles meet until one is left, "Guess it" shows a scene that slowly clears, "Guess the song" plays one. Every list has "Pick one for me".

@@ -29,9 +29,12 @@ Rules:
 - Two themes: what lies on a picture is white on dark in both and carries `RequestedTheme="Dark"`. Words in the colour of a picture go through `Prefs.On(colour, 4.6)`. The accent on a picture is `Lamp`. Try every new screen in both, and in a window of 900 by 700.
 - Epic files apps, gift packs and outfits under games. `shelves.playable` says what may be suggested for tonight.
 - `data/sent.json`: what was sent to which site and how it went. What could not be delivered is `waiting`; `accounts.retry_sends` tries it again every ten minutes, only for sites the user switched on.
+- `data/outbox.json`: what the user ticked off under "Update my sites" (`scripts/outbox.py`, `SitesView.cs`) and which file for Letterboxd is waiting to be imported. A tick counts until the title changes again or a newer export from that site is read. The watchlist file must never go to `letterboxd.com/import/`: there, everything in it would count as seen.
+- In `Look.xaml` a name may stand for one thing only. A style and a colour with the same name made a menu lose its ground the second time it was opened (`tests/test_core.py` checks it). Open menus and drop-downs twice when you look at them.
 - Never read passwords, cookies or session tokens, never bypass a login or a CAPTCHA, and never delete anything on a site.
 
 Releasing a version:
+0. Rhythm, from 3.3.0 on: new work goes out as a beta first and is used for a few days. A stable version about once a week, with what held up. At once only what crashes, loses data or breaks updating. The Store gets stable versions only, every two to four weeks. The user approves every release.
 1. Raise `VERSION`, write its part of `CHANGELOG.md` (the app shows the first lines of it after an update), raise `AGENT` in `scripts/images.py` and `UA` in `scripts/connectors.py`.
 2. Run the tests and `tests/holes.py`, then `python native/pack.py`. Look at the packed app itself, not only at a debug build: it is compiled ahead of time and trimmed, so a missing cast shows only there.
 3. Make a GitHub release named `v<version>` with the installer attached and its SHA-256 in the notes for people who want to check it (the app itself uses the digest GitHub works out for the file). A beta is a pre-release named like `v3.2.0-beta.1`.

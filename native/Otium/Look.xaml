@@ -235,7 +235,7 @@
   </Style>
   <!-- A line in a small window that opens from a button: a picture, words, and what they say at the end. -->
   <Style x:Key="Item" TargetType="Button" BasedOn="{StaticResource Act}"><Setter Property="Height" Value="42"/><Setter Property="Padding" Value="12,0"/><Setter Property="FontSize" Value="14.5"/><Setter Property="CornerRadius" Value="10"/><Setter Property="Background" Value="Transparent"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="FocusVisualMargin" Value="-2"/></Style>
-  <Style x:Key="Card" TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}"><Setter Property="Background" Value="{ThemeResource Card}"/><Setter Property="Padding" Value="8"/><Setter Property="CornerRadius" Value="16"/><Setter Property="MinWidth" Value="296"/><Setter Property="MaxWidth" Value="360"/><Setter Property="MaxHeight" Value="620"/></Style>
+  <Style x:Key="Sheet" TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}"><Setter Property="Background" Value="{ThemeResource Card}"/><Setter Property="Padding" Value="8"/><Setter Property="CornerRadius" Value="16"/><Setter Property="MinWidth" Value="296"/><Setter Property="MaxWidth" Value="360"/><Setter Property="MaxHeight" Value="620"/></Style>
   <Style x:Key="BowlLine" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource Bowl}"/></Style>
   <Style x:Key="Chip" TargetType="ToggleButton">
     <Setter Property="Foreground" Value="{ThemeResource InkTab}"/><Setter Property="FontSize" Value="13.5"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="CornerRadius" Value="17"/><Setter Property="UseSystemFocusVisuals" Value="True"/>

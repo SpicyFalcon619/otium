@@ -25,6 +25,7 @@ and your library is a folder on your own computer.
 - **A real page for every title.** Seasons and episodes with pictures and scores, trailers, screenshots, posters, cast, reviews, where to watch, the rest of the series and what is like it.
 - **Search that reaches everything.** Ten catalogues at once, for titles, people, artists and albums. Add anything, whether you have an account somewhere or not.
 - **Suggestions with a reason.** Picks from outside your library, based on what you rated, next to what is popular with everybody.
+- **Your other sites, up to date.** One page shows what each of them lacks, makes the file for Letterboxd and takes you through IMDb title by title.
 - **Something for tonight.** A shuffle through your plan or through what you do not know yet, and three small games with your own titles.
 - **Yours to arrange.** Dark or light, your accent, your own order of sections, and the cover you like best for any title.
 - **Opens the right app.** Links to Steam, Spotify and Epic Games go to the app when you have it, and to the web page when you do not.
@@ -77,9 +78,11 @@ Everything you add, rate or finish is saved in Otium at once. Where it goes from
 |---|---|
 | Simkl | Sent by itself, once you have switched that on |
 | AniList, MyAnimeList | Prepared, but this version cannot sign in to them yet, so nothing is sent |
-| Letterboxd, IMDb, Steam, Epic Games | They accept no such changes from other apps. One button opens the exact page |
+| Letterboxd | It takes no changes from other apps, but it takes a file. *Update my sites* makes one with everything new and opens the right page |
+| IMDb | It takes neither. *Update my sites* goes through what is missing, one page and one click for each title |
+| Steam, Epic Games | They accept no such changes from other apps. One button opens the exact page |
 
-Sending is **off** for every site until you switch it on for that site. Otium never deletes anything on a site.
+*Update my sites* is in the menu under your picture. Sending is **off** for every site until you switch it on for that site. Otium never deletes anything on a site.
 
 ## Privacy
 

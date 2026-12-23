@@ -21,6 +21,21 @@ def item(source, title, **kw):
     return core.make_item(source, medium=kw.pop("medium", "movie"), title=title, **kw)
 
 
+class Window(unittest.TestCase):
+    def test_no_name_stands_for_a_colour_and_for_something_else(self):
+        # The menu under your picture had no ground the second time it was opened: its style asked for the colour "Card" and got itself.
+        import re
+        s = (Path(__file__).resolve().parent.parent / "native" / "Otium" / "Look.xaml").read_text(encoding="utf-8")
+        end = "</ResourceDictionary.ThemeDictionaries>"
+        a, b = s.index("<ResourceDictionary.ThemeDictionaries>"), s.index(end) + len(end)
+        names = lambda x: re.findall(r'x:Key="([^"]+)"', x)  # noqa: E731
+        themed, plain = set(names(s[a:b])), names(s[:a] + s[b:])
+        self.assertEqual(sorted(themed & set(plain)), [])
+        self.assertEqual(len(plain), len(set(plain)))
+        for key in re.findall(r"\{ThemeResource (\w+)\}", s):
+            self.assertTrue(key in themed or key in plain or key == "SymbolThemeFontFamily", key)
+
+
 class Merge(unittest.TestCase):
     def test_same_film_on_two_sites_becomes_one_title_with_both_ratings(self):
         a = item("imdb", "Inception", year=2010, status="completed", rating=9, ids={"imdb": "tt1375666"})

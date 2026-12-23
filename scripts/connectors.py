@@ -24,7 +24,7 @@ from pathlib import Path
 
 from core import DATA, EXPORTS, SOURCES, load_json, make_item, save_json
 
-UA = "Otium/3.2 (desktop app)"
+UA = "Otium/3.3 (desktop app)"
 SECRETS = DATA / "secrets"
 # Simkl app id of "Otium". Client ids are public by design (safe to ship), and every user signs in with their own account.
 SIMKL_DEFAULT_CLIENT_ID = "03b137e8365850064d5d7efbc87135141597a7e2a85fee69fa0df8bf3172a59a"

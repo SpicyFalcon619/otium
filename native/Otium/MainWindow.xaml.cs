@@ -120,10 +120,10 @@ public sealed partial class MainWindow : Window
         edges.SetRegionRects(NonClientRegionKind.Passthrough, [.. holes]);
     }
     /// A dot on your picture: an account needs a look, or a new version waits.
-    public async Task Attention() { if (await Engine.Get("state?full=1", Wire.Default.AppState) is { } s) State.Bad = s.Bad; Look.Show(dot, State.Bad > 0 || Updates.Now is { State: "ready" or "found" }); }
+    public async Task Attention() { if (await Engine.Get("state?full=1", Wire.Default.AppState) is { } s) (State.Bad, State.Todo) = (s.Bad, s.Todo); Look.Show(dot, State.Bad > 0 || Updates.Now is { State: "ready" or "found" }); }
     void OnProfile(object sender, RoutedEventArgs e)
     {
-        var fly = new Flyout { FlyoutPresenterStyle = new Style(typeof(FlyoutPresenter)) { BasedOn = Look.Of("Card"), Setters = { new Setter(FrameworkElement.RequestedThemeProperty, Prefs.Theme) } }, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight }; var list = new StackPanel { Spacing = 2, XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled };
+        var fly = new Flyout { FlyoutPresenterStyle = new Style(typeof(FlyoutPresenter)) { BasedOn = Look.Of("Sheet"), Setters = { new Setter(FrameworkElement.RequestedThemeProperty, Prefs.Theme) } }, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight }; var list = new StackPanel { Spacing = 2, XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled };
         Button One(string sign, string text, string? end, Action go)
         {
             var g = new Grid { ColumnSpacing = 14 }; foreach (var w in new[] { GridLength.Auto, new(1, GridUnitType.Star), GridLength.Auto }) g.ColumnDefinitions.Add(new() { Width = w });
@@ -135,9 +135,12 @@ public sealed partial class MainWindow : Window
         list.Children.Add(new Border { Height = 1, Background = Look.Ink(0x1C), Margin = new(10, 6, 10, 6) });
         if (Updates.Now is { State: "ready" } u) One("\uE896", u.Stuck != "" ? $"Install version {u.Version}" : $"Restart for version {u.Version}", null, () => _ = u.Stuck != "" ? Updates.ByHand() : Updates.Restart());
         One("\uE77B", "Your profile", null, Profile); One("\uE713", "Settings", null, () => Settings("look")); One("\uE71B", "Accounts", State.Bad > 0 ? State.Bad == 1 ? "1 needs a look" : $"{State.Bad} need a look" : null, Accounts);
+        var sites = One("\uE895", "Update my sites", Left(), Sites); string? Left() => State.Todo > 0 ? $"{State.Todo:N0} to do" : null;
+        _ = Count(); async Task Count() { await Attention(); if (sites.Content is Grid g && g.Children.Last() is TextBlock end) { end.Text = Left() ?? ""; Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(sites, Left() is { } n ? $"Update my sites, {n}" : "Update my sites"); } }
         list.RequestedTheme = Prefs.Theme; fly.Opened += (_, _) => { if (Motion.Up<FlyoutPresenter>(list) is { } p) p.RequestedTheme = Prefs.Theme; };      // the button it hangs on may stand on a dark picture
         fly.Content = list; fly.ShowAt(ProfileButton);
     }
+    public void Sites() { if (view is not SitesView) Push(() => new SitesView()); }
     void Profile() { if (view is not ProfileView) Push(() => new ProfileView()); }
     public void Settings(string part) { if (view is SettingsView s) s.Open(part); else { SettingsView.At = part; Push(() => new SettingsView(SettingsView.At)); } }
     public void Accounts() => Settings("accounts");
@@ -168,9 +171,9 @@ public sealed partial class MainWindow : Window
     async void After(UserControl last, Action then) { last.IsHitTestVisible = false; if (Look.Motion) await Task.Delay(330); last.IsHitTestVisible = true; if (view != last) then(); }
     void Mark()
     {
-        var own = view is ProfileView or SettingsView or SearchView or PickView or CoverView;        // these belong to no section
+        var own = view is ProfileView or SettingsView or SitesView or SearchView or PickView or CoverView;        // these belong to no section
         foreach (RadioButton t in Tabs.Children) t.IsChecked = !own && (string)t.Tag == mode;
-        Look.Show(ring, view is ProfileView or SettingsView or PickView); SearchButton.Background = view is SearchView ? ink : veil; SearchButton.Foreground = view is SearchView ? paper : ink;
+        Look.Show(ring, view is ProfileView or SettingsView or SitesView or PickView); SearchButton.Background = view is SearchView ? ink : veil; SearchButton.Foreground = view is SearchView ? paper : ink;
         Glide();
     }
 

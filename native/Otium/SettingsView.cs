@@ -163,7 +163,7 @@ public sealed partial class SettingsView : UserControl, IScreen
     {
         yield return new StackPanel { Spacing = 14, Children = {
             new TextBlock { Text = "Connect the sites you already use and your lists come here by themselves. The app never asks for a password: you sign in on the site itself, give a public name, or hand over the file the site lets you download.", Style = Look.Of("Soft"), FontSize = 15 }, new AccountsView() } };
-        yield return Group(null, Line("Update every account now", "They also update by themselves, twice a day while the app is used.", Look.Button("Update", "Small", async () =>
+        yield return Group(null, Line("Update my sites", "What you rate and mark here, brought to IMDb, Letterboxd and the others.", Look.Button("Open", "Small", MainWindow.Now.Sites)), Line("Update every account now", "They also update by themselves, twice a day while the app is used.", Look.Button("Update", "Small", async () =>
         {
             if (await Engine.Post("sync", new Ask()) is null) { MainWindow.Now.Say("The app's engine did not answer. Try again."); return; } MainWindow.Now.Say("Updating everything. This takes a minute or two."); _ = MainWindow.Now.Watch(true);
         })));

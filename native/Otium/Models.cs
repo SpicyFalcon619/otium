@@ -161,7 +161,7 @@ public sealed class Section { public List<Tile> Features { get; set; } = []; pub
 public sealed class AppState
 {
     public string Name { get; set; } = ""; public List<string> Kinds { get; set; } = []; public string Img { get; set; } = ""; public string Version { get; set; } = "";
-    public int Count { get; set; } public bool Fresh { get; set; } public bool Busy { get; set; } public bool Building { get; set; } public int Bad { get; set; } public string Home { get; set; } = "";
+    public int Count { get; set; } public bool Fresh { get; set; } public bool Busy { get; set; } public bool Building { get; set; } public int Bad { get; set; } public int Todo { get; set; } public string Home { get; set; } = "";
     public string Bio { get; set; } = ""; public string Pic { get; set; } = ""; public string Banner { get; set; } = "auto"; public LookData Look { get; set; } = new(); public List<HomeRow> Rows { get; set; } = [];
 }
 /// What was chosen in Settings. The engine keeps it and sees to it that every value is a good one.
@@ -251,12 +251,20 @@ public sealed class FunData
     public List<Choice> Kinds { get; set; } = []; public List<Choice> Moods { get; set; } = []; public List<Choice> Duel { get; set; } = []; public List<Choice> Guess { get; set; } = []; public bool Songs { get; set; }
     public int Best { get; set; } [JsonPropertyName("best_song")] public int BestSong { get; set; } public List<Tile> Winners { get; set; } = []; public List<string> Two { get; set; } = []; public string Scene { get; set; } = ""; public string Record { get; set; } = ""; public string? Error { get; set; }
 }
+/// Update my sites: what goes by itself, what goes in a file, and what you do by hand.
+public sealed class OutboxData
+{
+    public List<Sender> Sends { get; set; } = []; public bool Trying { get; set; } public List<Parcel> Files { get; set; } = []; public List<Tile> Cards { get; set; } = []; public int Rate { get; set; } public int Watch { get; set; } public string Show { get; set; } = "";
+    public string Letterboxd { get; set; } = ""; public string Imdb { get; set; } = ""; public bool HasLetterboxd { get; set; } public bool HasImdb { get; set; } public string? Error { get; set; }
+}
+public sealed class Sender { public string Key { get; set; } = ""; public string Name { get; set; } = ""; public string State { get; set; } = ""; public string Line { get; set; } = ""; public int Count { get; set; } public List<string> Titles { get; set; } = []; }
+public sealed class Parcel { public string Kind { get; set; } = ""; public int Count { get; set; } public bool Made { get; set; } public int Inside { get; set; } public int Extra { get; set; } public string Name { get; set; } = ""; public string Path { get; set; } = ""; public string Url { get; set; } = ""; public List<Tile> Tiles { get; set; } = []; }
 /// One draw of the shuffle, or the titles of one game of "This or that".
 public sealed class SpinData { public List<Tile> Tiles { get; set; } = []; public int At { get; set; } public Tile? Pick { get; set; } public int Count { get; set; } public string Shape { get; set; } = "tall"; public string Kind { get; set; } = ""; public string? Empty { get; set; } public string? Error { get; set; } }
 public sealed class QuizData { public List<Round> Rounds { get; set; } = []; public string? Empty { get; set; } public string? Error { get; set; } }
 public sealed class Round { public string? Picture { get; set; } public string? Hear { get; set; } public List<Tile> Answers { get; set; } = []; public int Right { get; set; } public Tile Tile { get; set; } = new(); }
 public sealed class UrlAnswer { public string? Url { get; set; } }
-public sealed class Answer { public bool Ok { get; set; } public string? Error { get; set; } public string? Id { get; set; } public string? Uid { get; set; } public bool Already { get; set; } public bool Finished { get; set; } public bool Hidden { get; set; } public string? Code { get; set; } public string? Url { get; set; } public int Best { get; set; } public bool Record { get; set; } }
+public sealed class Answer { public bool Ok { get; set; } public string? Error { get; set; } public string? Id { get; set; } public string? Uid { get; set; } public bool Already { get; set; } public bool Finished { get; set; } public bool Hidden { get; set; } public string? Code { get; set; } public string? Url { get; set; } public string? Path { get; set; } public int Best { get; set; } public bool Record { get; set; } }
 /// Everything the app ever asks the engine to do. Only the fields that are set are sent.
 public sealed class Ask
 {
@@ -269,5 +277,5 @@ public sealed class Ask
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(Section)), JsonSerializable(typeof(AppState)), JsonSerializable(typeof(ListData)), JsonSerializable(typeof(SearchData)), JsonSerializable(typeof(TitleData)), JsonSerializable(typeof(ProfileData)),
- JsonSerializable(typeof(AccountsData)), JsonSerializable(typeof(UrlAnswer)), JsonSerializable(typeof(EpisodeData)), JsonSerializable(typeof(UpdateData)), JsonSerializable(typeof(CoverData)), JsonSerializable(typeof(FunData)), JsonSerializable(typeof(SpinData)), JsonSerializable(typeof(QuizData)), JsonSerializable(typeof(Row)), JsonSerializable(typeof(Answer)), JsonSerializable(typeof(Ask))]
+ JsonSerializable(typeof(AccountsData)), JsonSerializable(typeof(UrlAnswer)), JsonSerializable(typeof(EpisodeData)), JsonSerializable(typeof(UpdateData)), JsonSerializable(typeof(CoverData)), JsonSerializable(typeof(FunData)), JsonSerializable(typeof(SpinData)), JsonSerializable(typeof(QuizData)), JsonSerializable(typeof(OutboxData)), JsonSerializable(typeof(Row)), JsonSerializable(typeof(Answer)), JsonSerializable(typeof(Ask))]
 public sealed partial class Wire : JsonSerializerContext { }

@@ -16,7 +16,7 @@ public sealed partial class FunView : UserControl, IScreen
     readonly Grid root = new(), stage = new() { RequestedTheme = ElementTheme.Dark }; readonly Reel reel = new();
     readonly ImageBrush scene = new() { Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Top }; readonly Microsoft.UI.Xaml.Shapes.Rectangle back = new() { IsHitTestVisible = false }; readonly GradientStop top = new() { Offset = 0 }, middle = new() { Offset = 0.45 }, end = new() { Offset = 1 };
     readonly StackPanel tools = new() { Orientation = Orientation.Horizontal, Spacing = 8 }, acts = new() { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center }, about = new() { Spacing = 5, HorizontalAlignment = HorizontalAlignment.Center, MinHeight = 108, MaxWidth = 860 };
-    readonly TextBlock title = new() { Text = "Shuffle", FontFamily = Look.Poster, FontSize = 54, TextTrimming = TextTrimming.CharacterEllipsis }, name = new() { FontFamily = Look.Poster, FontSize = 42, LineHeight = 44, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis },
+    readonly StackPanel others = new() { Orientation = Orientation.Horizontal, Spacing = 34 }; readonly TextBlock title = new() { Text = "Shuffle", FontFamily = Look.Poster, FontSize = 54 }, name = new() { FontFamily = Look.Poster, FontSize = 42, LineHeight = 44, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis },
         meta = new() { FontSize = 15, Opacity = 0.86, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }, why = new() { FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
     readonly Button go, more, add, no; readonly StackPanel games = new() { Spacing = 14, Margin = new(56, 26, 56, 34) }; readonly Grid cards = new() { ColumnSpacing = 16 }; readonly ItemsRepeater rows = new() { ItemTemplate = Look.RowT, Layout = new Shelving() }; readonly System.Collections.ObjectModel.ObservableCollection<Row> lines = [];
     public Color Scrim { get; private set; } = Prefs.Dark;
@@ -27,9 +27,9 @@ public sealed partial class FunView : UserControl, IScreen
 
     public FunView(string? list = null)
     {
-        this.list = list; go = Look.Button("Shuffle", "Lead", () => _ = Spin()); more = Look.Button("More about it", "Act", Open); add = Look.Button("Add to plan", "Act", Add); no = Look.Button("Not for me", "Act", No); go.MinWidth = 150;
+        this.list = list; others.Children.Add(title); go = Look.Button("Shuffle", "Lead", () => _ = Spin()); more = Look.Button("More about it", "Act", Open); add = Look.Button("Add to plan", "Act", Add); no = Look.Button("Not for me", "Act", No); go.MinWidth = 150;
         foreach (var b in new[] { go, more, add, no }) acts.Children.Add(b); foreach (var b in new[] { more, add, no }) Look.Show(b, false); foreach (var t in new[] { name, meta, why }) about.Children.Add(t);
-        var words = new StackPanel { Children = { new StackPanel { Margin = new(56, 62, 56, 0), Spacing = 14, Children = { title, Look.Across(tools) } }, new Border { Height = 18 }, reel, new Border { Height = 12 }, new Border { Padding = new(56, 0, 56, 0), Child = about }, new Border { Height = 14 }, acts, new Border { Height = 34 } } };
+        var words = new StackPanel { Children = { new StackPanel { Margin = new(56, 62, 56, 0), Spacing = 14, Children = { Look.Across(others), Look.Across(tools) } }, new Border { Height = 18 }, reel, new Border { Height = 12 }, new Border { Padding = new(56, 0, 56, 0), Child = about }, new Border { Height = 14 }, acts, new Border { Height = 34 } } };
         back.Fill = scene; stage.Children.Add(back); stage.Children.Add(new Microsoft.UI.Xaml.Shapes.Rectangle { IsHitTestVisible = false, Fill = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1), GradientStops = { top, middle, end } } }); stage.Children.Add(words);
         for (var i = 0; i < 3; i++) cards.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); games.Children.Add(new TextBlock { Text = "Something short", Style = Look.Of("Head") }); games.Children.Add(cards); Look.Show(games, false);
         rows.ItemsSource = lines; scroll.Content = new StackPanel { Children = { stage, games, rows, new Border { Height = 30 } } }; root.Children.Add(scroll); Content = root; scroll.ViewChanged += (_, _) => Moved?.Invoke();
@@ -102,6 +102,13 @@ public sealed partial class FunView : UserControl, IScreen
     async void No() { if (won is not { Key: { } key } t || busy) return; next = null; await MainWindow.Now.Never(key, t.Title); if (won == t) await Spin(); }
 
     /* ---- the three games */
+    /// The name of a game beside the title, as large as the title: everything there is to do stands in the first line.
+    static Button Word(Button card)
+    {
+        var text = AutomationProperties.GetName(card); var b = new Button { Style = Look.Of("Link"), Content = new TextBlock { Text = text, FontFamily = Look.Poster, FontSize = 54, FontWeight = Microsoft.UI.Text.FontWeights.Normal }, Padding = new(10, 0, 10, 0), Margin = new(-10, 0, -10, 0), MinHeight = 0, CornerRadius = new(10), Opacity = 0.62, VerticalAlignment = VerticalAlignment.Top };
+        b.OpacityTransition = new() { Duration = TimeSpan.FromMilliseconds(140) }; b.PointerEntered += (_, _) => b.Opacity = 1; b.PointerExited += (_, _) => b.Opacity = 0.62; b.GotFocus += (_, _) => { if (b.FocusState == FocusState.Keyboard) b.Opacity = 1; }; b.LostFocus += (_, _) => b.Opacity = 0.62;
+        AutomationProperties.SetName(b, $"Play {text}"); b.Click += (_, _) => ((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(card)).Invoke(); return b;
+    }
     void Games(FunData d)
     {
         cards.Children.Clear(); var n = 0;
@@ -130,6 +137,7 @@ public sealed partial class FunView : UserControl, IScreen
             var disc = new Grid { Width = 190, Height = 190, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, -34, 0) }; Look.Record(disc, 190, Color.FromArgb(255, 255, 180, 84), Color.FromArgb(255, 24, 24, 30)); var img = new Image { Stretch = Stretch.UniformToFill }; Paint(img, d.Record, 140);
             g.Children.Add(disc); g.Children.Add(new Grid { Width = 124, Height = 124, CornerRadius = new(6), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 60, 0), Children = { img } });
         });
+        while (others.Children.Count > 1) others.Children.RemoveAt(1); foreach (var c in cards.Children.OfType<Button>()) others.Children.Add(Word(c));
         Look.Show(games, n > 0); for (var i = 0; i < 3; i++) cards.ColumnDefinitions[i].Width = i < n ? new(1, GridUnitType.Star) : new(0); if (n < 3) cards.ColumnSpacing = n > 1 ? 16 : 0;
         if (IsLoaded) Motion.Cascade(cards.Children, 0, 20, 60); Merge.Rows(lines, d.Winners.Count > 0 ? [new Row { Title = "Your winners", Hint = "from This or that", Shape = d.Winners.All(t => t.Kind == "music") ? "square" : "tall", Tiles = d.Winners }.Ready()] : []);
     }

@@ -88,13 +88,14 @@ public sealed partial class MainWindow
             Push(() => new ProfileView()); await Task.Delay(4000); await Walk("profile", 6);
             if (Under<Button>(view!).FirstOrDefault(b => b.Flyout is not null) is { } g) { g.StartBringIntoView(); await Task.Delay(700); g.Flyout.ShowAt(g); await Task.Delay(700); await Look_("goal box"); g.Flyout.Hide(); }
             await Clean(); foreach (var p in new[] { "profile", "look", "order", "general", "updates", "about" }) { Settings(p); await Task.Delay(3000); await Walk("settings " + p, 4); await Clean(); }
-            OnProfile(ProfileButton, new()); await Task.Delay(900); await Look_("your menu"); await Clean();
+            foreach (var again in new[] { "", " again" }) { OnProfile(ProfileButton, new()); await Task.Delay(900); await Look_("your menu" + again); if (VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).SelectMany(p => Under<FlyoutPresenter>(p.Child).Append(p.Child as FlyoutPresenter)).FirstOrDefault(p => p is not null) is { Background: null or SolidColorBrush { Color.A: < 255 } }) Note("see-through", "menu" + again, "the menu under your picture has no ground" + again); await Clean(); }
             foreach (var round in new[] { true, false }) { Push(() => new PickView(round)); await Task.Delay(3500); await Walk("pick " + (round ? "a face" : "a banner"), 1); if (Under<ItemsRepeater>(view!).SelectMany(r => r.ItemsSource as IEnumerable<Tile> ?? []).FirstOrDefault() is { } t && Under<Button>(view!).FirstOrDefault(b => b.DataContext == t) is { } on) { Press(on); for (var i = 0; i < 40 && Under<TextBlock>(view!).Any(x => x.Text == "Getting its pictures"); i++) await Task.Delay(1000); await Task.Delay(2500); await Walk("pick from a title", 1); } await Clean(); }
             Go("movie"); await Task.Delay(4000); await Save(await Shoot(), "to cut"); var file = Directory.GetFiles(folder, "*to cut*").First(); foreach (var round in new[] { true, false }) { await Crop.Open(file, round); await Task.Delay(1800); await Look_("cut " + (round ? "a face" : "a banner")); Shut(); await Task.Delay(400); }
             Accounts(); await Task.Delay(3000); await Walk("accounts", 4);
             foreach (var r in Under<AccountRow>(view!).ToList()) { r.Expand(); r.StartBringIntoView(new() { VerticalAlignmentRatio = 0.2, AnimationDesired = false }); await Task.Delay(500); await Look_("account " + (Under<TextBlock>(r).FirstOrDefault()?.Text ?? "")); }
             await Clean();
         });
+        await Part("sites", async () => { Sites(); await Task.Delay(4000); await Walk("sites", 4); foreach (var kind in new[] { "films", "watch" }) await Engine.Post("outbox", new Ask { Op = "file", Kind = kind }); await ((IScreen)view!).Fresh(); await Task.Delay(1000); await Walk("sites with files", 3); await Clean(); });
         await Part("boxes", async () =>
         {
             Go("home"); await Task.Delay(2500);
