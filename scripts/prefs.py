@@ -71,6 +71,39 @@ def set_look(b):
     return put
 
 
+# ------------------------------------------------------------------ what you want to be told about
+
+# key, name, what it is, the sections it belongs to (none: all of them)
+TELL = [("free", "Games given away", "When Epic Games or Steam gives a game away to keep, and again on its last day.", ("game",)),
+        ("deals", "Sales on your wishlist", "When a game you want gets cheaper on Steam.", ("game",)),
+        ("episodes", "New episodes", "On the day the next episode of something you follow comes out.", ("tv", "anime")),
+        ("releases", "Release days", "Films and games on your list: the day they come out, and when they are given a date or a new one.", ("movie", "game")),
+        ("home", "Ready to watch at home", "When a film or series on your plan comes to a streaming service where you live, or can be rented or bought.", ("movie", "tv")),
+        ("sequels", "More of what you liked", "When something you rated 7 or higher gets a new season, or a next film.", ("movie", "tv", "anime")),
+        ("music", "New albums", "From the artists you listen to most.", ("music",)),
+        ("marks", "Milestones", "Your 100th film, 50 finished games, and your year in its last days.", ())]
+CUTS = (25, 50, 75)
+
+
+def tell(cfg=None):
+    """Nothing is told until you switch it on. `closed`: also while the app is not open. `night`: between `late` and `early` it waits."""
+    d = (load_config() if cfg is None else cfg).get("tell")
+    d = d if isinstance(d, dict) else {}
+    out = {k: d[k] if isinstance(d.get(k), bool) else usual for k, usual in (("on", False), ("closed", False), ("night", True), *((k, True) for k, *_ in TELL))}
+    hour = {k: d[k] if isinstance(d.get(k), int) and not isinstance(d[k], bool) and 0 <= d[k] < 24 else usual for k, usual in (("late", 22), ("early", 8))}
+    return {**out, **hour, "cut": d["cut"] if d.get("cut") in CUTS else 50}
+
+
+def set_tell(b):
+    def put(cfg):
+        d, now = cfg.setdefault("tell", {}), tell({})
+        for k, usual in now.items():
+            v = b.get(k)
+            if isinstance(usual, bool) and isinstance(v, bool) or k == "cut" and v in CUTS or k in ("late", "early") and isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 24:
+                d[k] = v
+    return put
+
+
 # ------------------------------------------------------------------ who you are
 
 def _file(name, what):

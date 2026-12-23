@@ -131,7 +131,7 @@ public sealed partial class QuizView : GameView
     {
         this.song = song; if (!song) Kinds(kinds, "", v => { kind = v; _ = Start(); }, "Anything"); for (var i = 0; i < 2; i++) { answers.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); answers.RowDefinitions.Add(new() { Height = GridLength.Auto }); }
         field.RowDefinitions.Add(new()); field.RowDefinitions.Add(new() { Height = GridLength.Auto }); field.RowDefinitions.Add(new() { Height = GridLength.Auto }); clock.Tick += (_, _) => Tick(); SizeChanged += (_, e) => Fit(e.NewSize.Width, e.NewSize.Height); Fit(1400, 860);
-        if (song) { Look.Record(disc, 306, Color.FromArgb(255, 255, 180, 84), Prefs.Dark); frame.Background = null; frame.CornerRadius = new(0); box.Children.Add(sleeve); frame.Children.Add(disc); frame.Children.Add(box); } else { frame.Children.Add(under); frame.Children.Add(over); }
+        if (song) { Look.Record(disc, 306, Prefs.Lamp.Color, Prefs.Dark); frame.Background = null; frame.CornerRadius = new(0); box.Children.Add(sleeve); frame.Children.Add(disc); frame.Children.Add(box); } else { frame.Children.Add(under); frame.Children.Add(over); }
         Unloaded += (_, _) => { clock.Stop(); turn++; }; _ = Start();
     }
     void Fit(double w, double h) { var tall = Math.Clamp(h - 62 - 80 - 210 - 34, 180, 620); var wide = Math.Min(w - 112, tall * 16 / 9); (frame.Width, frame.Height) = song ? (Math.Max(tall, 306), tall) : (wide, wide * 9 / 16); answers.Width = Math.Min(w - 112, Math.Max(760, frame.Width)); (box.Width, box.Height) = (Math.Min(tall, 306) * 0.72, Math.Min(tall, 306) * 0.72); disc.RenderTransformOrigin = new(0.5, 0.5); }

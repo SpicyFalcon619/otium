@@ -8,6 +8,7 @@ from datetime import date, timedelta
 
 import catalog
 import covers
+import feats
 import lookup
 import me
 import people
@@ -125,11 +126,14 @@ def listing(q, cards, limit=PAGE):
         pick("sort", "Order", list(catalog.SORTS.items()), sort)
     if kind not in ("music", "game"):
         pick("decade", "From", [("", "Any year")] + [(str(d), f"{d}s") for d in catalog.DECADES], str(decade or ""))
+    where = {"movie": "TMDB" if tmdb_key() else "Simkl", "tv": "TMDB" if tmdb_key() else "Simkl", "anime": "AniList", "manga": "AniList", "game": "Steam", "book": "Open Library", "music": "Deezer"}[kind]
+    head = {"title": f"{genre} {many}" if genre else f"All {'TV' if kind == 'tv' else label.lower()}", "note": f"the whole {where} catalogue", "shape": shape, "groups": groups}
+    if q.get("head"):                                     # what the page can show while the catalogue is still being asked
+        return {**head, "tiles": [], "more": False}
     got, more = catalog.browse(kind, genre or None, sort, decade, page, tmdb_key())
     no = me.turned_down()
     tiles = [_tile({**W.dress(c, taste), "in": have.find(c)}, by_id, taste) for c in got if c["key"] not in no or have.find(c)]
-    where = {"movie": "TMDB" if tmdb_key() else "Simkl", "tv": "TMDB" if tmdb_key() else "Simkl", "anime": "AniList", "manga": "AniList", "game": "Steam", "book": "Open Library", "music": "Deezer"}[kind]
-    return {"title": f"{genre} {many}" if genre else f"All {'TV' if kind == 'tv' else label.lower()}", "note": f"the whole {where} catalogue", "shape": shape, "groups": groups, "tiles": tiles, "more": more}
+    return {**head, "tiles": tiles, "more": more}
 
 
 # ------------------------------------------------------------------ search
@@ -402,9 +406,9 @@ def title(q, places=None):
         out["from"] = ", ".join(dict.fromkeys(SITE[s["name"]] for s in it["sources"] if s["name"] in SITE))
         when = it.get("dates") or {}
         out["dates"] = [{"label": a, "value": S._when(when[k]) if when[k] >= date.today().isoformat() else f"{int(when[k][8:10])} {date.fromisoformat(when[k][:10]):%B %Y}"} for k, a in (("added", "Added"), ("started", "Started"), ("last", "Last time"), ("finished", "Finished")) if len(when.get(k) or "") >= 10]
-        app = (it.get("ids") or {}).get("steam") or ex.get("steam_app")
-        if kind == "game" and app and any(s["name"] in ("steam", "steam_local") for s in it["sources"]):
-            out["play"] = f"steam://run/{int(app)}"
+        app = feats.app_of(it)
+        if app:
+            out["play"], out["hasFeats"] = f"steam://run/{app}", True
         elif kind == "game" and ex.get("epic_app"):
             out["play"] = f"com.epicgames.launcher://apps/{urllib.parse.quote(ex['epic_app'], safe='')}?action=launch&silent=true"
     facts = [[a, b] for a, b in whole.get("facts") or []]
@@ -413,7 +417,7 @@ def title(q, places=None):
     if score and kind != "music" and not scores:
         scores = [{"label": (card or {}).get("source") or ("Steam" if kind == "game" else "TMDB"), "value": f"{round(score * 10)}%" if kind == "game" else f"{score:.1f}"}]
     out["scores"] = [{"label": x["label"], "value": x["value"], "text": x.get("sub") or "", "url": x.get("url") or ""} for x in scores]
-    if kind == "game" and S._hours(it or {}):
+    if kind == "game" and S._hours(it or {}) and not out.get("hasFeats"):       # a game on Steam has a part of its own for that
         facts.insert(0, ["Your time", f"{S._hours(it):,.0f} hours" if S._hours(it) >= 10 else f"{S._hours(it):g} hours"])
     out["facts"] = [{"label": a, "value": str(b)} for a, b in facts if b]
     out["needs"], out["needsTitle"] = [{"label": a, "value": b} for a, b in whole.get("needs") or []], whole.get("needs_title")

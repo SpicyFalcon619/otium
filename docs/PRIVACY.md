@@ -21,6 +21,7 @@ Otium talks directly to the services below, over the internet, to do what you as
 - **Titles, pictures, scores and descriptions:** TMDB, TVmaze, Simkl, AniList, Kitsu, MangaDex, Steam, SteamSpy, GOG, Epic Games, Open Library, Apple (iTunes, Books, Music), Deezer, Spotify, Wikipedia and Wikidata. They are asked for titles you search for or open, for titles in your library, and for charts and suggestions.
 - **Accounts you connect:** the site is asked for your lists, with the public name you typed or the permission you gave.
 - **Sending changes:** only for a site where you switch it on, your ratings and list changes are sent to that site.
+- **Notifications:** off until you switch them on. The services above are then asked, now and then, about titles on your list, the artists you play most, and what is given away. The comparing is done on your PC, and the messages are shown by Windows on your PC; no message goes through a server of Otium.
 - **Trailers:** played by YouTube's own player, or by Steam. YouTube may set cookies in the player.
 - **New versions:** the copy from the installer asks GitHub whether there is a newer version. The copy from the Microsoft Store does not; the Store updates it.
 

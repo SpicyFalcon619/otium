@@ -44,6 +44,9 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
       <uap:VisualElements DisplayName={shown} Description={about} BackgroundColor="{ground}" Square150x150Logo="Tiles\\Square150x150Logo.png" Square44x44Logo="Tiles\\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Tiles\\Wide310x150Logo.png" Square71x71Logo="Tiles\\SmallTile.png" Square310x310Logo="Tiles\\LargeTile.png" ShortName="Otium" />
       </uap:VisualElements>
+      <Extensions>
+        <uap:Extension Category="windows.protocol"><uap:Protocol Name="otium-library"><uap:DisplayName>Otium Library</uap:DisplayName></uap:Protocol></uap:Extension>
+      </Extensions>
     </Application>
   </Applications>
   <Capabilities>

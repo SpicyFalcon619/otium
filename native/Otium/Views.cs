@@ -31,6 +31,7 @@ public sealed partial class SectionView : UserControl, IScreen
     readonly TextBlock message = new() { FontSize = 17, TextWrapping = TextWrapping.Wrap, MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center };
     readonly Grid root = new();
     readonly System.Collections.ObjectModel.ObservableCollection<Row> lines = [];
+    readonly Waiting wait = Waiting.Rows("wide", "tall", "tall"); readonly TextBlock first = new() { FontFamily = Look.Poster, FontSize = 54, LineHeight = 58, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextWrapping = TextWrapping.Wrap, Margin = new(56, 86, 56, 0), Visibility = Visibility.Collapsed }, firstMore = new() { Style = Look.Of("Soft"), FontSize = 15, Margin = new(56, 6, 56, 22), Visibility = Visibility.Collapsed };
     Section? data; List<Tile> features = []; Tile? shown; int asked; bool asleep; double wasAt;
     Button main = null!, info = null!, other = null!, hear = null!;
     public Color Ground => hero.Ground;
@@ -42,7 +43,7 @@ public sealed partial class SectionView : UserControl, IScreen
     public SectionView(string mode)
     {
         this.mode = mode;
-        var page = new StackPanel(); page.Children.Add(hero); page.Children.Add(Look.Under()); page.Children.Add(Look.Across(shortcuts)); page.Children.Add(rows); page.Children.Add(new Border { Height = 40 });
+        var page = new StackPanel(); page.Children.Add(hero); page.Children.Add(Look.Under()); page.Children.Add(first); page.Children.Add(firstMore); page.Children.Add(Look.Across(shortcuts)); page.Children.Add(rows); page.Children.Add(wait); page.Children.Add(new Border { Height = 40 });
         scroll.Content = page; root.Children.Add(scroll); root.Children.Add(message); Content = root;
         scroll.ViewChanged += (_, _) => Moved?.Invoke(); Look.Hold(scroll);
         SizeChanged += (_, e) => hero.Fit(e.NewSize.Height);
@@ -65,10 +66,10 @@ public sealed partial class SectionView : UserControl, IScreen
 
     public async Task Load(bool quiet = false)
     {
-        var me = ++asked; if (!quiet) message.Text = "";
+        var me = ++asked; if (!quiet) message.Text = ""; if (data is null) { wait.Margin = new(0, 96, 0, 0); wait.Show(); }
         var got = await Engine.Get("shelves?mode=" + mode, Wire.Default.Section);
         if (me != asked) return;
-        if (got is null) { if (data is null) message.Text = "Your library could not be read. Close the app and open it again."; return; }
+        if (got is not { Error: null }) { wait.Done(); if (data is null) message.Text = "Your library could not be read. Close the app and open it again."; return; }
         foreach (var r in got.Rows) r.Ready();
         data = got; Merge.Rows(lines, got.Rows); var before = features;
         features = [.. got.Features.Select(n => { if (before.FirstOrDefault(f => Merge.Same(f, n)) is not { } was) return n; was.Take(n); return was; })];
@@ -79,7 +80,9 @@ public sealed partial class SectionView : UserControl, IScreen
         if (asleep) return;
         if (rows.ItemsSource is null) rows.ItemsSource = lines;
         hero.Visibility = features.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        message.Text = got.Rows.Count > 0 ? "" : got.Building ? "Finding things you might like. The first time takes about a minute." : "Nothing here yet. Connect an account in Settings, or use the search to add something.";
+        var early = got.Building && got.Rows.Count < 4 && features.Count == 0; Look.Put(first, early ? "Finding things you might like" : null); Look.Put(firstMore, early ? "The first time takes about a minute. Whatever is found shows up here by itself." : null);
+        if (got.Building && got.Rows.Count < 4) { wait.Margin = new(0, 0, 0, 0); wait.Show(); } else wait.Done();
+        message.Text = got.Rows.Count > 0 || got.Building ? "" : "Nothing here yet. Connect an account in Settings, or use the search to add something.";
         if (features.Count > 0) { if (!features.SequenceEqual(before)) hero.Thumbs(features.Count > 1 ? features : null); await Feature(shown is not null && features.Contains(shown) ? shown : features[Math.Clamp(shown is null ? 0 : before.IndexOf(shown), 0, features.Count - 1)], quiet); }
         if (got.Building && got.Rows.Count < 4) { await Task.Delay(5000); if (!asleep && IsLoaded) await Load(true); }
     }
@@ -157,7 +160,7 @@ public sealed partial class ListView_ : UserControl, IScreen
     readonly Button any = new() { Style = Look.Of("Act"), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, 0, 6), Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { new FontIcon { Glyph = "\uE8B1", FontSize = 15 }, new TextBlock { Text = "Pick one for me" } } } };
     readonly System.Collections.ObjectModel.ObservableCollection<Tile> tiles = [];
     readonly Dictionary<string, string> ask = [];
-    int page = 1, turn; string shape = "tall"; bool more, loading, asleep, built, landed; double wasAt;
+    readonly Waiting wait = Waiting.Grid("tall"); int page = 1, turn; string shape = "tall"; bool more, loading, asleep, built, landed; double wasAt;
     readonly DispatcherTimer typing = new() { Interval = TimeSpan.FromMilliseconds(300) };
     public Color Ground => Prefs.Room;
     public double Down => scroll.VerticalOffset;
@@ -168,7 +171,8 @@ public sealed partial class ListView_ : UserControl, IScreen
         foreach (var part in query.Split('&')) { var kv = part.Split('=', 2); ask[kv[0]] = Uri.UnescapeDataString((kv.Length > 1 ? kv[1] : "").Replace('+', ' ')); }
         var words = new StackPanel { Orientation = Orientation.Horizontal }; words.Children.Add(title); words.Children.Add(hint); var head = new Grid { Margin = new(56, 62, 56, 0), Children = { words, any } }; title.TextTrimming = TextTrimming.CharacterEllipsis;
         any.Click += (_, _) => MainWindow.Now.Pick(Words); Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(any, "Pick one for me"); Look.Press(any); Look.Show(any, false);
-        var all = new StackPanel(); all.Children.Add(head); all.Children.Add(filters); all.Children.Add(grid); all.Children.Add(message);
+        var all = new StackPanel(); all.Children.Add(head); all.Children.Add(filters); all.Children.Add(new Grid { Children = { wait, grid } }); all.Children.Add(message);
+        wait.Form(shape = ask.GetValueOrDefault("kind") == "music" ? "square" : "tall"); wait.Margin = grid.Margin; wait.Slow += () => hint.Text = "This takes longer than usual. It is still being asked."; grid.OpacityTransition = new() { Duration = TimeSpan.FromMilliseconds(220) };
         scroll.Content = all; Content = new Grid { Background = new SolidColorBrush(Ground), Children = { scroll } };
         grid.ElementPrepared += Look.Ready; grid.ElementClearing += Look.Gone; grid.ItemsSource = tiles;
         scroll.ViewChanged += (_, _) => { Moved?.Invoke(); if (more && !loading && scroll.VerticalOffset + scroll.ViewportHeight * 2.2 > scroll.ExtentHeight) _ = Next(); };
@@ -177,14 +181,22 @@ public sealed partial class ListView_ : UserControl, IScreen
         _ = Again();
     }
     async Task Again() { page = 1; turn++; more = loading = false; await Next(); }
+    /// Which list this is and what it can be narrowed down to is known on this PC. That does not wait for a catalogue on the internet.
+    async Task Early(int me)
+    {
+        var got = await Engine.Get($"list?{Words}&head=1", Wire.Default.ListData); if (me != turn || !loading || page > 1 || got is not { Error: null }) return;
+        title.Text = got.Title; hint.Text = got.Hint; shape = got.Shape; wait.Form(shape); if (!built && got.Groups.Count > 0) { built = true; Filters(got); }
+    }
+    /// Another filter: the covers of the last one step back until the new ones are here.
+    async Task Pale(int me) { await Task.Delay(200); if (me == turn && loading && page == 1) grid.Opacity = 0.35; }
     async Task Next()
     {
         loading = true; var me = turn;
-        if (page == 1 && tiles.Count == 0) message.Text = "Getting the list";
+        if (page > 1) message.Text = "Getting more"; else if (tiles.Count > 0) _ = Pale(me); else { message.Text = ""; wait.Show(); if (ask.GetValueOrDefault("src") == "all") _ = Early(me); else if (title.Text == "") hint.Text = "Getting the list"; }
         var got = await Engine.Get($"list?{Words}&page={page}", Wire.Default.ListData);
         if (me != turn) return;
-        loading = false;
-        if (got is null || got.Error is not null) { more = false; message.Text = tiles.Count > 0 ? "The rest did not arrive. Scroll up and down to try again." : "This list could not be read just now. Check your connection and try again."; if (tiles.Count > 0) more = true; return; }
+        loading = false; wait.Done(); grid.Opacity = 1;
+        if (got is null || got.Error is not null) { more = false; message.Text = tiles.Count > 0 ? "The rest did not arrive. Scroll up and down to try again." : "This list could not be read just now. Check your connection and try again."; if (tiles.Count > 0) more = true; else hint.Text = ""; return; }
         if (page == 1)
         {
             title.Text = got.Title; tiles.Clear();
@@ -238,6 +250,7 @@ public sealed partial class SearchView : UserControl, IScreen
     readonly ItemsRepeater rows = new() { ItemTemplate = Look.RowT, VerticalCacheLength = 0.5, Layout = new Shelving() };
     readonly TextBlock message = new() { FontSize = 16, Opacity = 0.78, Margin = new(58, 6, 56, 40), TextWrapping = TextWrapping.Wrap };
     readonly DispatcherTimer typing = new() { Interval = TimeSpan.FromMilliseconds(380) };
+    readonly Waiting wait = Waiting.Rows("tall", "tall");
     readonly BestCard best = new() { Margin = new(56, 0, 56, 30) };
     string kind = ""; int turn; bool asleep; double wasAt; System.Collections.ObjectModel.ObservableCollection<Row> got = [];
     public Color Ground => Prefs.Room;
@@ -246,7 +259,8 @@ public sealed partial class SearchView : UserControl, IScreen
 
     public SearchView(string text)
     {
-        var all = new StackPanel(); all.Children.Add(new Border { Child = box, Margin = new(56, 72, 56, 0), MaxWidth = 900, HorizontalAlignment = HorizontalAlignment.Stretch }); all.Children.Add(kinds); all.Children.Add(best); all.Children.Add(rows); all.Children.Add(message); rows.ElementPrepared += Look.RowReady;
+        var all = new StackPanel(); all.Children.Add(new Border { Child = box, Margin = new(56, 72, 56, 0), MaxWidth = 900, HorizontalAlignment = HorizontalAlignment.Stretch }); all.Children.Add(kinds); all.Children.Add(best); all.Children.Add(rows); all.Children.Add(message); all.Children.Add(wait); rows.ElementPrepared += Look.RowReady; rows.OpacityTransition = new() { Duration = TimeSpan.FromMilliseconds(220) };
+        wait.Slow += () => { if (message.Text == "Looking everywhere") message.Text = "Looking everywhere. This takes longer than usual"; };
         scroll.Content = all; Content = new Grid { Background = new SolidColorBrush(Ground), Children = { scroll } };
         ((Border)all.Children[0]).HorizontalAlignment = HorizontalAlignment.Left; ((Border)all.Children[0]).Width = 900;
         SizeChanged += (_, e) => ((Border)all.Children[0]).Width = Math.Min(900, e.NewSize.Width - 112);
@@ -267,24 +281,27 @@ public sealed partial class SearchView : UserControl, IScreen
         var text = box.Text.Trim(); var me = ++turn;
         if (text.Length < 2)
         {
-            message.Text = ""; best.Show(null); var all = await Engine.Get("find?q=&kind=" + kind, Wire.Default.SearchData);
+            wait.Done(); rows.Opacity = 1; message.Text = ""; best.Show(null); var all = await Engine.Get("find?q=&kind=" + kind, Wire.Default.SearchData);
             if (me != turn || all is null) return;
             foreach (var r in all.Rows) r.Ready(); got = [.. all.Rows]; if (!asleep) rows.ItemsSource = got; return;
         }
-        message.Text = "Looking everywhere";
+        message.Text = "Looking everywhere"; if (got.Count == 0) wait.Show(); else _ = Pale(me);
         for (var n = 0; n < 14; n++)
         {
             var d = await Engine.Get($"find?q={Uri.EscapeDataString(text)}&kind={kind}&wait={(n == 0 ? "1" : "3")}", Wire.Default.SearchData);
-            if (me != turn) return;
-            if (d is null || d.Error is not null) { message.Text = "The search did not work just now. Check your connection and try again."; return; }
+            if (me != turn) return; rows.Opacity = 1; pale = false;
+            if (d is null || d.Error is not null) { wait.Done(); message.Text = "The search did not work just now. Check your connection and try again."; return; }
             var stamp = string.Join('|', d.Rows.Select(r => r.Title + r.Tiles.Count));
             if (stamp != string.Join('|', got.Select(r => r.Title + r.Tiles.Count)) || n == 0) { foreach (var r in d.Rows) { r.Ready(); r.Shown = n > 0 && got.Any(g => g.Title == r.Title); foreach (var t in r.Tiles) t.Shown = r.Shown; } got = [.. d.Rows]; if (!asleep) rows.ItemsSource = got; }
-            best.Show(d.Best);
+            best.Show(d.Best); if (got.Count > 0 || !d.More) wait.Done(); else wait.Show();
             if (!d.More) { message.Text = got.Count == 0 ? $"Nothing found for \u201C{text}\u201D. Check the spelling, or try fewer words." : d.Missing.Count > 0 ? "No answer this time for: " + string.Join(", ", d.Missing) + "." : ""; return; }
             message.Text = "Still looking in the other catalogues";
         }
-        message.Text = "";
+        message.Text = ""; wait.Done();
     }
+    bool pale;
+    /// The answers to the last words step back until the new ones are here.
+    async Task Pale(int me) { pale = true; await Task.Delay(200); if (me == turn && pale) rows.Opacity = 0.35; }
     /// The same answers again, which the engine still has, with what you have done since.
     public async Task Fresh()
     {

@@ -33,7 +33,7 @@ public sealed partial class FunView : UserControl, IScreen
         back.Fill = scene; stage.Children.Add(back); stage.Children.Add(new Microsoft.UI.Xaml.Shapes.Rectangle { IsHitTestVisible = false, Fill = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1), GradientStops = { top, middle, end } } }); stage.Children.Add(words);
         for (var i = 0; i < 3; i++) cards.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); games.Children.Add(new TextBlock { Text = "Something short", Style = Look.Of("Head") }); games.Children.Add(cards); Look.Show(games, false);
         rows.ItemsSource = lines; scroll.Content = new StackPanel { Children = { stage, games, rows, new Border { Height = 30 } } }; root.Children.Add(scroll); Content = root; scroll.ViewChanged += (_, _) => Moved?.Invoke();
-        reel.Chosen += Open; SizeChanged += (_, e) => reel.Fit(Math.Clamp((e.NewSize.Height - 440) / 1.16, 170, 330)); reel.Fit(279); Paint(Prefs.Read("#8A8A98")); Say(null); _ = Load();
+        reel.Chosen += Open; SizeChanged += (_, e) => reel.Fit(Math.Clamp((e.NewSize.Height - 440) / 1.16, 170, 330)); reel.Fit(279); Paint(Prefs.Read("#8A8A98")); Say(null); reel.Blank(list?.Contains("kind=music") == true); _ = Load();
     }
     void Paint(Color c)
     {
@@ -134,7 +134,7 @@ public sealed partial class FunView : UserControl, IScreen
         if (d.Guess.Count > 0) Card("Guess it", "A scene that slowly clears", d.Best, 0, () => MainWindow.Now.Play(() => new QuizView(false, d.Guess)), g => { var i = new Image { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; Paint(i, d.Scene, 26); g.Children.Add(i); });
         if (d.Songs) Card("Guess the song", "Name it while it plays", d.BestSong, 184, () => MainWindow.Now.Play(() => new QuizView(true, [])), g =>
         {
-            var disc = new Grid { Width = 190, Height = 190, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, -34, 0) }; Look.Record(disc, 190, Color.FromArgb(255, 255, 180, 84), Color.FromArgb(255, 24, 24, 30)); var img = new Image { Stretch = Stretch.UniformToFill }; Paint(img, d.Record, 140);
+            var disc = new Grid { Width = 190, Height = 190, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, -34, 0) }; Look.Record(disc, 190, Prefs.Lamp.Color, Color.FromArgb(255, 24, 24, 30)); var img = new Image { Stretch = Stretch.UniformToFill }; Paint(img, d.Record, 140);
             g.Children.Add(disc); g.Children.Add(new Grid { Width = 124, Height = 124, CornerRadius = new(6), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 60, 0), Children = { img } });
         });
         while (others.Children.Count > 1) others.Children.RemoveAt(1); foreach (var c in cards.Children.OfType<Button>()) others.Children.Add(Word(c));

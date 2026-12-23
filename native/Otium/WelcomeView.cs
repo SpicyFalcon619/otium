@@ -68,10 +68,10 @@ public sealed partial class WelcomeView : UserControl, IScreen
     {
         var picked = new HashSet<string>(); var tiles = new System.Collections.ObjectModel.ObservableCollection<Tile>();
         var go = Lead("Start", async () => { MainWindow.Now.Say(picked.Count > 0 ? "Looking for things like those. Your first suggestions get better in a minute." : "Welcome"); await Engine.Post("love", new Ask { Keys = [.. picked] }); await Engine.Post("profile", new Ask { Welcomed = true }); await MainWindow.Now.Refresh(); MainWindow.Now.Home(); });
-        var note = Words("Getting some titles"); var grid = new ItemsRepeater { ItemTemplate = Look.TileT, Layout = new UniformGridLayout { MinItemWidth = 156, MinItemHeight = 284, MinColumnSpacing = 18, MinRowSpacing = 18 }, VerticalCacheLength = 0.5 };
+        var note = Words("Getting some titles"); var frames = Waiting.Grid("tall"); var grid = new ItemsRepeater { ItemTemplate = Look.TileT, Layout = new UniformGridLayout { MinItemWidth = 156, MinItemHeight = 284, MinColumnSpacing = 18, MinRowSpacing = 18 }, VerticalCacheLength = 0.5 };
         grid.ElementPrepared += Look.Ready; grid.ElementClearing += Look.Gone;
         var all = new StackPanel { Spacing = 14, Margin = new(56, 76, 40, 60) }; all.Children.Add(Big("Choose a few you love")); all.Children.Add(Words("Suggestions start from these. Five or more works well."));
-        all.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new(0, 6, 0, 14), Children = { go, Look.Button("Back", "Act", Sites) } }); all.Children.Add(note); all.Children.Add(grid);
+        all.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new(0, 6, 0, 14), Children = { go, Look.Button("Back", "Act", Sites) } }); all.Children.Add(note); all.Children.Add(new Grid { Children = { frames, grid } }); frames.Show();
         stage.Child = new ScrollViewer { Content = all, IsTabStop = false };
         MainWindow.Now.Choose = t => { if (t.Key is not { } k) return; if (!picked.Remove(k)) picked.Add(k); t.Loved = picked.Contains(k); go.Content = picked.Count > 0 ? $"Start with {picked.Count}" : "Start"; };
         grid.ItemsSource = tiles;
@@ -84,7 +84,7 @@ public sealed partial class WelcomeView : UserControl, IScreen
                 var one = await Task.WhenAny(wait); wait.Remove(one);
                 if (await one is not { Error: null } l || !grid.IsLoaded && tiles.Count > 0) continue;
                 var good = l.Tiles.Where(t => t.Key is not null).ToList(); foreach (var t in good) t.Shape = t.Kind == "music" ? "square" : "tall";
-                note.Visibility = Visibility.Collapsed; foreach (var t in good.Take(14)) tiles.Add(t); rest.Add([.. good.Skip(14).Take(30)]);
+                note.Visibility = Visibility.Collapsed; frames.Done(); foreach (var t in good.Take(14)) tiles.Add(t); rest.Add([.. good.Skip(14).Take(30)]);
             }
             if (tiles.Count == 0) { note.Text = "Still looking. Check that you are online, or press Start to go on without."; await Task.Delay(3000); if (!IsLoaded) return; }
         }

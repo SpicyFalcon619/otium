@@ -259,11 +259,24 @@ def _music(genre, page):
     return [W.dz_card(t) for t in d.get("data") or []], bool(d.get("next"))
 
 
+PAGES: dict = {}                                          # pages of a catalogue that were just asked for: going back to a list does not ask again
+FRESH = 20 * 60
+
+
 def browse(kind, genre=None, sort="popular", decade=None, page=1, key=None):
     sort = sort if sort in SORTS else "popular"
+    ask = kind, genre, sort, decade, page, bool(key)
+    if (old := PAGES.get(ask)) and time.monotonic() - old[0] < FRESH:
+        return [dict(c) for c in old[1]], old[2]
     got, more = {"movie": lambda: _screen(kind, genre, sort, decade, page, key), "tv": lambda: _screen(kind, genre, sort, decade, page, key), "anime": lambda: _anilist(kind, genre, sort, decade, page),
                  "manga": lambda: _anilist(kind, genre, sort, decade, page), "game": lambda: _steam(genre, sort, page), "book": lambda: _books(genre, sort, decade, page), "music": lambda: _music(genre, page)}[kind]()
-    return [c for c in got if c and c.get("poster")], more
+    got = [c for c in got if c and c.get("poster")]
+    if got:
+        PAGES.pop(ask, None)
+        PAGES[ask] = time.monotonic(), got, more
+        while len(PAGES) > 40:
+            PAGES.pop(next(iter(PAGES)), None)
+    return [dict(c) for c in got], more
 
 
 # ------------------------------------------------------------------ what everyone is into: the same for all, whatever is in your library

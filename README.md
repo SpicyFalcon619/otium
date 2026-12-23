@@ -23,6 +23,8 @@ and your library is a folder on your own computer.
 
 - **One library.** Films, series, anime, games, manga, books and music. A title that is on three of your sites appears once, with each site's rating beside it.
 - **A real page for every title.** Seasons and episodes with pictures and scores, trailers, screenshots, posters, cast, reviews, where to watch, the rest of the series and what is like it.
+- **Notifications, if you want them.** Games given away, sales on your wishlist, new episodes, release days, new albums and more. Off until you switch them on, each kind by itself, quiet at night, never twice.
+- **What you did in a game.** Your Steam achievements with the day you got each, how close you are to the next, how rare they are, and what the game itself counted.
 - **Search that reaches everything.** Ten catalogues at once, for titles, people, artists and albums. Add anything, whether you have an account somewhere or not.
 - **Suggestions with a reason.** Picks from outside your library, based on what you rated, next to what is popular with everybody.
 - **Your other sites, up to date.** One page shows what each of them lacks, makes the file for Letterboxd and takes you through IMDb title by title.
@@ -128,7 +130,8 @@ Building needs Windows, Python 3.10 or newer, the .NET 10 SDK and the C++ build 
 | `native/Otium` | The window: WinUI 3 and C#, compiled ahead of time. It draws and asks, and stores nothing itself |
 | `tracker.py`, `scripts/` | The engine: Python, standard library only. The window starts it hidden and talks to it on `127.0.0.1:8765` |
 | `scripts/core.py`, `connectors.py`, `accounts.py` | Reading, merging and connecting accounts |
-| `scripts/catalog.py`, `lookup.py`, `episodes.py`, `people.py` | The public catalogues behind search and pages |
+| `scripts/notices.py` | What is worth telling you, and when |
+| `scripts/catalog.py`, `lookup.py`, `episodes.py`, `people.py`, `feats.py` | The public catalogues behind search and pages, and your progress in Steam games |
 | `scripts/shelves.py`, `pages.py`, `world.py` | What the screens show, and the suggestions |
 | `scripts/fun.py`, `covers.py`, `prefs.py` | The shuffle and the games, covers of your choice, and your settings |
 | `scripts/updates.py`, `native/Setup`, `native/pack.py` | Updates, the installer, and the script that builds it |

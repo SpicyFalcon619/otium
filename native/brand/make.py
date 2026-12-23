@@ -37,6 +37,7 @@ if __name__ == "__main__":
     ims = [draw(s, g) for s, g in sizes.items()]
     ims[-1].save(HERE.parent / "Otium" / "Assets" / "otium.ico", append_images=ims[:-1], sizes=[(s, s) for s in sizes])
     draw(1024).save(HERE / "otium-1024.png")
+    draw(128).save(HERE.parent / "Otium" / "Assets" / "otium.png", optimize=True)       # beside the messages Windows shows
     sheet = Image.new("RGB", (900, 300), "#F3F3F5")
     sheet.paste("#202026", (450, 0, 900, 300))
     for side in (0, 450):

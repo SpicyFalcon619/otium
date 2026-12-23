@@ -22,7 +22,7 @@ from core import DATA
 DIR = DATA / "cache" / "img"
 HOSTS = ("steamstatic.com", "scdn.co", "spotifycdn.com", "simkl.in", "anilist.co", "myanimelist.net", "image.tmdb.org", "wikimedia.org", "wikipedia.org", "akamaihd.net", "steampowered.com",
          "covers.openlibrary.org", "archive.org", "dzcdn.net", "mzstatic.com", "epicgames.com", "ytimg.com", "tvmaze.com", "kitsu.app", "kitsu.io", "crunchyroll.com", "gog-statics.com", "mangadex.org")
-AGENT = "Mozilla/5.0 (Otium/3.3)"
+AGENT = "Mozilla/5.0 (Otium/3.4)"
 PLAIN = AGENT[13:-1] + " (desktop app)"           # MangaDex asks whatever is not a browser not to begin like one, and shows it a bot test otherwise
 ONE = {h: threading.Lock() for h in ("upload.wikimedia.org", "thumb.wikimedia.org")}     # these turn away whoever fetches several pictures at once
 LOCKS: dict = {}

@@ -9,8 +9,9 @@ namespace Otium;
 public static class Engine
 {
     public static readonly int Port = int.TryParse(Place.Port, out var p) ? p : 8765;
-    static readonly HttpClient Http = new(new SocketsHttpHandler { UseProxy = false, MaxConnectionsPerServer = 20, PooledConnectionIdleTimeout = TimeSpan.FromSeconds(20) })
-    { BaseAddress = new Uri($"http://127.0.0.1:{Port}/"), Timeout = TimeSpan.FromSeconds(90), DefaultRequestHeaders = { ConnectionClose = true } };
+    static readonly HttpClient Http = Client(90), Slow = Client(300);
+    static HttpClient Client(int seconds) => new(new SocketsHttpHandler { UseProxy = false, MaxConnectionsPerServer = 20, PooledConnectionIdleTimeout = TimeSpan.FromSeconds(20) })
+    { BaseAddress = new Uri($"http://127.0.0.1:{Port}/"), Timeout = TimeSpan.FromSeconds(seconds), DefaultRequestHeaders = { ConnectionClose = true } };
 
     public static async Task<string?> Start()
     {
@@ -77,15 +78,17 @@ public static class Engine
         catch { return null; }
     }
 
-    public static async Task<Answer?> Post(string path, Ask body)
+    public static Task<Answer?> Post(string path, Ask body) => Post(path, body, Wire.Default.Answer);
+    /// `patient`: a question that has the engine ask a dozen sites first.
+    public static async Task<T?> Post<T>(string path, Ask body, JsonTypeInfo<T> type, bool patient = false) where T : class
     {
         try
         {
             using var c = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(body, Wire.Default.Ask));
             c.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-            using var r = await Http.PostAsync("api/" + path, c);
+            using var r = await (patient ? Slow : Http).PostAsync("api/" + path, c);
             using var s = await r.Content.ReadAsStreamAsync();
-            return await JsonSerializer.DeserializeAsync(s, Wire.Default.Answer);
+            return await JsonSerializer.DeserializeAsync(s, type);
         }
         catch { return null; }
     }

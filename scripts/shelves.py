@@ -14,7 +14,7 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date
+from datetime import date, datetime, timezone
 
 import art
 import catalog
@@ -311,8 +311,9 @@ class Page:
         return [from_card(c, sub=f"After {c['after']}") for c in self.radar.get("unfinished") or [] if c.get("after") and c["medium"] in kinds and c.get("key") not in self.no]
 
     def free(self):
-        return [_clean({"key": "free-" + f["title"], "kind": "game", "title": f["title"], "sub": "Free now" if f["when"] == "now" else "Free from " + _when(f["from"][:10]).replace("Today", "today").replace("Tomorrow", "tomorrow"),
-                        "poster": f.get("poster"), "wide": f.get("wide"), "link": f.get("url")}) for f in self.radar.get("free") or [] if "free-" + f["title"] not in self.no]
+        now = datetime.now(timezone.utc).isoformat()
+        return [_clean({"key": "free-" + f["title"], "kind": "game", "title": f["title"], "sub": "Free now" if f["when"] == "now" or f["from"] <= now else "Free from " + _when(f["from"][:10]).replace("Today", "today").replace("Tomorrow", "tomorrow"),
+                        "poster": f.get("poster"), "wide": f.get("wide"), "link": f.get("url")}) for f in self.radar.get("free") or [] if "free-" + f["title"] not in self.no and f["until"] > now and not f.get("extra")]
 
     def deals(self):
         return [_clean({"id": d["id"], "kind": "game", "title": d["title"], "sub": f"{d['off']}% off, {d['price']}", "poster": from_item(self.by_id[d["id"]]).get("poster") if d["id"] in self.by_id else d.get("poster")}) for d in self.radar.get("deals") or []]

@@ -16,8 +16,8 @@ public sealed partial class TitleView : UserControl, IScreen
     readonly StackPanel left = new() { Spacing = 30 }, right = new() { Spacing = 28 }, footLeft = new() { Spacing = 28 }, footRight = new() { Spacing = 28 }, songs = new() { Margin = new(56, 6, 56, 34), Visibility = Visibility.Collapsed }, reviews = new() { Margin = new(0, 0, 0, 34), Visibility = Visibility.Collapsed };
     readonly ItemsRepeater early = new() { ItemTemplate = Look.RowT, VerticalCacheLength = 0.5, Layout = new Shelving() }, rows = new() { ItemTemplate = Look.RowT, VerticalCacheLength = 0.5, Layout = new Shelving() }, late = new() { ItemTemplate = Look.RowT, VerticalCacheLength = 0.5, Layout = new Shelving() };
     readonly TextBlock message = new() { FontSize = 16, Opacity = 0.75, Margin = new(56, 0, 56, 40), TextWrapping = TextWrapping.Wrap };
-    readonly EpisodesView eps;
-    string? id, key; TitleData? data; readonly ObservableCollection<Row> first = [], people = [], near = []; bool asleep, asked, met; double wasAt;
+    readonly EpisodesView eps; readonly FeatsView feats = new(); readonly Waiting wait;
+    string? id, key; TitleData? data; readonly ObservableCollection<Row> first = [], people = [], near = []; bool asleep, asked, counted, met; double wasAt;
     readonly string? hear; readonly Tile from;          // the cover this page was opened from
     public Color Ground => hero.Ground;
     public Color Scrim => hero.Scrim;
@@ -35,7 +35,7 @@ public sealed partial class TitleView : UserControl, IScreen
     {
         (id, key, hear, from) = (t.Id, t.Key, t.Hear, t); eps = new(() => data, (a, say) => Do(a, say), () => hero.Tone);
         two.Children.Add(left); two.Children.Add(right); Grid.SetColumn(right, 1); foot.Children.Add(footLeft); foot.Children.Add(footRight); Grid.SetColumn(footRight, 1);
-        var page = new StackPanel(); foreach (var x in new UIElement[] { hero, Look.Under(), songs, eps, early, two, rows, reviews, late, foot, message }) page.Children.Add(x);
+        var page = new StackPanel(); foreach (var x in new UIElement[] { hero, Look.Under(), songs, eps, feats, early, two, rows, reviews, late, foot, message, wait = t.Kind is "person" or "album" || t.Shape == "round" ? Waiting.Page("tall", "tall") : Waiting.Page("round", "tall") }) page.Children.Add(x);
         foreach (var r in new[] { early, rows, late }) r.ElementPrepared += Look.RowReady;
         early.ItemsSource = first; rows.ItemsSource = people; late.ItemsSource = near;
         page.BringIntoViewRequested += (_, e) => { if (moving) e.Handled = true; }; scroll.Content = page; root.Children.Add(scroll); Content = root;
@@ -45,14 +45,14 @@ public sealed partial class TitleView : UserControl, IScreen
             hero.Fit(e.NewSize.Height); if (narrow != (narrow = e.NewSize.Width < 980)) Sides();
         };
         hero.Painted += () => { root.Background = new SolidColorBrush(hero.Ground); if (data is not null) own?.Show(data); Moved?.Invoke(); };
-        Look.Hold(scroll); foreach (var part in new UIElement[] { songs, eps, reviews, foot }) part.CanBeScrollAnchor = true;
+        Look.Hold(scroll); foreach (var part in new UIElement[] { songs, eps, feats, reviews, foot }) part.CanBeScrollAnchor = true; feats.Came += () => { if (!asleep && data is { } d) Shelves(d); };
         var small = t.Shape is "wide" or "thumb" or "chip" ? null : t.Picture; var shape = t.Shape;
         Loaded += (_, _) => { if (arrived) return; arrived = true; hero.Follow(scroll); hero.Start(small); UpdateLayout(); if (!hero.Land(shape)) Motion.Give("cover", null); };
         Loaded += (_, _) => Sound.Changed += Heard; Unloaded += (_, _) => Sound.Changed -= Heard;
         _ = hero.Show(new Tile { Title = t.Title, Meta = t.Meta ?? t.Sub, Back = t.Back ?? (t.Shape is "wide" or "thumb" ? t.Wide : null), Poster = t.Poster });
         _ = Load();
     }
-    bool arrived, narrow;
+    bool arrived, narrow; readonly long born = Environment.TickCount64;      // the key that opened the page, still held down, must not start the game
     /// Two columns when there is room and something for both of them.
     void Sides()
     {
@@ -78,9 +78,9 @@ public sealed partial class TitleView : UserControl, IScreen
         if (quick is { Error: null, Wait: false }) await Fill(quick);
         if (quick is null or { Loading: true } or { Wait: true })
         {
-            message.Text = "Getting the details";
+            message.Text = "Getting the details"; if (data is not null) wait.Form("tall"); wait.Show();
             var full = await Read(true);
-            message.Text = "";
+            message.Text = ""; wait.Done();
             if (full is { Error: null, Wait: false }) await Fill(full); else if (data is null) message.Text = full?.Error ?? "This title could not be read just now. Check your connection and try again.";
         }
     }
@@ -116,6 +116,7 @@ public sealed partial class TitleView : UserControl, IScreen
         hero.Scores(d.Scores); hero.Change = Person ? null : Dress; if (d.Kind is "music" or "album") hero.Record(hero.Accent); Heard();
         Hold(() => { Top(d); Left(d); Right(d); Foot(d); Sides(); Reviews(d); Songs(d); });
         if (d.HasEpisodes && !asked && d.Key is { } k) { asked = true; _ = eps.Load(k); }
+        if (d.HasFeats && !counted && id is { } mine) { counted = true; _ = feats.Load(mine); }
         Shelves(d);
         if (!met && !d.Loading && d.Cast.Count > 2 && d.Kind is "movie" or "tv" or "anime" && d.Key is { } who) { met = true; _ = Known(who); }
         if (!more && !d.Loading && !Person && d.Kind is not ("music" or "learning") && d.Key is { } of) { more = true; _ = Also(of); }
@@ -129,7 +130,7 @@ public sealed partial class TitleView : UserControl, IScreen
         if (d.Videos.Count > 0) see.Add(new Row { Title = game ? "Trailers and gameplay" : "Trailers and clips", Hint = $"{d.Videos.Count}", Shape = "video", Tiles = d.Videos }.Ready(t => Theatre.Open(d.Videos, t)));
         void Pictures(string title, string shape, List<Tile> all) { for (var i = 0; i < all.Count; i++) if (all[i].Title == "") all[i].Title = $"{title}, {i + 1} of {all.Count}"; if (all.Count > 0) pictures.Add(new Row { Title = title, Hint = all.Count > 1 ? $"{all.Count}" : "", Shape = shape, Tiles = all }.Ready(t => Viewer.Open(all, t, d.Title, Person ? null : new Tile { Id = id, Key = key, Kind = d.Kind, Title = d.Title }))); }
         Pictures(game ? "Screenshots" : "Pictures", "shot", d.Shots); Pictures(d.PostersTitle, "sheet", d.Posters);
-        if (d.Badges.Count > 0) pictures.Add(new Row { Title = "Achievements", Shape = "badge", Tiles = d.Badges }.Ready(_ => { }));
+        if (d.Badges.Count > 0 && !feats.Has) pictures.Add(new Row { Title = "Achievements", Shape = "badge", Tiles = d.Badges }.Ready(_ => { }));
         if (d.Cast.Count > 0) cast.Add(new Row { Title = d.CastTitle, Shape = "round", Tiles = d.Cast }.Ready());
         if (known is not null) cast.Add(known);
         if (d.Makers.Count > 0) cast.Add(new Row { Title = "Made by", Shape = "round", Tiles = d.Makers }.Ready());
@@ -162,7 +163,7 @@ public sealed partial class TitleView : UserControl, IScreen
             if (all.Count == 0) return;
             songs.Children.Add(new TextBlock { Text = head, Style = Look.Of("Head"), Margin = new(0, songs.Children.Count > 0 ? 28 : 0, 0, 10) }); var box = new StackPanel { MaxWidth = 900, HorizontalAlignment = HorizontalAlignment.Stretch }; box.HorizontalAlignment = HorizontalAlignment.Left; songs.Children.Add(box); songs.SizeChanged += (_, e) => box.Width = Math.Min(900, e.NewSize.Width);
             const int few = 12; foreach (var t in all.Take(few)) box.Children.Add(Song(t));
-            if (all.Count > few) { Button b = null!; b = Look.Button($"Show all {all.Count}", "Small", () => { box.Children.Remove(b); var more = all.Skip(few).Select(Song).ToList(); foreach (var m in more) box.Children.Add(m); Motion.Cascade(more, 0, 14, 22); Heard(); }); b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new(0, 12, 0, 0); box.Children.Add(b); }
+            if (all.Count > few) { Button b = null!; b = Look.Button($"Show all {all.Count}", "Small", () => Look.Grow(box, () => { box.Children.Remove(b); var more = all.Skip(few).Select(Song).ToList(); foreach (var m in more) box.Children.Add(m); Motion.Cascade(more, 0, 14, 22); Heard(); })); b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new(0, 12, 0, 0); box.Children.Add(b); }
             Motion.Cascade(box.Children, 0, 16, 28);
         }
         List(d.SongsTitle ?? "Songs", d.Songs); List(d.TopTitle ?? "Most played", d.Top); Heard();
@@ -221,7 +222,7 @@ public sealed partial class TitleView : UserControl, IScreen
         var (game, music, read) = (d.Kind == "game", d.Kind == "music", d.Kind is "book" or "manga"); var h = hear ?? d.Hear ?? d.Songs.FirstOrDefault()?.Hear; var listens = h is null ? null : new Deed("hear", Sound.Now == h ? "Stop" : "Hear 30 seconds", () => Sound.Toggle(h));
         var site = d.Url is not null && Uri.TryCreate(d.Url, UriKind.Absolute, out var u) ? new Deed("site", Apps.For(u) is { } app ? "Open in " + app.Name : "Open on " + Site(u.Host), () => Look.Browse(d.Url)) : null;
         if (Person) { if (listens is not null) yield return listens; if (site is not null) yield return site; yield break; }
-        if (d.Play is not null) yield return new("play", "Play", () => { Look.Browse(d.Play); MainWindow.Now.Say($"{(d.Play.StartsWith("steam") ? "Steam" : "Epic Games")} is starting {d.Title}"); }, true);
+        if (d.Play is not null) yield return new("play", "Play", () => { if (Environment.TickCount64 - born < 1000) return; Look.Browse(d.Play); MainWindow.Now.Say($"{(d.Play.StartsWith("steam") ? "Steam" : "Epic Games")} is starting {d.Title}"); }, true);
         if (d.Mine && d.Unit is not null && d.Status is "in_progress" or "planned" or "paused" && d.Unit is not null && (d.Total == 0 || d.Done < d.Total)) yield return new("step", d.Unit == "chapters" ? $"I read chapter {d.Done + 1}" : $"I watched episode {d.Done + 1}", () => Do(new Ask { Op = "step" }), true);
         else if (d.Mine && d.Status == "planned" && !game && !music) yield return new("done", read ? "I read it" : "I watched it", () => Do(new Ask { Op = "set", Status = "completed" }, "Marked as finished"), true);
         else if (!d.Mine) yield return new("add", music ? "Save it" : game ? "Add to wishlist" : "Add to plan", () => Do(new Ask { Op = "add" }), true);
@@ -288,7 +289,7 @@ public sealed partial class TitleView : UserControl, IScreen
     OwnView? own; StackPanel? about, story; string told = "";
     void Left(TitleData d)
     {
-        if (d.Statuses.Count > 1) { own ??= new(d, Do, () => hero.Tone); own.Show(d); }
+        if (d.Statuses.Count > 1) { own ??= new(d, Do, () => Prefs.Accent); own.Show(d); }
         var tells = string.Join('|', d.Genres.Select(g => g.Label).Concat([d.Text, d.Themes, d.Story]));
         if (tells != told)
         {
@@ -312,7 +313,7 @@ public sealed partial class TitleView : UserControl, IScreen
         var t = new TextBlock { Text = text, FontSize = 15.5, LineHeight = 25, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.WordEllipsis, MaxLines = opened.Contains(text) ? 0 : lines, Opacity = 0.9, IsTextSelectionEnabled = true }; var p = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left, Spacing = 8, Children = { t } };
         var b = Look.Button(opened.Contains(text) ? "Show less" : "Read more", "Small", () => { }); b.HorizontalAlignment = HorizontalAlignment.Left; b.Visibility = opened.Contains(text) ? Visibility.Visible : Visibility.Collapsed; p.Children.Add(b);
         t.IsTextTrimmedChanged += (_, _) => { if (t.IsTextTrimmed) b.Visibility = Visibility.Visible; };
-        b.Click += (_, _) => { if (opened.Add(text)) { t.MaxLines = 0; b.Content = "Show less"; Motion.FadeIn(t); } else { opened.Remove(text); t.MaxLines = lines; b.Content = "Read more"; } }; return p;
+        b.Click += (_, _) => Look.Grow(b, () => { if (opened.Add(text)) { t.MaxLines = 0; b.Content = "Show less"; Motion.FadeIn(t); } else { opened.Remove(text); t.MaxLines = lines; b.Content = "Read more"; } }); return p;
     }
     void Foot(TitleData d)
     {
@@ -324,7 +325,7 @@ public sealed partial class TitleView : UserControl, IScreen
             {
                 var g = new Grid { ColumnSpacing = 12 }; g.ColumnDefinitions.Add(new() { Width = new(22) }); g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); g.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
                 var there = p.State == "there";
-                g.Children.Add(new FontIcon { Glyph = there ? "\uE73E" : p.State == "failed" ? "\uE783" : p.State == "sending" ? "\uE895" : p.State == "waiting" ? "\uE823" : "\uE710", FontSize = 14, Opacity = there ? 1 : 0.65, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 4, 0, 0), Foreground = there ? new SolidColorBrush(hero.Tone) : Look.Ink(0xFF) });
+                g.Children.Add(new FontIcon { Glyph = there ? "\uE73E" : p.State == "failed" ? "\uE783" : p.State == "sending" ? "\uE895" : p.State == "waiting" ? "\uE823" : "\uE710", FontSize = 14, Opacity = there ? 1 : 0.65, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 4, 0, 0), Foreground = there ? Prefs.Brush : Look.Ink(0xFF) });
                 var words = new StackPanel(); words.Children.Add(new TextBlock { Text = p.Site, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold }); words.Children.Add(new TextBlock { Text = p.Text, Style = Look.Of("Soft"), FontSize = 13 }); Grid.SetColumn(words, 1); g.Children.Add(words);
                 if (p.Button is not null) { var b = Look.Button(p.Button, "Small", () => Place(p)); b.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(b, 2); g.Children.Add(b); }
                 list.Children.Add(g);
@@ -420,11 +421,11 @@ public sealed partial class TitleView : UserControl, IScreen
     }
     bool landing; int holds;
     public void Land() { if (hero.Buttons.FirstOrDefault() is Control c) c.Focus(FocusState.Programmatic); else landing = true; }
-    public void Sleep() { if (asleep) return; asleep = true; wasAt = scroll.VerticalOffset; Sound.Stop(); hero.Sleep(); eps.Sleep(); early.ItemsSource = rows.ItemsSource = late.ItemsSource = null; }
+    public void Sleep() { if (asleep) return; asleep = true; wasAt = scroll.VerticalOffset; Sound.Stop(); hero.Sleep(); eps.Sleep(); feats.Sleep(); early.ItemsSource = rows.ItemsSource = late.ItemsSource = null; }
     public async void Wake()
     {
         if (!asleep) return;
-        asleep = false; if (data is { } was) Shelves(was); early.ItemsSource = first; rows.ItemsSource = people; late.ItemsSource = near; eps.Wake(); UpdateLayout(); scroll.ChangeView(null, wasAt, null, true); await hero.Wake(null);
+        asleep = false; if (data is { } was) Shelves(was); early.ItemsSource = first; rows.ItemsSource = people; late.ItemsSource = near; eps.Wake(); feats.Wake(); UpdateLayout(); scroll.ChangeView(null, wasAt, null, true); await hero.Wake(null);
         if (data is { } d) { Hold(() => { Left(d); Right(d); Foot(d); Sides(); }); Shelves(d); }
     }
 }

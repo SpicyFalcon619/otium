@@ -2,7 +2,7 @@
 
   events      the next episodes of series and anime you follow, plus films and games on the way that fit your taste
   unfinished  the next film of a set, or the next season of an anime, that you finished but never went on with
-  free        games that cost nothing right now (Epic's weekly giveaway) and games on your list that are on sale
+  free        games that cost nothing right now (given away by Epic Games or on Steam) and games on your list that are on sale
 """
 from __future__ import annotations
 
@@ -131,6 +131,30 @@ def coming(lib, have, t, key):
     return out
 
 
+GIFTS = "https://store.steampowered.com/search/results/?maxprice=free&specials=1&infinite=1&count=50"
+
+
+def _utc(stamp):
+    return datetime.fromtimestamp(int(stamp), timezone.utc).isoformat() if stamp else None
+
+
+def steam_gifts(lib, have):
+    """What Steam gives away to keep for a while: whole games, and extras for games you have. Not what is always free."""
+    ids = dict.fromkeys(re.findall(r'data-ds-appid="(\d+)"', W._get(GIFTS).get("results_html") or ""))
+    mine, out = {str(i["ids"]["steam"]): i for i in lib["items"] if i["medium"] == "game" and i["ids"].get("steam") and i["status"] != "planned"}, []
+    for x in W.steam_items(ids) if ids else []:
+        offer = x.get("best_purchase_option") or {}
+        if not offer.get("is_free_to_keep") or not offer.get("free_to_keep_ends"):
+            continue
+        of = mine.get(str((x.get("related_items") or {}).get("parent_appid") or ""))
+        c = W.steam_card({**x, "type": 0})
+        if not c or x.get("type") != 0 and not of:
+            continue
+        out.append({"title": c["title"], "when": "now", "from": now_iso(), "until": _utc(offer["free_to_keep_ends"]), "store": "Steam", "overview": c.get("overview"), "poster": c["poster"], "wide": c["bd"] or c["alt_poster"],
+                    "mystery": False, "url": c["url"], "have": have.find(c), "extra": of["title"] if x.get("type") != 0 else None})
+    return out
+
+
 def free_games(lib, have):
     now, out = datetime.now(timezone.utc), []
     els = (((W._get(EPIC).get("data") or {}).get("Catalog") or {}).get("searchStore") or {}).get("elements") or []
@@ -147,6 +171,10 @@ def free_games(lib, have):
                             "poster": art.get("OfferImageTall") or art.get("Thumbnail"), "wide": art.get("OfferImageWide"), "mystery": "mystery game" in e["title"].lower(),
                             "url": f"https://store.epicgames.com/en-US/p/{slug}" if slug and "mystery" not in e["title"].lower() else "https://store.epicgames.com/en-US/free-games",
                             "have": have.find({"medium": "game", "title": e["title"], "ids": {}})})
+    try:
+        out += steam_gifts(lib, have)
+    except (RuntimeError, ValueError, OSError) as e:
+        W.STATE["errors"]["steam gifts"] = str(e)[:80]
     want = [i for i in lib["items"] if i["medium"] == "game" and i["status"] == "planned" and i["ids"].get("steam")]
     deals = []
     if want:
@@ -155,7 +183,8 @@ def free_games(lib, have):
             c = W.steam_card(x)
             if c and c.get("off"):
                 it = by[c["ids"]["steam"]]
-                deals.append({"id": it["id"], "title": it["title"], "off": c["off"], "price": c.get("price"), "url": c["url"], "poster": it.get("poster") or c["poster"]})
+                deals.append({"id": it["id"], "title": it["title"], "off": c["off"], "price": c.get("price"), "url": c["url"], "poster": it.get("poster") or c["poster"],
+                              "until": _utc(max((o.get("discount_end_date") or 0 for o in (x.get("best_purchase_option") or {}).get("active_discounts") or []), default=0))})
     return out, sorted(deals, key=lambda d: -d["off"])
 
 
@@ -167,7 +196,7 @@ def build(say=lambda s: None):
         lib, old = load_json(LIBRARY, {}) or {"items": []}, load_json(FILE, {}) or {}
         key = (load_config().get("tmdb") or {}).get("api_key")
         have, t = W.Have(lib), W.taste(lib)
-        out = {"built": now_iso(), "at": time.time(), "events": [], "unfinished": [], "free": old.get("free", []), "deals": old.get("deals", []), "aired": old.get("aired", {}), "failed": []}
+        out = {"built": now_iso(), "at": time.time(), "free_at": old.get("free_at", 0), "events": [], "unfinished": [], "free": old.get("free", []), "deals": old.get("deals", []), "aired": old.get("aired", {}), "failed": []}
         steps = {"series": lambda: series(lib, key) if key else [], "anime": lambda: anime(lib, have), "sets": lambda: film_sets(lib, have, key) if key else ([], []),
                  "coming": lambda: coming(lib, have, t, key), "free": lambda: free_games(lib, have)}
         got = {}
@@ -184,14 +213,18 @@ def build(say=lambda s: None):
         for r in got.get("series") or []:
             out["aired"][r["id"]] = {"n": r["aired"], "ended": r["ended"]}
             if r.get("event"):
-                out["events"].append(r["event"])
+                out["events"].append({**r["event"], "of": "series"})
         for part in ("anime", "sets"):
             ev, nx = got.get(part) or ([], [])
-            out["events"] += ev
-            out["unfinished"] += nx
-        out["events"] += got.get("coming") or []
+            out["events"] += [{**e, "of": part} for e in ev]
+            out["unfinished"] += [{**c, "of": part} for c in nx]
+        out["events"] += [{**e, "of": "coming"} for e in got.get("coming") or []]
+        for k in ("events", "unfinished"):           # a site that is out of reach does not empty the calendar
+            out[k] += [e for e in old.get(k) or [] if e.get("of") in out["failed"] and (k != "events" or e["date"] >= date.today().isoformat())]
+        if out["failed"]:
+            out["at"] -= 11 * 3600                  # and is asked again in an hour
         if got.get("free"):
-            out["free"], out["deals"] = got["free"]
+            (out["free"], out["deals"]), out["free_at"] = got["free"], time.time()
         seen, uniq = set(), []
         for e in sorted(out["events"], key=lambda e: (e["date"], not e["yours"])):
             k = (e.get("id") or e["card"]["key"])
@@ -212,6 +245,18 @@ def build(say=lambda s: None):
         return out
     finally:
         STATE["running"] = False
+
+
+def fresh_free(lib, every=3 * 3600):
+    """What is given away changes at an hour of its own, not twice a day: asked again every three hours, and as soon as the next gift begins."""
+    d, now = load_json(FILE, {}) or {}, datetime.now(timezone.utc).isoformat()
+    begun = any(f["when"] == "next" and f["from"] <= now for f in d.get("free") or [])
+    if STATE["running"] or time.time() - d.get("free_at", 0) < (600 if begun else every):
+        return
+    free, deals = free_games(lib, W.Have(lib))
+    d = load_json(FILE, {}) or {}
+    if d:
+        save_json(FILE, {**d, "free": free, "deals": deals, "free_at": time.time()})
 
 
 def stale():

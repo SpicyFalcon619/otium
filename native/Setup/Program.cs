@@ -204,10 +204,17 @@ static unsafe class Program
         CloseApp(home); Clear(home); Clear(home + ".new"); Clear(home + ".old");
         foreach (var at in new[] { StartMenu, Desktop }) File.Delete(Path.Combine(at, Name + ".lnk"));
         if (library && Directory.Exists(Library)) Directory.Delete(Library, true);
-        if (!Test) Registry.CurrentUser.DeleteSubKeyTree(Key, false);
+        if (!Test) { Registry.CurrentUser.DeleteSubKeyTree(Key, false); Unnotice(); }
         MoveFileExW(Me, null, 4);                       // Windows clears this copy at the next start
         if (!quiet) Box.Tell(Name, $"{Name} is removed", library ? "Your library on this PC is deleted too." : "Your library is still here if you install it again.", false);
         return 0;
+    }
+    /// What the app told Windows when its notifications were switched on (native/Otium/Tell.cs).
+    static void Unnotice()
+    {
+        foreach (var k in new[] { @"Software\Classes\AppUserModelId\SpicyFalcon619.Otium", @"Software\Classes\otium" }) Registry.CurrentUser.DeleteSubKeyTree(k, false);
+        var s = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe")) { UseShellExecute = false, CreateNoWindow = true }; foreach (var w in new[] { "/Delete", "/TN", "Otium news", "/F" }) s.ArgumentList.Add(w);
+        try { using var p = Process.Start(s); p?.WaitForExit(5000); } catch (System.ComponentModel.Win32Exception) { }
     }
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int MoveFileExW(string from, string? to, int how);
 }

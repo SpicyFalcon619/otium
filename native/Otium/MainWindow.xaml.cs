@@ -25,7 +25,7 @@ public sealed partial class MainWindow : Window
     readonly Stack<(UserControl View, WeakReference<Control>? Focus, Tile? From, Func<UserControl> Make)> past = new();
     UserControl? view; Func<UserControl> make = null!; string mode = ""; bool asleep;       // how the screen in front is made, should it have to be made anew
     // The bar's own colours. They change with the theme, and in the light theme also while a picture lies under the bar.
-    readonly SolidColorBrush ink = new(Microsoft.UI.Colors.White), paper = new(Prefs.Dark), veil = new(Color.FromArgb(0x1F, 255, 255, 255)), ground = new(Prefs.Dark); bool? night;
+    readonly SolidColorBrush ink = new(Microsoft.UI.Colors.White), glow = new(Prefs.Lamp.Color), onGlow = new(Prefs.Dark), veil = new(Color.FromArgb(0x1F, 255, 255, 255)), ground = new(Prefs.Dark); bool? night;
     readonly Face face = new(32); readonly Border dot = new() { Width = 11, Height = 11, CornerRadius = new(5.5), Background = Prefs.Brush, BorderThickness = new(2), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, -2, -2, 0), Visibility = Visibility.Collapsed };
     readonly Microsoft.UI.Xaml.Shapes.Ellipse ring = new() { Width = 38, Height = 38, Margin = new(-3), StrokeThickness = 2, Visibility = Visibility.Collapsed };
     readonly TextBlock word = Look.Caps("Otium", 25); readonly InputNonClientPointerSource edges;
@@ -80,7 +80,7 @@ public sealed partial class MainWindow : Window
 #if DEBUG
         if (Environment.GetEnvironmentVariable("EH_AUDIT") is { } where) { Home(); await Tour(where); return; }
 #endif
-        Home(); Updates.Begin(); _ = Watch(false); _ = Attention();
+        Home(); Updates.Begin(); _ = Watch(false); _ = Attention(); Tell.Begin();
     }
     public async Task Refresh()
     {
@@ -119,8 +119,8 @@ public sealed partial class MainWindow : Window
         else if (Bar.Visibility == Visibility.Visible) foreach (var e in new FrameworkElement[] { BackButton, Brand, Tabs, Tools }) Cut(e);
         edges.SetRegionRects(NonClientRegionKind.Passthrough, [.. holes]);
     }
-    /// A dot on your picture: an account needs a look, or a new version waits.
-    public async Task Attention() { if (await Engine.Get("state?full=1", Wire.Default.AppState) is { } s) (State.Bad, State.Todo) = (s.Bad, s.Todo); Look.Show(dot, State.Bad > 0 || Updates.Now is { State: "ready" or "found" }); }
+    /// A dot on your picture: there is news, an account needs a look, or a new version waits.
+    public async Task Attention() { if (await Engine.Get("state?full=1", Wire.Default.AppState) is { } s) (State.Bad, State.Todo, State.News) = (s.Bad, s.Todo, s.News); Look.Show(dot, State.Bad > 0 || State.News > 0 || Updates.Now is { State: "ready" or "found" }); }
     void OnProfile(object sender, RoutedEventArgs e)
     {
         var fly = new Flyout { FlyoutPresenterStyle = new Style(typeof(FlyoutPresenter)) { BasedOn = Look.Of("Sheet"), Setters = { new Setter(FrameworkElement.RequestedThemeProperty, Prefs.Theme) } }, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight }; var list = new StackPanel { Spacing = 2, XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled };
@@ -134,14 +134,22 @@ public sealed partial class MainWindow : Window
         var me = new Button { Style = Look.Of("Item"), Height = 68, Padding = new(10, 0, 10, 0), Content = head }; Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(me, "Your profile"); me.Click += (_, _) => { fly.Hide(); Profile(); }; list.Children.Add(me);
         list.Children.Add(new Border { Height = 1, Background = Look.Ink(0x1C), Margin = new(10, 6, 10, 6) });
         if (Updates.Now is { State: "ready" } u) One("\uE896", u.Stuck != "" ? $"Install version {u.Version}" : $"Restart for version {u.Version}", null, () => _ = u.Stuck != "" ? Updates.ByHand() : Updates.Restart());
-        One("\uE77B", "Your profile", null, Profile); One("\uE713", "Settings", null, () => Settings("look")); One("\uE71B", "Accounts", State.Bad > 0 ? State.Bad == 1 ? "1 needs a look" : $"{State.Bad} need a look" : null, Accounts);
+        One("\uE77B", "Your profile", null, Profile); var news = One("\uEA8F", "Notifications", New(), Notices); string? New() => State.News > 0 ? $"{State.News:N0} new" : null; One("\uE713", "Settings", null, () => Settings("look")); One("\uE71B", "Accounts", State.Bad > 0 ? State.Bad == 1 ? "1 needs a look" : $"{State.Bad} need a look" : null, Accounts);
         var sites = One("\uE895", "Update my sites", Left(), Sites); string? Left() => State.Todo > 0 ? $"{State.Todo:N0} to do" : null;
-        _ = Count(); async Task Count() { await Attention(); if (sites.Content is Grid g && g.Children.Last() is TextBlock end) { end.Text = Left() ?? ""; Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(sites, Left() is { } n ? $"Update my sites, {n}" : "Update my sites"); } }
+        _ = Count(); async Task Count() { await Attention(); Say_(sites, "Update my sites", Left()); Say_(news, "Notifications", New()); }
+        static void Say_(Button b, string name, string? end) { if (b.Content is Grid g && g.Children.Last() is TextBlock t) { t.Text = end ?? ""; Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, end is null ? name : $"{name}, {end}"); } }
         list.RequestedTheme = Prefs.Theme; fly.Opened += (_, _) => { if (Motion.Up<FlyoutPresenter>(list) is { } p) p.RequestedTheme = Prefs.Theme; };      // the button it hangs on may stand on a dark picture
         fly.Content = list; fly.ShowAt(ProfileButton);
     }
     public void Sites() { if (view is not SitesView) Push(() => new SitesView()); }
     void Profile() { if (view is not ProfileView) Push(() => new ProfileView()); }
+    public void Notices() { if (view is NoticesView n) _ = n.Fresh(); else Push(() => new NoticesView()); }
+    /// Where a message leads.
+    public void Follow(NoticeWay to)
+    {
+        if (to.Id is not null || to.Key is not null) Page(new Tile { Id = to.Id, Key = to.Key, Kind = to.Kind ?? "", Title = to.Title, Poster = to.Poster, Wide = to.Wide });
+        else if (to.Url is not null) Look.Browse(to.Url); else if (to.Go == "profile") Profile(); else if (to.Go is { } part && Place(part) >= 0) Go(part);
+    }
     public void Settings(string part) { if (view is SettingsView s) s.Open(part); else { SettingsView.At = part; Push(() => new SettingsView(SettingsView.At)); } }
     public void Accounts() => Settings("accounts");
     public void Pictures(bool round) => Push(() => new PickView(round));
@@ -171,13 +179,13 @@ public sealed partial class MainWindow : Window
     async void After(UserControl last, Action then) { last.IsHitTestVisible = false; if (Look.Motion) await Task.Delay(330); last.IsHitTestVisible = true; if (view != last) then(); }
     void Mark()
     {
-        var own = view is ProfileView or SettingsView or SitesView or SearchView or PickView or CoverView;        // these belong to no section
+        var own = view is ProfileView or SettingsView or SitesView or NoticesView or SearchView or PickView or CoverView;        // these belong to no section
         foreach (RadioButton t in Tabs.Children) t.IsChecked = !own && (string)t.Tag == mode;
-        Look.Show(ring, view is ProfileView or SettingsView or SitesView or PickView); SearchButton.Background = view is SearchView ? ink : veil; SearchButton.Foreground = view is SearchView ? paper : ink;
+        Look.Show(ring, view is ProfileView or SettingsView or SitesView or NoticesView or PickView); SearchButton.Background = view is SearchView ? glow : veil; SearchButton.Foreground = view is SearchView ? onGlow : ink;
         Glide();
     }
 
-    // The white pill behind the tabs glides from one to the next.
+    // The pill behind the tabs, in your colour, glides from one to the next.
     CompositionRoundedRectangleGeometry? pill; CompositionColorBrush? pillInk; ShapeVisual? shape;
     void OnTabs(object sender, SizeChangedEventArgs e) { Glide(true); Arrange(); }
     void Glide(bool jump = false)
@@ -186,7 +194,7 @@ public sealed partial class MainWindow : Window
         if (pill is null)
         {
             var c = ElementCompositionPreview.GetElementVisual(Glow).Compositor; shape = c.CreateShapeVisual(); shape.RelativeSizeAdjustment = Vector2.One; pill = c.CreateRoundedRectangleGeometry(); pill.CornerRadius = new(16);
-            var s = c.CreateSpriteShape(pill); s.FillBrush = pillInk = c.CreateColorBrush(ink.Color); shape.Shapes.Add(s); ElementCompositionPreview.SetElementChildVisual(Glow, shape); jump = true;
+            var s = c.CreateSpriteShape(pill); s.FillBrush = pillInk = c.CreateColorBrush(glow.Color); shape.Shapes.Add(s); ElementCompositionPreview.SetElementChildVisual(Glow, shape); jump = true;
         }
         if (shape!.Opacity == 0) jump = true; shape.Opacity = t is null ? 0 : 1; if (t is null) return;
         var at = t.TransformToVisual(Tabs).TransformPoint(default); var (to, size) = (new Vector2((float)at.X, (float)at.Y), new Vector2((float)t.ActualWidth, (float)t.ActualHeight));
@@ -300,10 +308,12 @@ public sealed partial class MainWindow : Window
     void Suit(bool dark)
     {
         if (night == dark) return; night = dark; Bar.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light; byte v = dark ? (byte)255 : (byte)23;
-        ink.Color = Color.FromArgb(255, v, v, dark ? v : (byte)27); paper.Color = dark ? Prefs.Dark : Color.FromArgb(255, 255, 255, 255); veil.Color = dark ? Color.FromArgb(0x1F, 255, 255, 255) : Color.FromArgb(0x13, 20, 18, 26); ground.Color = dark ? Prefs.Dark : Prefs.Room; if (pillInk is not null) pillInk.Color = ink.Color;
+        ink.Color = Color.FromArgb(255, v, v, dark ? v : (byte)27); veil.Color = dark ? Color.FromArgb(0x1F, 255, 255, 255) : Color.FromArgb(0x13, 20, 18, 26); ground.Color = dark ? Prefs.Dark : Prefs.Room; Glows();
         var bar = AppWindow.TitleBar; bar.ButtonForegroundColor = bar.ButtonHoverForegroundColor = bar.ButtonPressedForegroundColor = ink.Color; bar.ButtonInactiveForegroundColor = dark ? Color.FromArgb(255, 160, 160, 168) : Color.FromArgb(255, 120, 120, 128);
         bar.ButtonHoverBackgroundColor = Color.FromArgb(48, v, v, v); bar.ButtonPressedBackgroundColor = Color.FromArgb(80, v, v, v);
     }
+    /// Your colour in the bar: behind the section you are in, and on the search while you are there.
+    public void Glows() { glow.Color = night == false ? Prefs.Accent : Prefs.Lamp.Color; if (pillInk is not null) pillInk.Color = glow.Color; }
     /// The theme, for everything that is not made anew with it.
     public void Dress() { Root.RequestedTheme = Prefs.Theme; if (view is null) { Root.Background = new SolidColorBrush(Prefs.Light ? Prefs.Room : Prefs.Dark); Suit(!Prefs.Light); } }
     /// Much of a screen is painted by hand, so another theme makes the one in front anew, where it stands; those behind it follow when you come back to them.

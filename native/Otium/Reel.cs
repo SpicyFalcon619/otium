@@ -56,10 +56,16 @@ public sealed partial class Reel : UserControl
         }
         AutomationProperties.SetName(middle, Now?.Title ?? "");
     }
+    /// Empty frames with a light in them, for as long as nobody knows what will stand there.
+    public void Blank(bool square)
+    {
+        this.square = square; Room(); Lay([.. Enumerable.Range(0, Side * 2 + 1).Select(_ => (new Tile(), (ImageSource?)null))], Side); middle.IsEnabled = false; var n = 0;
+        foreach (var c in all) { c.El.Background = null; var pane = new Border { Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x24, 255, 255, 255)) }; c.El.Children.Insert(0, pane); Waiting.Light(pane, n++, 0); }
+    }
     /// Shows these, at rest.
     public void Show(List<Tile> tiles, bool square, int here = Side - 1)
     {
-        this.square = square; Room(); Lay([.. tiles.Select(t => (t, (ImageSource?)null))], Math.Min(here, Math.Max(0, tiles.Count - 1))); _ = Pictures(turn, 0, Here); if (IsLoaded) Motion.FadeIn(this, 260);
+        middle.IsEnabled = true; this.square = square; Room(); Lay([.. tiles.Select(t => (t, (ImageSource?)null))], Math.Min(here, Math.Max(0, tiles.Count - 1))); _ = Pictures(turn, 0, Here); if (IsLoaded) Motion.FadeIn(this, 260);
     }
     async Task Pictures(int me, int from, int first)
     {
@@ -75,7 +81,7 @@ public sealed partial class Reel : UserControl
     /// Runs on through these and stops at one. True when it got there, false when something else came in between.
     public async Task<bool> Run(List<Tile> next, int stop, bool square)
     {
-        if (next.Count == 0) return false; var same = all.Count > 0 && this.square == square && !Running;
+        if (next.Count == 0) return false; middle.IsEnabled = true; var same = all.Count > 0 && this.square == square && !Running;
         if (!same) { this.square = square; Room(); }
         // What is on the screen stays there as the beginning of the new strip, so nothing jumps.
         var head = same ? all.Skip(Math.Max(0, Here - Side)).Take(Math.Min(Side, Here) + Side + 1).Select(c => (c.T, (ImageSource?)c.Img.Source)).ToList() : []; var from = same ? Math.Min(Side, Here) : 0;

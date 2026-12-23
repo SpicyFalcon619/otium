@@ -46,7 +46,7 @@ public sealed partial class SitesView : UserControl, IScreen
         foreach (var e in new UIElement[] { top, message, connect, senders, letterboxd, imdb, rows, new Border { Height = 40 } }) all.Children.Add(e); foreach (var e in new UIElement[] { connect, letterboxd, imdb }) Look.Show(e, false);
         rows.ItemsSource = lines; scroll.Content = all; Content = new Grid { Background = new SolidColorBrush(Ground), Children = { scroll } }; scroll.ViewChanged += (_, _) => Moved?.Invoke();
         SizeChanged += (_, e) => { var small = e.NewSize.Width < 900; (cover.Width, cover.Height) = small ? (112, 168) : (148, 222); Side(); };
-        poll.Tick += (_, _) => _ = Load(); Unloaded += (_, _) => poll.Stop(); _ = Load();
+        poll.Tick += (_, _) => _ = Load(true); Unloaded += (_, _) => poll.Stop(); _ = Load();
     }
     /// The site's name, how old the list is that was compared, and the way to a newer one.
     static UIElement Title(string site, TextBlock of)
@@ -62,15 +62,17 @@ public sealed partial class SitesView : UserControl, IScreen
         for (var i = 0; i < n; i++) { if (beside) parcels.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); else parcels.RowDefinitions.Add(new() { Height = GridLength.Auto }); var e = (FrameworkElement)parcels.Children[i]; Grid.SetColumn(e, beside ? i : 0); Grid.SetRow(e, beside ? 0 : i); }
     }
 
-    async Task Load()
+    async Task Load(bool again = false)
     {
         var me = ++asked; var d = await Engine.Get("outbox?show=" + show, Wire.Default.OutboxData); if (me != asked) return;
         if (d is not { Error: null }) { if (data is null) message.Text = "The app's engine did not answer. Close the app and open it again."; return; }
-        data = d; if (asleep) return; if (d.Show != "") show = d.Show;
+        data = d; if (asleep) return; if (d.Show != "") show = d.Show; if (d.Trying && IsLoaded) poll.Start(); else poll.Stop();
+        // Asked again every moment while something is being sent: what says the same stays, and so does the keyboard on it.
+        var stamp = System.Text.Json.JsonSerializer.Serialize(d, Wire.Default.OutboxData); if (again && stamp == drawn) return; drawn = stamp;
         var none = d.Sends.Count == 0 && !d.HasImdb && !d.HasLetterboxd; Look.Put(message, none ? "Connect IMDb, Letterboxd or Simkl, and this page keeps them up to date with what you do here." : null); Look.Show(connect, none);
         Senders(d); Parcels(d); Cards(d);
-        if (d.Trying && IsLoaded) poll.Start(); else poll.Stop();
     }
+    string drawn = "";
 
     /* ------------------------------------------------ the sites that take it by themselves */
     void Senders(OutboxData d)

@@ -169,7 +169,8 @@ def news(version=VERSION):
     """What changed in this version, from the changelog that comes with it."""
     path = ROOT / "CHANGELOG.md"
     text = path.read_text(encoding="utf-8") if path.exists() else ""
-    m = re.search(rf"^## \[?{re.escape(version)}\]?[^\n]*\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+    whole = version.split("-")[0]                       # a beta has the part of the version it leads to
+    m = next((m for v in (version, whole) if (m := re.search(rf"^## \[?{re.escape(v)}(?![\w.-])\]?[^\n]*\n(.*?)(?=^## |\Z)", text, re.S | re.M))), None)
     return [re.sub(r"\*\*|`|\[([^\]]+)\]\([^)]+\)", lambda x: x[1] or "", line).strip() for line in (m[1] if m else "").strip().splitlines() if line.strip()]
 
 

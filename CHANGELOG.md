@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.4.0
+- Notifications, if you want them. Otium tells you when Epic Games or Steam gives a game away and when its last day has come, when a game on your wishlist gets cheap enough, when an episode is out, when a film or game on your list gets a date, comes out or can be watched at home, when something you liked goes on, when an artist you play a lot has a new album, and when you reach a round number. Everything is off until you switch it on under Settings, Notifications. You choose the kinds, nights are quiet, many at once are one message, and nothing is said twice. It can also look while Otium is closed. Everything it told you is kept under your picture.
+- Games that Steam gives away stand beside those from Epic Games under "Free to keep".
+- When a site is out of reach, "Coming up" keeps the dates it had. The row lost them until the next day.
+- What you did in a game, on its page. A game you have on Steam shows your achievements with the day you got each, what is still to get and how close you are, how rare they are, how long you played, and what the game itself counted, such as wins and rounds. With a Steam key the whole list is there; without one, what the Steam app on your PC knows.
+- MyAnimeList: the file comes first under Accounts, because typing a name does not work while that site turns apps away.
+- "Show all" and "Read more" open where you are. The page jumped past what you had asked for.
+- Your accent does more. The sun in the logo has it, and so do the section you are in, everything you have chosen, your ratings and how far you are on a cover.
+- No more empty pages while something is on its way. The name of a list and its filters are there at once, and frames stand where the covers will be, with a light going through them. The same in the sections, the search, the pages of titles, the choice of covers and the first evening. Another filter lets the old covers step back until the new ones are there.
+- A list you have just seen opens at once when you come back to it. It asked Steam, AniList or Deezer again every time.
+- The bar of an update glides on from where it stands. It started from nothing with every step.
+
 ## 3.3.0
 - Update my sites, a page of its own under your picture. It shows what each of your sites does not have yet. Letterboxd gets one file with everything new since the last one. For IMDb the titles come one at a time: open the page, rate it there, and "Done, open the next" goes on. What waits for Simkl is listed, with "Try now".
 - The menu under your picture has its background back. It was only there the first time it was opened.

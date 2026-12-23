@@ -27,6 +27,7 @@ import art  # noqa: E402
 import catalog  # noqa: E402
 import covers  # noqa: E402
 import facts  # noqa: E402
+import feats  # noqa: E402
 import fun  # noqa: E402
 import images  # noqa: E402
 import connectors as C  # noqa: E402
@@ -34,6 +35,7 @@ import crosssync  # noqa: E402
 import episodes  # noqa: E402
 import lookup  # noqa: E402
 import me  # noqa: E402
+import notices  # noqa: E402
 import outbox  # noqa: E402
 import pages  # noqa: E402
 import prefs  # noqa: E402
@@ -125,7 +127,7 @@ def app_state(q=None):
     log = (load_json(SYNC_LOG, []) or [{}])[0]
     return {**prefs.who(cfg), "kinds": prefs.kinds(cfg), "look": prefs.look(cfg), "rows": [{"key": k, "label": t, "kind": kind} for k, t, kind in prefs.HOME], "img": str(images.DIR), "home": str(HOME), "version": VERSION, "count": len(lib["items"]),
             "fresh": not (cfg.get("profile") or {}).get("welcomed") and not any(s["count"] for s in lib["sources"] if s["name"] not in FOUND_ALONE),
-            "busy": JOB["running"] or bool(accounts.BUSY), "building": bool(world.STATE["running"]), "bad": sum(1 for a in accounts.overview() if a["state"] == "bad") if q and q.get("full") else 0, "todo": outbox.count(lib) if q and q.get("full") else 0, "at": log.get("at") or ""}
+            "busy": JOB["running"] or bool(accounts.BUSY), "building": bool(world.STATE["running"]), "bad": sum(1 for a in accounts.overview() if a["state"] == "bad") if q and q.get("full") else 0, "todo": outbox.count(lib) if q and q.get("full") else 0, "news": notices.unread() if q and q.get("full") else 0, "at": log.get("at") or ""}
 
 
 def list_page(q):
@@ -218,10 +220,10 @@ def set_look(b):
 
 
 READ = {"/api/shelves": shelf_page, "/api/state": app_state, "/api/list": list_page, "/api/page": lambda q: pages.title(q, accounts.places), "/api/find": lambda q: pages.search(q, lambda: world.read(library(), me.load())), "/api/profile": lambda q: pages.profile(accounts.overview()),
-        "/api/accounts": lambda q: {"accounts": accounts.overview()}, "/api/preview": lambda q: {"url": lookup.preview(q["id"])}, "/api/episodes": lambda q: episodes.page(q, pages.tmdb_key()), "/api/known": pages.known, "/api/covers": pages.cover_page, "/api/also": pages.also, "/api/fun": lambda q: fun.front(library(), prefs.kinds()), "/api/spin": fun_spin, "/api/duel": lambda q: fun.duel(q, library(), prefs.kinds()),
-        "/api/quiz": lambda q: fun.quiz(q, library(), prefs.kinds(), pages.tmdb_key()), "/api/songs": lambda q: fun.songs(q, library()), "/api/update": updates.page, "/api/outbox": outbox.page,
+        "/api/accounts": lambda q: {"accounts": accounts.overview()}, "/api/preview": lambda q: {"url": lookup.preview(q["id"])}, "/api/episodes": lambda q: episodes.page(q, pages.tmdb_key()), "/api/feats": lambda q: feats.page(q, library()), "/api/known": pages.known, "/api/covers": pages.cover_page, "/api/also": pages.also, "/api/fun": lambda q: fun.front(library(), prefs.kinds()), "/api/spin": fun_spin, "/api/duel": lambda q: fun.duel(q, library(), prefs.kinds()),
+        "/api/quiz": lambda q: fun.quiz(q, library(), prefs.kinds(), pages.tmdb_key()), "/api/songs": lambda q: fun.songs(q, library()), "/api/update": updates.page, "/api/outbox": outbox.page, "/api/notices": notices.page,
         "/api/logo": lambda q: {"url": shelves.logo(q["key"], (load_config().get("tmdb") or {}).get("api_key"))}}
-WRITE = {"/api/do": do_title, "/api/love": love, "/api/profile": set_profile, "/api/look": set_look, "/api/send": send_again, "/api/cover": pages.choose_cover, "/api/fun": fun.keep, "/api/outbox": outbox.act,
+WRITE = {"/api/do": do_title, "/api/love": love, "/api/profile": set_profile, "/api/look": set_look, "/api/send": send_again, "/api/cover": pages.choose_cover, "/api/fun": fun.keep, "/api/outbox": outbox.act, "/api/notices": notices.act,
          "/api/connect": lambda b: accounts.connect(b.get("service"), b.get("value"), first_update), "/api/disconnect": lambda b: accounts.disconnect(b.get("service")),
          "/api/file": lambda b: accounts.take_file(b.get("service"), b.get("path") or "", first_update), "/api/signin": lambda b: accounts.signin_begin(b.get("service"), PORT),
          "/api/signin-end": lambda b: accounts.signin_end(b.get("service"), b), "/api/sending": lambda b: accounts.set_sending(b.get("service"), bool(b.get("on"))),
@@ -661,18 +663,21 @@ def follow_parent(srv):
 
 
 def main():
-    backup_edits()
+    if not notices.CLOSED:
+        backup_edits()
     if not LIBRARY.exists():
         with redirect_stdout(io.StringIO()):
             build_library()
     import mimetypes
     mimetypes.add_type("application/manifest+json", ".webmanifest")
-    threading.Thread(target=prewarm_images, daemon=True).start()
-    if not os.environ.get("EH_NO_AUTOSYNC"):
+    if not notices.CLOSED:                      # started for a moment to look for news: nothing else is done then
+        threading.Thread(target=prewarm_images, daemon=True).start()
+    if not os.environ.get("EH_NO_AUTOSYNC") and not notices.CLOSED:
         threading.Timer(3, auto_sync).start()
         threading.Thread(target=look_again, daemon=True).start()
         threading.Thread(target=bring_over, daemon=True).start()
-    threading.Timer(4, lambda: (world.stale() and world.refresh_async(), radar.stale() and radar.refresh_async())).start()
+    if not notices.CLOSED:
+        threading.Timer(4, lambda: (world.stale() and world.refresh_async(), radar.stale() and radar.refresh_async())).start()
     srv = Server(("127.0.0.1", PORT), Handler)
     follow_parent(srv)
     url = f"http://127.0.0.1:{PORT}"

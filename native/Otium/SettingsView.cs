@@ -10,7 +10,7 @@ namespace Otium;
 /// How you like it. The parts stand at the left, one of them is open; a choice shows at once and is kept without a button to save it.
 public sealed partial class SettingsView : UserControl, IScreen
 {
-    static readonly (string Key, string Label, string Sign)[] Parts = [("profile", "Profile", "\uE77B"), ("look", "Appearance", "\uE790"), ("order", "Sections and Home", "\uE8FD"), ("general", "General", "\uE713"), ("accounts", "Accounts", "\uE71B"), ("updates", "Updates", "\uE895"), ("about", "Your data and about", "\uE946")];
+    static readonly (string Key, string Label, string Sign)[] Parts = [("profile", "Profile", "\uE77B"), ("look", "Appearance", "\uE790"), ("order", "Sections and Home", "\uE8FD"), ("general", "General", "\uE713"), ("tell", "Notifications", "\uEA8F"), ("accounts", "Accounts", "\uE71B"), ("updates", "Updates", "\uE895"), ("about", "Your data and about", "\uE946")];
     readonly ScrollViewer scroll = new() { HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false };
     readonly Grid root = new() { Background = new SolidColorBrush(Prefs.Room) }; readonly StackPanel side = new() { Spacing = 3 }, page = new() { Spacing = 40, HorizontalAlignment = HorizontalAlignment.Left }; readonly ScrollViewer strip;
     readonly TextBlock title = new() { Text = "Settings", FontFamily = Look.Poster, FontSize = 54, Margin = new(56, 62, 0, 0), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left };
@@ -66,7 +66,7 @@ public sealed partial class SettingsView : UserControl, IScreen
 
     void Show(string part)
     {
-        if (open == part) return; open = At = part; look.Stop(); page.Children.Clear(); scroll.ChangeView(null, 0, null, true); foreach (var e in part switch { "look" => Appearance(), "order" => Order(), "general" => General(), "accounts" => Accounts(), "updates" => News(), "about" => About(), _ => Profile() }) page.Children.Add(e);
+        if (open == part) return; open = At = part; look.Stop(); page.Children.Clear(); scroll.ChangeView(null, 0, null, true); foreach (var e in part switch { "look" => Appearance(), "order" => Order(), "general" => General(), "tell" => Told(), "accounts" => Accounts(), "updates" => News(), "about" => About(), _ => Profile() }) page.Children.Add(e);
         if (IsLoaded) Motion.Enter(page, 0, 14, 0, 300);
     }
 
@@ -101,7 +101,7 @@ public sealed partial class SettingsView : UserControl, IScreen
         if (Prefs.Own(MainWindow.Now.State.Pic) is { } own) { var b = Dot("picture", "From your picture", Look.Ink(0x2E)); _ = Tone(); async Task Tone() { b.Background = new SolidColorBrush(Prefs.On(await Art.Tint(own))); b.Content = "\uE77B"; } }
         yield return Group(null,
             Line("Theme", "Pictures and the words on them stay as they are in both.", Pills(Prefs.Now.Theme, v => Prefs.Set(new Ask { Theme = v }), ("dark", "Dark"), ("light", "Light"), ("windows", "As in Windows"))),
-            Line("Accent", "The colour of switches, bars, your initial and the main button.", dots, true),
+            Line("Accent", "The colour of the logo, the section you are in, what you have chosen, progress and the main button.", dots, true),
             Line("Colour of the pages", "A page can take its colour from the big picture on it, or stay plain.", Pills(Prefs.Now.Page, v => Prefs.Set(new Ask { Page = v }), ("picture", "From the picture"), ("dark", "Always plain"))),
             Line("Movement", "Screens that slide, covers that grow and numbers that count up.", Pills(Prefs.Now.Motion, v => Prefs.Set(new Ask { Motion = v }), ("windows", "As in Windows"), ("on", "On"), ("off", "Off"))),
             Line("The big picture moves on by itself", "Every 12 seconds, while you are at the top of a page.", Switch(Prefs.Now.Turn, on => Prefs.Set(new Ask { Turn = on }))));
@@ -158,6 +158,37 @@ public sealed partial class SettingsView : UserControl, IScreen
             Line("Hide what you have not seen yet", "The pictures and texts of episodes you have not reached stay covered.", Switch(Prefs.Now.Spoilers, x => Prefs.Set(new Ask { Spoilers = x }))));
     }
 
+    /* ------------------------------------------------ notifications */
+    readonly ContentControl talk = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false };
+    IEnumerable<UIElement> Told() { _ = Talk(); yield return talk; }
+    async Task Talk(bool stay = false)
+    {
+        if (await Engine.Get("notices", Wire.Default.NoticeData) is not { Error: null, Tell: { } t } d) { talk.Content = Soft("The app's engine did not answer. Close the app and open it again."); return; } if (open != "tell") return;
+        static void Set(string key, bool? on = null, int? n = null) => _ = Engine.Post("notices", new Ask { Op = "set", Key = key, On = on, N = n });
+        var all = new StackPanel { Spacing = 40 }; talk.Content = all;
+        var main = Switch(t.On, async on => { await Tell.Switch(on); await Talk(true); if (on) MainWindow.Now.Say("Looking for the first news. It takes a moment."); });
+        all.Children.Add(Group(null, Line("Notifications", "Messages from Windows, only about what you choose here. Your list is compared on this PC; the sites are only asked what is new.", main))); if (stay) { all.UpdateLayout(); main.Focus(FocusState.Programmatic); }       // the page is new, the keyboard stays on the switch
+        if (t.On && Tell.Blocked) all.Children.Add(Group(null, Line("Windows keeps them back", "Notifications are switched off for Otium, or for every app, in the settings of Windows.", Look.Button("Open the settings of Windows", "Small", () => _ = Windows.System.Launcher.LaunchUriAsync(new("ms-settings:notifications"))))));
+        var kinds = new List<UIElement>();
+        foreach (var k in t.Kinds)
+        {
+            FrameworkElement? cut = k.Key == "deals" ? Line("Tell me from", null, Pills(t.Cut.ToString(), v => Set("cut", n: int.Parse(v)), ("25", "25% off"), ("50", "50% off"), ("75", "75% off"))) : null;
+            var line = Line(k.Label, k.About, Switch(k.On, on => { Set(k.Key, on); if (cut is not null) Look.Show(cut, on); })); if (cut is null) { kinds.Add(line); continue; }
+            Look.Show(cut, k.On); kinds.Add(new StackPanel { Children = { line, cut } });
+        }
+        all.Children.Add(Group("What you hear about", [.. kinds])); if (d.Needs is not null) all.Children.Add(Soft(d.Needs)); if (!t.On) return;
+        ComboBox Hour(string name, string key, int now)
+        {
+            var c = new ComboBox { Height = 42, CornerRadius = new(21), Padding = new(18, 0, 0, 0), FontSize = 14, MinWidth = 104, BorderThickness = new(0) }; AutomationProperties.SetName(c, name); for (var h = 0; h < 24; h++) c.Items.Add(new ComboBoxItem { Content = new TimeOnly(h, 0).ToShortTimeString(), Tag = h });
+            c.SelectedIndex = now; c.SelectionChanged += (_, _) => Set(key, n: c.SelectedIndex); return c;
+        }
+        var to = new TextBlock { Text = "to", VerticalAlignment = VerticalAlignment.Center, Opacity = 0.72 }; var hours = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { Hour("Quiet from", "late", t.Late), to, Hour("Quiet until", "early", t.Early) } }; var span = Line("The quiet hours", null, hours); Look.Show(span, t.Night);
+        var when = new List<UIElement> { new StackPanel { Children = { Line("Quiet at night", "What comes in the night is shown in the morning.", Switch(t.Night, on => { Set("night", on); Look.Show(span, on); })), span } } };
+        if (!Place.Store) when.Add(Line("Also when Otium is closed", "Windows starts Otium every four hours for about a minute, without a window, and it closes again by itself.", Switch(t.Closed, async on => { if (await Tell.Always(on) || !on) Set("closed", on); else { MainWindow.Now.Say("Windows did not allow it"); await Talk(); } })));
+        when.Add(Line("See how one looks", null, Look.Button("Show me one", "Small", () => Tell.Show(new Notice { Id = "all", Kind = "sample", Title = "This is how Otium tells you", Text = "A click brings you to what it is about." }))));
+        all.Children.Add(Group("When", [.. when])); all.Children.Add(Look.Across(Look.Button("What you were told so far", "Small", MainWindow.Now.Notices)));
+    }
+
     /* ------------------------------------------------ accounts */
     IEnumerable<UIElement> Accounts()
     {
@@ -170,24 +201,30 @@ public sealed partial class SettingsView : UserControl, IScreen
     }
 
     /* ------------------------------------------------ updates */
-    readonly ContentControl newer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false }; readonly DispatcherTimer look = new() { Interval = TimeSpan.FromMilliseconds(900) }; string known = "";
-    IEnumerable<UIElement> News() { known = ""; _ = First(); yield return newer; async Task First() { if (await Updates.Read() is { } u) Draw(u); } }
+    readonly ContentControl newer = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false }; readonly DispatcherTimer look = new() { Interval = TimeSpan.FromMilliseconds(600) }; string known = ""; Gauge? gauge; TextBlock? coming;
+    IEnumerable<UIElement> News() { known = ""; (gauge, coming) = (null, null); _ = First(); yield return newer; async Task First() { if (await Updates.Read() is { } u) Draw(u); } }
+    static double Part(UpdateData u) => u.Size > 0 ? (double)u.Done / u.Size : 0;
+    static string Getting(UpdateData u) => $"Getting version {u.Version}, {Math.Floor(Part(u) * 100):0}%";
     void Draw(UpdateData u)
     {
         if (open != "updates") { look.Stop(); return; } if (u.State is "checking" or "downloading") look.Start(); else look.Stop();
-        var stamp = $"{u.State}{u.Version}{u.Done}{u.Auto}{u.Channel}{u.Stuck}{u.Problem}"; if (stamp == known) return; known = stamp;       // a switch is not taken from under your hand
+        // While it is coming only the number and the bar move. The rest of the page, and what the keyboard stands on, stays as it is.
+        if (u.State == "downloading" && gauge is not null && coming is not null) { coming.Text = Getting(u); gauge.To(Part(u)); }
+        else if (u.State == "ready" && gauge is { } full) { gauge = null; full.To(1, 350); if (coming is not null) coming.Text = Getting(u); var end = full.DispatcherQueue.CreateTimer(); end.Interval = TimeSpan.FromMilliseconds(Look.Motion ? 480 : 0); end.IsRepeating = false; end.Tick += (_, _) => Draw(Updates.Now ?? u); end.Start(); return; }
+        var stamp = $"{u.State}{u.Version}{u.Auto}{u.Channel}{u.Stuck}{u.Problem}"; if (stamp == known) return; known = stamp;       // a switch is not taken from under your hand
         if (Place.Store)
         {
             var on = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 }; if (u.News.Count > 0) on.Children.Add(Look.Button($"What is new in {u.Now}", "Small", () => MainWindow.Now.News(u)));
             on.Children.Add(Look.Button("Open the Store", "Small", () => _ = Windows.System.Launcher.LaunchUriAsync(new("ms-windows-store://downloadsandupdates"))));
             newer.Content = Group(null, Line($"You have version {u.Now}", "The Microsoft Store brings new versions by itself. Your library and settings stay as they are.", on)); return;
         }
-        var big = u.State switch { "none" => $"Version {u.Now} is the newest", "checking" => "Looking for a newer version", "found" => $"Version {u.Version} is here", "downloading" => $"Getting version {u.Version}, {(u.Size > 0 ? u.Done / u.Size : 0):P0}", "ready" => $"Version {u.Version} is ready", _ => $"You have version {u.Now}" };
+        var big = u.State switch { "none" => $"Version {u.Now} is the newest", "checking" => "Looking for a newer version", "found" => $"Version {u.Version} is here", "downloading" => Getting(u), "ready" => $"Version {u.Version} is ready", _ => $"You have version {u.Now}" };
         var small = u.State switch { "ready" => u.Stuck != "" ? $"It did not go in last time: {u.Stuck.TrimEnd('.')}. Your library and settings are untouched." : "It goes in when you close the app. Your library and settings stay as they are.", "failed" => u.Problem, "found" => $"You have {u.Now}.", _ => "New versions come from the public releases on GitHub. Nothing about you is sent." };
         async void Ask_(Ask a) { await Engine.Post("update", a); look.Start(); if (await Updates.Read() is { } n) Draw(n); }
         var acts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 }; if (u.News.Count > 0) acts.Children.Add(Look.Button($"What is new in {u.Now}", "Small", () => MainWindow.Now.News(u)));
         if (u.State == "ready") acts.Children.Add(u.Stuck != "" ? Look.Button("Install it now", "Small", () => _ = Updates.ByHand()) : Look.Button("Restart now", "Small", () => _ = Updates.Restart())); else if (u.State == "found") acts.Children.Add(Look.Button("Get it", "Small", () => Ask_(new Ask { Op = "get" }))); else if (u.State is not ("checking" or "downloading")) acts.Children.Add(Look.Button("Check now", "Small", () => Ask_(new Ask { Op = "check" })));
-        var all = new List<UIElement> { Line(big, small, acts) }; if (u.State == "downloading") all.Add(new ProgressBar { Maximum = Math.Max(1, u.Size), Value = u.Done, Margin = new(0, 18, 0, 18) });
+        var all = new List<UIElement> { Line(big, small, acts) }; (gauge, coming) = (null, null);
+        if (u.State == "downloading") { coming = ((StackPanel)((Grid)all[0]).Children[0]).Children[0] as TextBlock; all.Add(gauge = new Gauge { Margin = new(0, 18, 0, 18) }); gauge.To(Part(u)); }
         all.Add(Line("Put new versions in by themselves", "They are fetched quietly and go in when you close the app.", Switch(u.Auto, on => Ask_(new Ask { Op = "set", On = on }))));
         all.Add(Line("Which versions", u.Channel == "beta" ? "Beta versions come earlier and may still have rough edges. You can go back at any time; the next finished version then takes over." : "The calm choice: only versions that are done.", Pills(u.Channel, v => { if (u.Channel != v) Ask_(new Ask { Op = "set", Value = v }); }, ("stable", "Finished"), ("beta", "Beta"))));
         newer.Content = Group(null, [.. all]);
@@ -207,7 +244,7 @@ public sealed partial class SettingsView : UserControl, IScreen
     public async Task Fresh() { if (open == "profile") await Card(); }
     public void Land() { if (side.Children.Cast<RadioButton>().FirstOrDefault(b => b.IsChecked == true) is { } b) b.Focus(FocusState.Programmatic); }
     public void Sleep() { if (asleep) return; asleep = true; wasAt = scroll.VerticalOffset; look.Stop(); head.Sleep(); covers.ItemsSource = null; }
-    public async void Wake() { if (!asleep) return; asleep = false; UpdateLayout(); scroll.ChangeView(null, wasAt, null, true); if (open == "profile") await Card(); else if (open == "look") Sample(); }
+    public async void Wake() { if (!asleep) return; asleep = false; UpdateLayout(); scroll.ChangeView(null, wasAt, null, true); if (open == "profile") await Card(); else if (open == "look") Sample(); else if (open == "updates" && await Updates.Read() is { } u) Draw(u); }
 }
 
 /// Lines you put in order by dragging the handle, or with Ctrl and the arrow keys. Each has its own switch.

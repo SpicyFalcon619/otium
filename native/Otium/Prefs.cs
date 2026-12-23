@@ -40,7 +40,7 @@ public static class Prefs
         "ProgressBarForeground", "ProgressRingForegroundThemeBrush", "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed", "SliderThumbBackground", "SliderThumbBackgroundPointerOver", "SliderThumbBackgroundPressed", "ComboBoxItemPillFillBrush"];
     static void Wear(Color c)
     {
-        Lamp.Color = c; if (OfTheme("Default") is { } dark) dark.Color = c; Accent = c = On(c); if (OfTheme("Light") is { } light) light.Color = c; foreach (var k in Wearers) if (Application.Current.Resources[k] is SolidColorBrush b) b.Color = c;
+        Lamp.Color = c; if (OfTheme("Default") is { } dark) dark.Color = c; Accent = c = On(c); if (OfTheme("Light") is { } light) light.Color = c; foreach (var k in Wearers) if (Application.Current.Resources[k] is SolidColorBrush b) b.Color = c; MainWindow.Now.Glows();
     }
     public static Color Read(string hex) => hex is ['#', ..] && hex.Length == 7 && int.TryParse(hex.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out var v) ? Color.FromArgb(255, (byte)(v >> 16), (byte)(v >> 8), (byte)v) : Color.FromArgb(255, 255, 180, 84);
 

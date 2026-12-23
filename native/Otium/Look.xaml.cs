@@ -32,12 +32,12 @@ public sealed partial class Look : ResourceDictionary
     /// Capitals and numbers in the big font that stand in the middle of what they are put beside. The font keeps more room under its letters than above them, so a centred box
     /// leaves them too high; in a line of 1.4 times their size they are in the middle of it (measured, and the test build's tour measures it again). In the layout they take their own size.
     public static TextBlock Caps(string text, double size) => new() { Text = text, FontFamily = Poster, FontSize = size, LineHeight = size * 1.4, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, size * -0.2, 0, size * -0.2) };
-    /// The app's own mark: a sun at rest in a bowl.
+    /// The app's own mark: a sun at rest in a bowl. The sun has your colour.
     public static Viewbox Mark(double size)
     {
         var bowl = new Microsoft.UI.Xaml.Shapes.Path { Style = Of("BowlLine"), StrokeThickness = 56, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
             Data = new PathGeometry { Figures = { new PathFigure { StartPoint = new(28, 106), Segments = { new ArcSegment { Point = new(316, 106), Size = new(144, 144), SweepDirection = SweepDirection.Counterclockwise } } } } } };
-        var sun = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 156, Height = 156, Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 180, 84)) }; Canvas.SetLeft(sun, 94);
+        var sun = new Microsoft.UI.Xaml.Shapes.Ellipse { Style = Of("LampFill"), Width = 156, Height = 156 }; Canvas.SetLeft(sun, 94);
         return new Viewbox { Height = size, HorizontalAlignment = HorizontalAlignment.Left, Child = new Canvas { Width = 344, Height = 278, Children = { bowl, sun } } };
     }
     /// A long-playing record. The dot beside the hole shows that it turns.
@@ -190,6 +190,14 @@ public sealed partial class Look : ResourceDictionary
     void OnWheel(object sender, PointerRoutedEventArgs e) => Wheel(sender, e);
     /// What arrives later above the place you are reading does not push it away. At the top of a page nothing is held, so new things there come into view.
     public static void Hold(ScrollViewer s) => s.ViewChanged += (_, _) => { var to = s.VerticalOffset > 120 ? 0.2 : double.NaN; if (!to.Equals(s.VerticalAnchorRatio)) s.VerticalAnchorRatio = to; };
+    /// You asked for more of something: it opens downwards from where you are. Without this the page holds on to what follows, or goes after the keyboard when the button is gone, and what you asked for is above the window.
+    public static void Grow(UIElement at, Action more)
+    {
+        DependencyObject? up = at; while (up is not null and not ScrollViewer { VerticalScrollMode: not ScrollMode.Disabled }) up = VisualTreeHelper.GetParent(up);
+        if (up is not ScrollViewer s) { more(); return; }
+        var (y, follows) = (s.VerticalOffset, s.BringIntoViewOnFocusChange); s.VerticalAnchorRatio = double.NaN; s.BringIntoViewOnFocusChange = false; more(); s.UpdateLayout(); if (Math.Abs(s.VerticalOffset - y) > 0.5) s.ChangeView(null, y, null, true);
+        s.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => s.BringIntoViewOnFocusChange = follows);
+    }
     /// Something wider than the window, that moves sideways and lets the page scroll past it.
     public static ScrollViewer Across(UIElement content, ScrollBarVisibility bar = ScrollBarVisibility.Hidden)
     {
@@ -226,9 +234,11 @@ public sealed partial class Look : ResourceDictionary
         else MainWindow.Now.Say("That folder is not there any more.");
     }
     /// Opens a page. Steam, Spotify and Epic Games open it in their own app when that is on this PC, unless you asked for the browser.
+    /// A test copy opens nothing outside its own window: a stray key in one of them asked the real Steam to start a game.
+    public static readonly bool Test = Environment.GetEnvironmentVariable("EH_AUDIT") is not null || Environment.GetEnvironmentVariable("OTIUM_QUIET") is not null;
     public static async void Browse(string? url)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || Test) return;
         if (Apps.For(u) is { } app) { MainWindow.Now.Say($"Opening in {app.Name}"); if (await Launcher.LaunchUriAsync(app.Link)) return; }
         if (u.Scheme is "https" || Apps.Known(u)) await Launcher.LaunchUriAsync(u);
     }

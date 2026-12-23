@@ -161,7 +161,7 @@ public sealed class Section { public List<Tile> Features { get; set; } = []; pub
 public sealed class AppState
 {
     public string Name { get; set; } = ""; public List<string> Kinds { get; set; } = []; public string Img { get; set; } = ""; public string Version { get; set; } = "";
-    public int Count { get; set; } public bool Fresh { get; set; } public bool Busy { get; set; } public bool Building { get; set; } public int Bad { get; set; } public int Todo { get; set; } public string Home { get; set; } = "";
+    public int Count { get; set; } public bool Fresh { get; set; } public bool Busy { get; set; } public bool Building { get; set; } public int Bad { get; set; } public int Todo { get; set; } public int News { get; set; } public string Home { get; set; } = "";
     public string Bio { get; set; } = ""; public string Pic { get; set; } = ""; public string Banner { get; set; } = "auto"; public LookData Look { get; set; } = new(); public List<HomeRow> Rows { get; set; } = [];
 }
 /// What was chosen in Settings. The engine keeps it and sees to it that every value is a good one.
@@ -189,7 +189,7 @@ public sealed class TitleData
     public List<Tile> Cast { get; set; } = []; public List<Tile> Shots { get; set; } = []; public List<Row> Rows { get; set; } = []; public List<Spot> Places { get; set; } = [];
     public List<Choice> Scores { get; set; } = []; public List<Choice> Genres { get; set; } = []; public List<Choice> Needs { get; set; } = []; public string? NeedsTitle { get; set; } public string? Themes { get; set; } public string? Story { get; set; } public string? Play { get; set; } public string? Find { get; set; }
     public string CastTitle { get; set; } = "Cast"; public List<Tile> Makers { get; set; } = []; public List<Tile> Badges { get; set; } = []; public List<Tile> Videos { get; set; } = []; public List<Tile> Reviews { get; set; } = []; public List<Tile> Posters { get; set; } = []; public string PostersTitle { get; set; } = "Posters";
-    public List<Tile> Songs { get; set; } = []; public string? SongsTitle { get; set; } public List<Tile> Top { get; set; } = []; public string? TopTitle { get; set; } public bool HasEpisodes { get; set; }
+    public List<Tile> Songs { get; set; } = []; public string? SongsTitle { get; set; } public List<Tile> Top { get; set; } = []; public string? TopTitle { get; set; } public bool HasEpisodes { get; set; } public bool HasFeats { get; set; }
     public string? Feedback { get; set; } public bool Loading { get; set; } public bool Wait { get; set; } public string? Error { get; set; }
 
     /// Everything about you and this title. The rest of the page is about the title alone.
@@ -217,6 +217,13 @@ public sealed class CoverData
     public string? Id { get; set; } public string? Key { get; set; } public string Title { get; set; } = ""; public string Kind { get; set; } = ""; public string? Meta { get; set; } public string? Hint { get; set; } public string? Error { get; set; }
     public string? Poster { get; set; } public string? Back { get; set; } public string? UsualPoster { get; set; } public string? UsualBack { get; set; } public List<Row> Covers { get; set; } = []; public List<Row> Backs { get; set; } = [];
 }
+/// What you did in a game you have on Steam.
+public sealed class FeatsData
+{
+    public int Done { get; set; } public int Total { get; set; } public int Average { get; set; } public int Hidden { get; set; } public bool Unsure { get; set; } public bool None { get; set; } public string? Note { get; set; } public string? Error { get; set; }
+    public List<Choice> Facts { get; set; } = []; public List<Choice> Stats { get; set; } = []; public List<Feat> Feats { get; set; } = [];
+}
+public sealed class Feat { public string Title { get; set; } = ""; public string Text { get; set; } = ""; public string? Icon { get; set; } public bool Done { get; set; } public string When { get; set; } = ""; public double Share { get; set; } public double Part { get; set; } public string Steps { get; set; } = ""; }
 /// The seasons of a series, or the volumes of a manga.
 public sealed class EpisodeData { public List<Part> Parts { get; set; } = []; public string Source { get; set; } = ""; public bool Tall { get; set; } public int Rated { get; set; } public string? Error { get; set; } }
 public sealed class Part { public string Label { get; set; } = ""; public int N { get; set; } public int Count { get; set; } public string? Poster { get; set; } public string? Year { get; set; } public string? Text { get; set; } public bool Extra { get; set; } public List<Episode> Eps { get; set; } = []; }
@@ -263,6 +270,18 @@ public sealed class Parcel { public string Kind { get; set; } = ""; public int C
 public sealed class SpinData { public List<Tile> Tiles { get; set; } = []; public int At { get; set; } public Tile? Pick { get; set; } public int Count { get; set; } public string Shape { get; set; } = "tall"; public string Kind { get; set; } = ""; public string? Empty { get; set; } public string? Error { get; set; } }
 public sealed class QuizData { public List<Round> Rounds { get; set; } = []; public string? Empty { get; set; } public string? Error { get; set; } }
 public sealed class Round { public string? Picture { get; set; } public string? Hear { get; set; } public List<Tile> Answers { get; set; } = []; public int Right { get; set; } public Tile Tile { get; set; } = new(); }
+/// One message: a game given away, an episode, a release day. `Picture` is a file, for the messages Windows shows.
+public sealed class Notice
+{
+    public string Id { get; set; } = ""; public string Kind { get; set; } = ""; public string Medium { get; set; } = ""; public string Title { get; set; } = ""; public string Text { get; set; } = ""; public string? Poster { get; set; } public string? Wide { get; set; }
+    public string When { get; set; } = ""; public bool Read { get; set; } public bool Over { get; set; } public string? Picture { get; set; } public bool Hero { get; set; }
+}
+public sealed class TellKind { public string Key { get; set; } = ""; public string Label { get; set; } = ""; public string About { get; set; } = ""; public bool On { get; set; } }
+public sealed class TellData { public bool On { get; set; } public bool Closed { get; set; } public bool Night { get; set; } public int Late { get; set; } public int Early { get; set; } public int Cut { get; set; } public List<TellKind> Kinds { get; set; } = []; }
+public sealed class NoticeData { public TellData Tell { get; set; } = new(); public List<Notice> Items { get; set; } = []; public string? Needs { get; set; } public int Unread { get; set; } public bool Looking { get; set; } public string? Error { get; set; } }
+/// Where a message leads: a title in the library, one from a catalogue, an address, or a part of the app.
+public sealed class NoticeWay { public string? Id { get; set; } public string? Key { get; set; } public string? Url { get; set; } public string? Go { get; set; } public string? Kind { get; set; } public string Title { get; set; } = ""; public string? Poster { get; set; } public string? Wide { get; set; } }
+public sealed class NoticeAnswer { public bool Ok { get; set; } public List<Notice> Show { get; set; } = []; public int Unread { get; set; } public NoticeWay? To { get; set; } }
 public sealed class UrlAnswer { public string? Url { get; set; } }
 public sealed class Answer { public bool Ok { get; set; } public string? Error { get; set; } public string? Id { get; set; } public string? Uid { get; set; } public bool Already { get; set; } public bool Finished { get; set; } public bool Hidden { get; set; } public string? Code { get; set; } public string? Url { get; set; } public string? Path { get; set; } public int Best { get; set; } public bool Record { get; set; } }
 /// Everything the app ever asks the engine to do. Only the fields that are set are sent.
@@ -277,5 +296,5 @@ public sealed class Ask
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(Section)), JsonSerializable(typeof(AppState)), JsonSerializable(typeof(ListData)), JsonSerializable(typeof(SearchData)), JsonSerializable(typeof(TitleData)), JsonSerializable(typeof(ProfileData)),
- JsonSerializable(typeof(AccountsData)), JsonSerializable(typeof(UrlAnswer)), JsonSerializable(typeof(EpisodeData)), JsonSerializable(typeof(UpdateData)), JsonSerializable(typeof(CoverData)), JsonSerializable(typeof(FunData)), JsonSerializable(typeof(SpinData)), JsonSerializable(typeof(QuizData)), JsonSerializable(typeof(OutboxData)), JsonSerializable(typeof(Row)), JsonSerializable(typeof(Answer)), JsonSerializable(typeof(Ask))]
+ JsonSerializable(typeof(AccountsData)), JsonSerializable(typeof(UrlAnswer)), JsonSerializable(typeof(NoticeData)), JsonSerializable(typeof(NoticeAnswer)), JsonSerializable(typeof(EpisodeData)), JsonSerializable(typeof(FeatsData)), JsonSerializable(typeof(UpdateData)), JsonSerializable(typeof(CoverData)), JsonSerializable(typeof(FunData)), JsonSerializable(typeof(SpinData)), JsonSerializable(typeof(QuizData)), JsonSerializable(typeof(OutboxData)), JsonSerializable(typeof(Row)), JsonSerializable(typeof(Answer)), JsonSerializable(typeof(Ask))]
 public sealed partial class Wire : JsonSerializerContext { }

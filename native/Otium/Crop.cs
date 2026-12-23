@@ -153,7 +153,7 @@ public sealed partial class PickView : UserControl, IScreen
     readonly TextBlock title = new() { FontFamily = Look.Poster, FontSize = 54, TextTrimming = TextTrimming.CharacterEllipsis }, message = new() { FontSize = 16, Opacity = 0.78, Margin = new(58, 6, 56, 40), TextWrapping = TextWrapping.Wrap };
     readonly TextBox box = new() { Style = Look.Of("Field"), PlaceholderText = "Search for a title or a person", Width = 420 }; readonly Button again;
     readonly ItemsRepeater rows = new() { ItemTemplate = Look.RowT, VerticalCacheLength = 0.5, Layout = new Shelving() }; readonly DispatcherTimer typing = new() { Interval = TimeSpan.FromMilliseconds(380) };
-    List<Row> all = [], titles = []; int turn; bool asleep; double wasAt;
+    readonly Waiting wait = Waiting.Rows("tall", "tall"); List<Row> all = [], titles = []; int turn; bool asleep; double wasAt;
     public Color Ground => Prefs.Room;
     public double Down => scroll.VerticalOffset;
     public event Action? Moved;
@@ -162,29 +162,29 @@ public sealed partial class PickView : UserControl, IScreen
     {
         this.round = round; again = Look.Button("Another title", "Act", Titles); Look.Show(again, false);
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new(56, 14, 56, 28), Children = { again, box } }; title.Margin = new(56, 62, 56, 0);
-        scroll.Content = new StackPanel { Children = { title, tools, rows, message, new Border { Height = 30 } } }; Content = new Grid { Background = new SolidColorBrush(Ground), Children = { scroll } };
+        scroll.Content = new StackPanel { Children = { title, tools, rows, message, wait, new Border { Height = 30 } } }; Content = new Grid { Background = new SolidColorBrush(Ground), Children = { scroll } };
         scroll.ViewChanged += (_, _) => Moved?.Invoke(); rows.ElementPrepared += Look.RowReady; box.TextChanged += (_, _) => { typing.Stop(); typing.Start(); }; typing.Tick += (_, _) => { typing.Stop(); _ = Find(); };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, "Title or person to search"); _ = Find();
     }
     void Put(List<Row> to) { all = to; if (!asleep) rows.ItemsSource = to; scroll.ChangeView(null, 0, null, true); }
-    void Titles() { turn++; title.Text = round ? "Choose a picture" : "Choose a banner"; Look.Show(again, false); Look.Show(box, true); message.Text = titles.Count > 0 ? "" : "Nothing in your library yet. Search for a title."; Put(titles); }
+    void Titles() { turn++; wait.Done(); title.Text = round ? "Choose a picture" : "Choose a banner"; Look.Show(again, false); Look.Show(box, true); message.Text = titles.Count > 0 ? "" : "Nothing in your library yet. Search for a title."; Put(titles); }
     async Task Find()
     {
-        Titles(); var me = turn; var text = box.Text.Trim(); if (titles.Count == 0) message.Text = "Getting your titles";
-        List<Row> got;
+        Titles(); var me = turn; var text = box.Text.Trim(); if (titles.Count == 0) { message.Text = ""; wait.Form("tall", "tall"); wait.Show(); }
+        List<Row> got; var lost = false;
         if (text.Length < 2) got = (await Engine.Get("profile", Wire.Default.ProfileData))?.Rows ?? [];
         else
         {
-            var d = await Engine.Get($"find?q={Uri.EscapeDataString(text)}&wait=2", Wire.Default.SearchData); got = d?.Rows ?? [];
+            var d = await Engine.Get($"find?q={Uri.EscapeDataString(text)}&wait=2", Wire.Default.SearchData); lost = d is not { Error: null }; got = d?.Rows ?? [];
             if (d?.Best is { } best && !got.Any(r => r.Tiles.Any(t => t.Key == best.Key && t.Id == best.Id))) got.Insert(0, new Row { Title = "Most likely", Tiles = [best] });
         }
-        if (me != turn) return; got = [.. got.Where(r => r.Tiles.Any(t => t.Id is not null || t.Key is not null) && r.Shape != "chip")];
+        if (me != turn) return; wait.Done(); got = [.. got.Where(r => r.Tiles.Any(t => t.Id is not null || t.Key is not null) && r.Shape != "chip")];
         foreach (var r in got) { r.More = null; r.Tiles = [.. r.Tiles.Where(t => t.Id is not null || t.Key is not null)]; r.Ready(t => _ = Pictures(t)); }
-        titles = got; message.Text = got.Count > 0 ? "" : text.Length < 2 ? "Nothing in your library yet. Search for a title." : $"Nothing found for \u201C{text}\u201D. Check the spelling, or try fewer words."; Put(got);
+        titles = got; message.Text = got.Count > 0 ? "" : lost ? "The search did not work just now. Try again." : text.Length < 2 ? "Nothing in your library yet. Search for a title." : $"Nothing found for \u201C{text}\u201D. Check the spelling, or try fewer words."; Put(got);
     }
     async Task Pictures(Tile of)
     {
-        var me = ++turn; title.Text = of.Title; Look.Show(again, true); Look.Show(box, false); message.Text = "Getting its pictures"; Put([]);
+        var me = ++turn; title.Text = of.Title; Look.Show(again, true); Look.Show(box, false); message.Text = ""; wait.Form(round ? "round" : "shot", round ? "tall" : "shot"); wait.Show(); Put([]);
         var ask = of.Id is { } id ? "id=" + Uri.EscapeDataString(id) : "key=" + Uri.EscapeDataString(of.Key!); TitleData? d = null;
         for (var n = 0; n < 8; n++) { d = await Engine.Get($"page?full=1&{ask}", Wire.Default.TitleData); if (me != turn) return; if (d is not { Loading: true } and not { Wait: true }) break; await Task.Delay(700); }
         var rows = new List<Row>(); void Line(string name, string shape, IEnumerable<Tile> tiles)
@@ -198,7 +198,7 @@ public sealed partial class PickView : UserControl, IScreen
             var stills = d.Shots.Prepend(scene); if (!round) Line("Scenes", "shot", stills);
             if (round) { Line("Faces", "round", d.Cast.Concat(d.Makers)); Line("Covers", d.Kind is "music" or "person" or "album" ? "square" : "tall", d.Posters.Prepend(cover)); Line("Scenes", "shot", stills); } else Line("Covers", d.Kind is "music" or "person" or "album" ? "square" : "tall", d.Posters.Prepend(cover));
         }
-        message.Text = rows.Count > 0 ? "" : "There are no pictures of this one. Try another title."; Put(rows);
+        wait.Done(); message.Text = rows.Count > 0 ? "" : "There are no pictures of this one. Try another title."; Put(rows);
     }
     public Task Fresh() => Task.CompletedTask;
     public void Land() => box.Focus(FocusState.Programmatic);

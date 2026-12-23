@@ -39,7 +39,7 @@ public sealed partial class CoverView : UserControl, IScreen
         state = new() { Style = Look.Of("Soft"), FontSize = 13.5 }, message = new() { FontSize = 16, Opacity = 0.78, TextWrapping = TextWrapping.Wrap };
     readonly StackPanel side = new() { Spacing = 4, Width = 216, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new(56, 150, 0, 0) }, page = new() { Spacing = 30 }, tools = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     readonly Image now = new() { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; readonly Grid frame;
-    readonly Button usual; CoverData? data; bool back, asleep; double wasAt; int turn; string worn = ""; readonly List<(ItemsRepeater Grid, List<Tile> Tiles)> groups = [];
+    readonly Waiting wait; readonly Button usual; CoverData? data; bool back, asleep; double wasAt; int turn; string worn = ""; readonly List<(ItemsRepeater Grid, List<Tile> Tiles)> groups = [];
     public Color Ground => Prefs.Room;
     public double Down => scroll.VerticalOffset;
     public event Action? Moved;
@@ -54,14 +54,14 @@ public sealed partial class CoverView : UserControl, IScreen
         tools.Children.Add(Look.Button("From this PC", "Small", () => Wardrobe.FromPc(of, back, Put(back)))); tools.Children.Add(usual = Look.Button("Back to the usual one", "Small", () => _ = Wardrobe.Put(of, back, "", Put(back))));
         scroll.Content = page; Content = new Grid { Background = new SolidColorBrush(Ground), Children = { scroll, side, title } }; title.VerticalAlignment = VerticalAlignment.Top; title.HorizontalAlignment = HorizontalAlignment.Left;
         scroll.ViewChanged += (_, _) => { title.Translation = new(0, (float)-scroll.VerticalOffset, 0); Moved?.Invoke(); }; SizeChanged += (_, e) => Fit(e.NewSize.Width); Fit(1400);
-        message.Text = "Asking every site that knows it"; page.Children.Add(tools); page.Children.Add(message); Look.Show(usual, false); _ = Show(of.Poster); _ = Load();
+        message.Text = "Asking every site that knows it"; page.Children.Add(tools); page.Children.Add(message); page.Children.Add(wait = Waiting.Grid(Square ? "plate" : "sheet", 16)); wait.Slow += () => { if (data is null) message.Text = "Asking every site that knows it. One of them is slow just now"; }; wait.Show(); Look.Show(usual, false); _ = Show(of.Poster); _ = Load();
     }
     void Fit(double w) { var narrow = w < 1060; Look.Show(side, !narrow); page.Margin = new(narrow ? 56 : 320, 150, 56, 60); }
 
     async Task Load()
     {
         var ask = (of.Id is null ? "" : "id=" + Uri.EscapeDataString(of.Id) + "&") + (of.Key is null ? "" : "key=" + Uri.EscapeDataString(of.Key)); var d = await Engine.Get("covers?" + ask, Wire.Default.CoverData);
-        if (d is not { Error: null }) { message.Text = d?.Error ?? "The covers could not be read just now. Check your connection and try again."; return; }
+        wait.Done(); if (d is not { Error: null }) { message.Text = d?.Error ?? "The covers could not be read just now. Check your connection and try again."; return; }
         (data, of.Id, of.Key) = (d, d.Id ?? of.Id, d.Key ?? of.Key); name.Text = d.Title; Draw();
     }
     string Usual => (back ? data?.UsualBack : data?.UsualPoster) ?? "";

@@ -26,6 +26,7 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <ApplicationIcon>Assets\otium.ico</ApplicationIcon>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <DebugType>none</DebugType>
     <OptimizationPreference>Size</OptimizationPreference>
     <SatelliteResourceLanguages>en-US</SatelliteResourceLanguages>

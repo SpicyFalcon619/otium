@@ -109,6 +109,31 @@ class Pages(unittest.TestCase):
             return [t["title"][-1] for t in got["tiles"]], got["more"]
         self.assertEqual((names(page="2"), names(pages="3"), names(pages="4")), ((["2", "3"], True), (["0", "1", "2", "3", "4", "5"], True), (["0", "1", "2", "3", "4", "5", "6"], False)))
 
+    def test_a_list_says_what_it_is_before_its_catalogue_answers(self):
+        with mock.patch.object(catalog, "browse", side_effect=AssertionError("the catalogue was asked")):
+            head = pages.listing({"kind": "game", "src": "all", "sort": "best", "head": "1"}, [])
+        with mock.patch.object(catalog, "browse", return_value=([], False)):
+            whole = pages.listing({"kind": "game", "src": "all", "sort": "best"}, [])
+        self.assertEqual({k: head[k] for k in ("title", "note", "shape", "groups")}, {k: whole[k] for k in ("title", "note", "shape", "groups")})
+        self.assertEqual((head["title"], head["tiles"], head["more"]), ("All games", [], False))
+
+    def test_a_page_of_a_catalogue_is_asked_for_once(self):
+        catalog.PAGES.clear()
+        self.addCleanup(catalog.PAGES.clear)
+        with mock.patch.object(catalog, "_steam", return_value=([{"title": "One", "poster": "p"}, {"title": "No cover"}], True)) as ask:
+            first, _ = catalog.browse("game")
+            first[0]["title"] = "changed by whoever got it"
+            self.assertEqual(catalog.browse("game"), ([{"title": "One", "poster": "p"}], True))
+            self.assertEqual(ask.call_count, 1)
+            catalog.browse("game", page=2)
+            self.assertEqual(ask.call_count, 2)
+            with mock.patch.object(catalog, "FRESH", 0):
+                catalog.browse("game")
+            self.assertEqual(ask.call_count, 3)
+        with mock.patch.object(catalog, "_music", return_value=([], False)) as ask:                                       # nothing came: the next visit asks again
+            catalog.browse("music"), catalog.browse("music")
+            self.assertEqual(ask.call_count, 2)
+
     def test_what_is_not_for_you_is_in_no_row(self):
         def card(n):
             return {"key": f"tmdb-movie-{n}", "medium": "movie", "title": f"Film {n}", "year": 2024, "genres": ["Drama"], "ids": {"tmdb": str(n)}, "source": "TMDB", "url": "https://x", "votes": 900, "score": 7, "s": 1}
@@ -345,6 +370,12 @@ class Versions(unittest.TestCase):
         want = ["3.0.0", "3.1.0-alpha", "3.1.0-beta.1", "3.1.0-beta.2", "3.1.0-beta.11", "3.1.0", "3.1.1", "3.10.0"]
         self.assertEqual(sorted(reversed(want), key=U.order), want)
         self.assertIsNone(U.order("latest"))
+
+    def test_a_beta_tells_the_news_of_the_version_it_leads_to(self):
+        root = Path(tempfile.mkdtemp(prefix="eh-news-"))
+        (root / "CHANGELOG.md").write_text("# Changelog\n\n## 9.2.0\n- New.\n\n## 9.1.0-beta.2\n- Second try.\n\n## 9.1.0\n- Old.\n", "utf-8")
+        with mock.patch.object(U, "ROOT", root):
+            self.assertEqual([U.news(v) for v in ("9.2.0-beta.1", "9.2.0", "9.1.0-beta.2", "9.1.0", "8.0.0-beta.1")], [["- New."], ["- New."], ["- Second try."], ["- Old."], []])
 
     def test_stable_never_gets_a_beta_and_beta_gets_whatever_is_newest(self):
         all_ = [self.rel("v3.2.0-beta.1", True), self.rel("v3.1.0"), self.rel("v2.9.0"), self.rel("v9.0.0", draft=True), self.rel("nonsense")]
