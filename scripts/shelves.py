@@ -94,6 +94,7 @@ def usual_item(it, aired=None, **more):
     app = _app(ids, ex)
     counts = p.get("unit") in ("episodes", "chapters")
     total = ((aired or {}).get("n") if (aired or {}).get("ended") else None) or p.get("total") or (aired or {}).get("n")
+    total = total if (total or 0) >= (p.get("done") or 0) else None          # a site that counts fewer than you have seen is no help
     out, act = {}, None
     hours = ex.get("playtime_hours")
     if counts and it["status"] in ("in_progress", "planned", "paused"):
@@ -194,7 +195,8 @@ class Page:
         self.no = no                            # what you turned down: in no row, also not in the general ones
         self.on = tuple(on or W.KINDS)          # the sections you use
         self.items = [i for i in lib.get("items") or [] if not i.get("hidden")]
-        self.by_id, self.cards, self.daily, self.radar = {i["id"]: i for i in self.items}, cards, daily, radar
+        self.by_id, self.cards, self.daily = {i["id"]: i for i in self.items}, cards, daily
+        self.radar = {**radar, "events": [e for e in radar.get("events") or [] if e.get("kind") and e.get("date")]}
         self.aired, self.meta, self.used, self.rows = radar.get("aired") or {}, lib.get("meta") or {}, set(), []
 
     def add(self, *a, **kw):
@@ -458,7 +460,10 @@ def _home_page(p, rows=None, off=()):
     needs = {key: kind for key, _, kind in prefs.HOME}
     for key in rows or prefs.ROWS:
         if key not in off and (not needs[key] or needs[key] in p.on):
-            make[key]()
+            try:
+                make[key]()
+            except (KeyError, TypeError, ValueError, AttributeError) as e:         # one odd entry costs its own row, never the whole Home
+                print(f"  home: the row {key} was left out ({type(e).__name__}: {e})")
 
 
 def features(p, mode):

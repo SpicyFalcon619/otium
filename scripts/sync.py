@@ -103,6 +103,16 @@ def look_up(say=print, search=False):
         return found
 
 
+def songs(say=lambda s="": None):
+    """What kind of music the artists in the library make, a few hundred at a time."""
+    import tunes
+    try:
+        return tunes.fill(load_json(LIBRARY, {}) or {"items": []}, say)
+    except (RuntimeError, ValueError, OSError) as e:
+        say(f"  songs: not now ({e})")
+        return 0
+
+
 def leftovers(say=lambda s="": None):
     import art
     import facts

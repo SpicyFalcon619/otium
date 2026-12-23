@@ -187,10 +187,11 @@ public sealed class TitleData
     public string? From { get; set; } public string? Unit { get; set; } public int Done { get; set; } public int Total { get; set; } public int Next { get; set; } public double Progress { get; set; }
     public List<Choice> Statuses { get; set; } = []; public List<Choice> Ratings { get; set; } = []; public List<Choice> Dates { get; set; } = []; public List<Choice> Facts { get; set; } = [];
     public List<Tile> Cast { get; set; } = []; public List<Tile> Shots { get; set; } = []; public List<Row> Rows { get; set; } = []; public List<Spot> Places { get; set; } = [];
-    public List<Choice> Scores { get; set; } = []; public List<Choice> Genres { get; set; } = []; public List<Choice> Needs { get; set; } = []; public string? NeedsTitle { get; set; } public string? Themes { get; set; } public string? Story { get; set; } public string? Play { get; set; } public string? Find { get; set; }
+    public List<Choice> Scores { get; set; } = []; public List<Choice> Genres { get; set; } = []; public List<Choice> Needs { get; set; } = []; public string? NeedsTitle { get; set; } public string? Themes { get; set; } public string? Story { get; set; } public string? StoryTitle { get; set; } public string? Play { get; set; } public string? Find { get; set; }
     public string CastTitle { get; set; } = "Cast"; public List<Tile> Makers { get; set; } = []; public List<Tile> Badges { get; set; } = []; public List<Tile> Videos { get; set; } = []; public List<Tile> Reviews { get; set; } = []; public List<Tile> Posters { get; set; } = []; public string PostersTitle { get; set; } = "Posters";
     public List<Tile> Songs { get; set; } = []; public string? SongsTitle { get; set; } public List<Tile> Top { get; set; } = []; public string? TopTitle { get; set; } public bool HasEpisodes { get; set; } public bool HasFeats { get; set; }
-    public string? Feedback { get; set; } public bool Loading { get; set; } public bool Wait { get; set; } public string? Error { get; set; }
+    /// Part: one of the catalogues was away, so something may be missing.
+    public string? Feedback { get; set; } public bool Part { get; set; } public bool Loading { get; set; } public bool Wait { get; set; } public string? Error { get; set; }
 
     /// Everything about you and this title. The rest of the page is about the title alone.
     public void Own(TitleData t)
@@ -251,7 +252,8 @@ public sealed class Account
     public bool File { get; set; } public string Accept { get; set; } = ""; public List<Choice> Steps { get; set; } = []; public List<Choice> Options { get; set; } = []; public bool CanSend { get; set; } public bool Sends { get; set; }
     public bool SignIn { get; set; } public int Waiting { get; set; } public string Code { get; set; } = ""; public string CodeUrl { get; set; } = "";
     /// The page where the site gives you your file, and what of it has arrived while the Downloads folder is watched.
-    public string Fetch { get; set; } = ""; public bool Watching { get; set; } public List<string> Got { get; set; } = []; public List<string> Left { get; set; } = [];
+    /// Easy: one click is enough, or none. Found: what an app on this PC already knows, so nothing is typed.
+    public bool Easy { get; set; } public string Found { get; set; } = ""; public string Fetch { get; set; } = ""; public bool Watching { get; set; } public List<string> Got { get; set; } = []; public List<string> Left { get; set; } = [];
 }
 /// Online sync: whether it is offered at all, who is signed in, and the PCs that share the library.
 public sealed class CloudData
@@ -260,7 +262,7 @@ public sealed class CloudData
     public string When { get; set; } = ""; public List<Choice> Pcs { get; set; } = []; public string? Error { get; set; }
 }
 public sealed class AccountsData { public List<Account> Accounts { get; set; } = []; public string? Error { get; set; } }
-/// The Fun section: what can be played with, and what came of it so far.
+/// The Lounge ("fun" in the settings): what can be played with, and what came of it so far.
 public sealed class FunData
 {
     public List<Choice> Kinds { get; set; } = []; public List<Choice> Moods { get; set; } = []; public List<Choice> Duel { get; set; } = []; public List<Choice> Guess { get; set; } = []; public bool Songs { get; set; }
@@ -275,7 +277,7 @@ public sealed class OutboxData
 public sealed class Sender { public string Key { get; set; } = ""; public string Name { get; set; } = ""; public string State { get; set; } = ""; public string Line { get; set; } = ""; public int Count { get; set; } public List<string> Titles { get; set; } = []; }
 public sealed class Parcel { public string Kind { get; set; } = ""; public int Count { get; set; } public bool Made { get; set; } public int Inside { get; set; } public int Extra { get; set; } public string Name { get; set; } = ""; public string Path { get; set; } = ""; public string Url { get; set; } = ""; public List<Tile> Tiles { get; set; } = []; }
 /// One draw of the shuffle, or the titles of one game of "This or that".
-public sealed class SpinData { public List<Tile> Tiles { get; set; } = []; public int At { get; set; } public Tile? Pick { get; set; } public int Count { get; set; } public string Shape { get; set; } = "tall"; public string Kind { get; set; } = ""; public string? Empty { get; set; } public string? Error { get; set; } }
+public sealed class SpinData { public List<Choice> Genres { get; set; } = []; public List<Tile> Tiles { get; set; } = []; public int At { get; set; } public Tile? Pick { get; set; } public int Count { get; set; } public string Shape { get; set; } = "tall"; public string Kind { get; set; } = ""; public string? Empty { get; set; } public string? Error { get; set; } }
 public sealed class QuizData { public List<Round> Rounds { get; set; } = []; public string? Empty { get; set; } public string? Error { get; set; } }
 public sealed class Round { public string? Picture { get; set; } public string? Hear { get; set; } public List<Tile> Answers { get; set; } = []; public int Right { get; set; } public Tile Tile { get; set; } = new(); }
 /// One message: a game given away, an episode, a release day. `Picture` is a file, for the messages Windows shows.

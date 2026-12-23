@@ -67,6 +67,25 @@ public sealed partial class MainWindow
                     Page(t); await Task.Delay(9000); await Walk($"page {k} {src}", 7); await Clean();
                 }
         });
+        await Part("lounge", async () =>
+        {
+            var was = AppWindow.Size; var k = Root.XamlRoot.RasterizationScale; List<Choice> some = [new() { Value = "movie", Label = "Movies" }, new() { Value = "tv", Label = "TV" }, new() { Value = "anime", Label = "Anime" }, new() { Value = "game", Label = "Games" }];
+            foreach (var (w, h) in new[] { (880, 620), (1100, 720) })
+            {
+                AppWindow.Resize(new((int)(w * k), (int)(h * k))); await Task.Delay(700); Go("fun"); await Task.Delay(4000); await Walk($"lounge {w}", 2);
+                foreach (var song in new[] { false, true }) { Push(() => new QuizView(song, some)); for (var i = 0; i < 30 && !((QuizView)view!).Peek.Open; i++) await Task.Delay(1000); await Look_($"{(song ? "song" : "guess")} {w}"); ((IScreen)view!).Key(Windows.System.VirtualKey.Number1); await Task.Delay(1500); await Look_($"{(song ? "song" : "guess")} {w}, answered"); await Clean(); }
+                Push(() => new DuelView(some)); await Task.Delay(4000); await Look_($"this or that {w}"); await Clean();
+            }
+            AppWindow.Resize(was); await Task.Delay(600);
+        });
+        await Part("elsewhere", async () =>             // games Steam does not sell
+        {
+            foreach (var q in new[] { "Grand Theft Auto VI", "Bloodborne" })
+            {
+                await Find(q); if (Under<ItemsRepeater>(view!).SelectMany(r => r.ItemsSource as IEnumerable<Row> ?? []).SelectMany(r => r.Tiles).FirstOrDefault(t => t.Kind == "game" && t.Title.StartsWith(q)) is not { } t) { Note("broke", q, q + " is not found"); continue; }
+                Page(t); await Task.Delay(16000); await Walk("page " + q, 9); await Clean();
+            }
+        });
         await Part("people", async () =>
         {
             await Find("christopher nolan"); await Walk("search person", 1);
@@ -154,7 +173,10 @@ public sealed partial class MainWindow
         UIElement stage = over is not null ? Above : Root; var parts = All(stage).ToList();
         var ctl = parts.OfType<Control>().Where(c => Moves(c) && In(c, stage)).ToList();
         foreach (var c in ctl) kindsSeen.Add(c.GetType().Name);
-        var rest = await Shoot(); await Save(rest, name); Words_(name, parts, stage, rest); Stale(name, parts);
+        foreach (var t in parts.OfType<TextBlock>().Where(t => t.ActualHeight > 0 && (t.Text.Contains("could not be read") || t.Text.Contains("did not answer")))) Note("broke", name + t.Text, $"{name}: \"{t.Text}\"");
+        var rest = await Shoot(); await Save(rest, name); Words_(name, parts, stage, rest);
+        // in the light theme no part of the bar at the top may be dark, whatever picture lies behind it
+        if (Prefs.Light && over is null && Bar.Visibility == Visibility.Visible) for (var x = 4.0; x < Root.ActualWidth - 30; x += 24) if (Read(rest, new(x, 2, 20, 5)) is { } top && Lum(top.Ground) < 0.45) { Note("dark bar", name, $"{name}: {Hex(top.Ground)} at {x:0}"); break; } Stale(name, parts);
         foreach (var state in new[] { "PointerOver", "Pressed", "Focused" })
         {
             var mine = ctl.Where(c => Has(c, state)).ToList(); if (mine.Count == 0) continue;

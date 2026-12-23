@@ -138,7 +138,7 @@ public sealed partial class SettingsView : UserControl, IScreen
             home.Content = list;
         }
         yield return Group(null, Line("Sections", "Switch off what you never look at, and drag the rest into your order. A section that is off is gone from the top bar and from Home; nothing leaves your library.", tabs, true),
-            Line("Fun", "The shuffle and three small games with your own titles, at the end of the top bar.", Switch(Prefs.Now.Fun, async on => { await Engine.Post("look", new Ask { Fun = on }); await MainWindow.Now.Refresh(); })));
+            Line("Lounge", "Shuffle picks something for you, and three small games. It stands at the end of the top bar.", Switch(Prefs.Now.Fun, async on => { await Engine.Post("look", new Ask { Fun = on }); await MainWindow.Now.Refresh(); })));
         yield return Group(null, Line("Rows on Home", "From top to bottom. A row with nothing in it is not shown.", home, true));
         yield return Look.Button("Back to the usual order", "Small", async () =>
         {
@@ -150,7 +150,7 @@ public sealed partial class SettingsView : UserControl, IScreen
     IEnumerable<UIElement> General()
     {
         var start = new ComboBox { Height = 42, CornerRadius = new(21), Padding = new(18, 0, 0, 0), FontSize = 14, MinWidth = 150, BorderThickness = new(0) }; var on = MainWindow.Now.State.Kinds;
-        foreach (var (k, l) in MainWindow.Sections.Where(x => on.Contains(x.Key)).Prepend(("home", "Home")).Concat(Prefs.Now.Fun ? [("fun", "Fun")] : [])) start.Items.Add(new ComboBoxItem { Content = l, Tag = k });
+        foreach (var (k, l) in MainWindow.Sections.Where(x => on.Contains(x.Key)).Prepend(("home", "Home")).Concat(Prefs.Now.Fun ? [("fun", "Lounge")] : [])) start.Items.Add(new ComboBoxItem { Content = l, Tag = k });
         start.SelectedIndex = Math.Max(0, start.Items.OfType<ComboBoxItem>().ToList().FindIndex(i => (string)i.Tag == Prefs.Now.Start)); start.SelectionChanged += (_, _) => { if (start.SelectedItem is ComboBoxItem { Tag: string k }) Prefs.Set(new Ask { Start = k }); };
         var there = new[] { ("steam", "Steam"), ("spotify", "Spotify"), ("com.epicgames.launcher", "Epic Games") }.Where(a => Apps.Here(a.Item1)).Select(a => a.Item2).ToList();
         yield return Group(null,

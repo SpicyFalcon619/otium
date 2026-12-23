@@ -17,7 +17,7 @@ from core import DATA, load_json, save_json
 
 DETAILS = DATA / "cache" / "title"
 KEEP = 5 * 86400
-FORM = 5                              # what a page on disk looks like; an older one is read again
+FORM = 6                              # what a page on disk looks like; an older one is read again
 
 
 def _q(**kw):
@@ -68,7 +68,7 @@ def _plain(text):
     """Reviews arrive with bits of HTML or Markdown in them; here they are read as text."""
     t = W.html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"</?(?:a|b|i|u|em|strong|span)\b[^>]*>", "", text or "", flags=re.I)))
     t = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", t)
-    return re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]+", " ", re.sub(r"[*_~#>`]{1,3}|~!|!~", "", t))).strip()
+    return re.sub(r"\n{3,}", "\n\n", re.sub(r" ?\n ?", "\n", re.sub(r"[ \t]+", " ", re.sub(r"[*_~#>`]{1,3}|~!|!~", "", t)))).strip()
 
 
 ORDER = ("Trailer", "Teaser", "Clip", "Featurette", "Behind the Scenes", "Opening Credits", "Bloopers")
@@ -405,6 +405,9 @@ def _wiki(pid):
     c = p and catalog.wiki_card(p)
     if not c:
         raise ValueError("Wikipedia has no page for this title")
+    if c["medium"] == "game":
+        import gamebook
+        return gamebook.page(pid)
     c["overview"] = (p.get("extract") or "").strip()
     return {"card": c, "facts": [("About", (lambda s: s[:1].upper() + s[1:])(p.get("description") or "")), ("By", c.get("creator"))], "similar": []}
 
@@ -423,7 +426,7 @@ def title(key, tmdb_key):
         raise ValueError("unknown title")
     path = DETAILS / f"{key}.json"
     old = load_json(path, None)
-    if old and time.time() - old["at"] < (120 if old.get("part") else KEEP) and old.get("form") == FORM:
+    if old and time.time() - old["at"] < ((30 if key.startswith("wiki-") else 120) if old.get("part") else KEEP) and old.get("form") == FORM:
         return old
     site, n = m.groups()
     if site.startswith("tmdb") and not tmdb_key:
@@ -437,6 +440,8 @@ def title(key, tmdb_key):
         raise
     d["facts"] = [[a, str(b)] for a, b in d["facts"] if b]
     d["bits"] = [str(b) for b in d.get("bits") or [] if b]
+    if old and d.get("part") and old.get("form") == FORM:           # what was there the last time is not lost to a catalogue that is away now
+        d.update({k: v for k, v in old.items() if v and not d.get(k)})
     d.update(at=time.time(), form=FORM)
     save_json(path, d)
     return d

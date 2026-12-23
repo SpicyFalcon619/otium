@@ -23,7 +23,7 @@ public sealed partial class Hero : UserControl
 
     public Hero()
     {
-        InitializeComponent();
+        InitializeComponent(); if (Prefs.Light) T0.Color = T1.Color = Color.FromArgb(0, 0, 0, 0);       // the dark at the top is there for a white bar; in the light theme the bar brings its own ground
         SizeChanged += (_, e) => { Room(); Root.Clip = new RectangleGeometry { Rect = new(0, 0, e.NewSize.Width, e.NewSize.Height) }; };
     }
     /// The pencil on the cover of a title's page, there while the mouse is on it. Everybody else has the same thing as a button beside the others.

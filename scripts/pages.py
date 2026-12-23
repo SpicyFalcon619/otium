@@ -15,6 +15,7 @@ import people
 import prefs
 import radar
 import shelves as S
+import tunes
 import world as W
 from core import LIBRARY, SYNC_LOG, load_config, load_json
 
@@ -80,14 +81,17 @@ def listing(q, cards, limit=PAGE):
             items = [i for i in items if not S._hours(i) and S.playable(i)]
         elif status:
             items = [i for i in items if i["status"] == status]
-        found: dict = {}
+        found, songs = {}, tunes.shelves() if kind == "music" else {}
+
+        def kinds_of(i):
+            return tunes.of(i, songs) if kind == "music" else W.canon(i.get("genres"))
         for i in items:
-            for g in W.canon(i.get("genres")):
+            for g in kinds_of(i):
                 found[g] = found.get(g, 0) + 1
         if len(found) > 1:
             pick("genre", "Genre", [("", "Any genre")] + [(g, f"{g} ({found[g]})") for g in sorted(found, key=lambda g: -found[g])], genre)
         if genre:
-            items = [i for i in items if genre in W.canon(i.get("genres"))]
+            items = [i for i in items if genre in kinds_of(i)]
         if text:
             items = [i for i in items if text in W.norm_title(i["title"]) or text in W.norm_title(i.get("creator") or "")]
         orders = {"recent": ("Latest first", lambda i: S.last(i), True), "rating": ("Your rating", lambda i: (i.get("rating") or 0, S.last(i)), True), "title": ("A to Z", lambda i: W.norm_title(i["title"]), False),
@@ -401,7 +405,8 @@ def title(q, places=None):
         out.update(mine=True, myRating=it.get("rating") or 0, favorite=bool(it.get("favorite")), notes=it.get("notes") or "", manual=any(s["name"] == "manual" for s in it["sources"]))
         if p.get("unit") in ("episodes", "chapters"):
             aired = ((load_json(radar.FILE, {}) or {}).get("aired") or {}).get(it["id"]) or {}
-            out.update(done=p.get("done") or 0, total=(aired.get("n") if aired.get("ended") else None) or p.get("total") or 0, unit=p["unit"])      # the same count the shelves use
+            done, total = p.get("done") or 0, (aired.get("n") if aired.get("ended") else None) or p.get("total") or 0       # the same count the shelves use
+            out.update(done=done, total=total if total >= done else 0, unit=p["unit"])
         out["ratings"] = [{"label": SITE.get(r["source"], r["source"]), "value": r.get("raw") or f"{r['value']:g}/10"} for r in it["ratings"]]
         out["from"] = ", ".join(dict.fromkeys(SITE[s["name"]] for s in it["sources"] if s["name"] in SITE))
         when = it.get("dates") or {}
@@ -422,9 +427,9 @@ def title(q, places=None):
     out["facts"] = [{"label": a, "value": str(b)} for a, b in facts if b]
     out["needs"], out["needsTitle"] = [{"label": a, "value": b} for a, b in whole.get("needs") or []], whole.get("needs_title")
     out["themes"] = ", ".join(whole.get("themes") or [])
-    out["story"] = whole.get("story")
+    out["story"], out["storyTitle"] = whole.get("story"), whole.get("story_title")
     out["cast"], out["makers"] = _faces(whole.get("cast")), _faces(whole.get("makers"))
-    out["castTitle"] = {"anime": "Characters", "manga": "Characters", "book": "Written by", "music": "Artists"}.get(kind, "Cast")
+    out["castTitle"] = whole.get("cast_title") or {"anime": "Characters", "manga": "Characters", "book": "Written by", "music": "Artists"}.get(kind, "Cast")
     out["badges"] = [{"title": b["name"], "poster": b["img"]} for b in whole.get("badges") or []]
     out["videos"] = [S._clean({"title": v["title"], "sub": v.get("sub"), "wide": v.get("img"), "tube": v.get("tube"), "stream": v.get("stream")}) for v in whole.get("videos") or []]
     out["reviews"] = [S._clean({"title": r["who"], "meta": r.get("score"), "blurb": r["text"], "url": r.get("url"), "sub": r.get("site")}) for r in whole.get("reviews") or []]
@@ -459,6 +464,8 @@ def title(q, places=None):
     out["feedback"] = (mine["feedback"].get(key) or {}).get("v")
     out["places"] = places(it, card) if places else []
     out["loading"] = not full and (known_page or not tried)
+    if full and (whole or {}).get("part"):
+        out["part"] = True
     return S._clean(out)
 
 

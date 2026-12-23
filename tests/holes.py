@@ -12,6 +12,7 @@ from pathlib import Path
 if not os.environ.get("EH_HOME"):
     sys.exit("Set EH_HOME to a copy of a library first.")
 os.environ["EH_NO_AUTOSYNC"] = "1"
+sys.stdout.reconfigure(encoding="utf-8")       # titles come in every script, a pipe on Windows does not
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT)]
 

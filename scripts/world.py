@@ -71,8 +71,12 @@ def _get(url, data=None, timeout=20, retries=1):
 
 
 def _short(text, n=300):
+    """A few lines of a text. It stops where a sentence ends, when one does not too early."""
     t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", text or "")).strip()
-    return t if len(t) <= n else re.sub(r"\s+\S*$", "", t[: n - 1]) + "…"
+    if len(t) <= n:
+        return t
+    end = max((m.end() for m in re.finditer(r"(?<!\b[A-Z])(?<!\b(?:Mr|Dr|vs|St|Jr))(?<!\bMrs)[.!?][\"”’)]?(?=\s)", t[:n + 1])), default=0)
+    return t[:end] if end >= n * 0.45 else re.sub(r"\s+\S*$", "", t[: n - 1]) + "…"
 
 
 def _pmap(fn, args, workers=8):

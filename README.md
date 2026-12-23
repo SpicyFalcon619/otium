@@ -28,7 +28,7 @@ and your library is a folder on your own computer.
 - **Search that reaches everything.** Ten catalogues at once, for titles, people, artists and albums. Add anything, whether you have an account somewhere or not.
 - **Suggestions with a reason.** Picks from outside your library, based on what you rated, next to what is popular with everybody.
 - **Your other sites, up to date.** One page shows what each of them lacks, makes the file for Letterboxd and takes you through IMDb title by title.
-- **Something for tonight.** A shuffle through your plan or through what you do not know yet, and three small games with your own titles.
+- **Something for tonight.** The Lounge shuffles through your plan or through what you do not know yet, by kind, genre and mood, and has three small games: two titles meet, a scene that gets clearer, a song one second at a time.
 - **Yours to arrange.** Dark or light, your accent, your own order of sections, and the cover you like best for any title.
 - **Opens the right app.** Links to Steam, Spotify and Epic Games go to the app when you have it, and to the web page when you do not.
 - **Works without any account.** Say what you like, or just start adding.
@@ -40,8 +40,8 @@ and your library is a folder on your own computer.
 | Every season and episode | How good each episode was |
 | ![A film with your rating](docs/film.jpg) | ![An album](docs/album.jpg) |
 | A film, and what you thought of it | An album you can listen into |
-| ![The shuffle has picked a title](docs/fun.jpg) | ![The anime section in the light theme](docs/light.jpg) |
-| When you cannot decide | The light theme |
+| ![The shuffle has picked a title](docs/lounge.jpg) | ![The anime section in the light theme](docs/light.jpg) |
+| The Lounge, when you cannot decide | The light theme |
 
 ## Install
 
@@ -67,8 +67,8 @@ Press your picture (top right), then **Accounts**. Otium never asks for the pass
 | IMDb | Press *Get my lists* and export them there. Otium takes the files by itself | Ratings and watchlist |
 | Letterboxd | Press *Get my lists* and export your data there. Otium takes the ZIP by itself | Films, ratings, dates, likes, watchlist |
 | Steam | Nothing to do: it is read from Steam on this PC | Games, hours, wishlist |
-| Epic Games | Installed games are found by themselves; a text file adds the rest | Your games |
-| Spotify | Paste the link to your profile | Public playlists |
+| Epic Games | Nothing to do: it is read from the Epic launcher on this PC | Your games |
+| Spotify | One click when Spotify is on this PC, or paste the link to your profile | Public playlists |
 | Duolingo | Type your name there | Courses and XP |
 | TMDB (optional) | Paste a free key | More about films and people, and where to watch |
 
@@ -133,10 +133,11 @@ Building needs Windows, Python 3.10 or newer, the .NET 10 SDK and the C++ build 
 | `tracker.py`, `scripts/` | The engine: Python, standard library only. The window starts it hidden and talks to it on `127.0.0.1:8765` |
 | `scripts/core.py`, `connectors.py`, `accounts.py` | Reading, merging and connecting accounts |
 | `scripts/notices.py` | What is worth telling you, and when |
-| `scripts/catalog.py`, `lookup.py`, `episodes.py`, `people.py`, `feats.py` | The public catalogues behind search and pages, and your progress in Steam games |
+| `scripts/catalog.py`, `lookup.py`, `episodes.py`, `people.py`, `gamebook.py`, `feats.py` | The public catalogues behind search and pages, and your progress in Steam games |
 | `scripts/shelves.py`, `pages.py`, `world.py` | What the screens show, and the suggestions |
-| `scripts/fun.py`, `covers.py`, `prefs.py` | The shuffle and the games, covers of your choice, and your settings |
+| `scripts/fun.py`, `tunes.py`, `covers.py`, `prefs.py` | The Lounge, what artists play, covers of your choice, and your settings |
 | `scripts/updates.py`, `native/Setup`, `native/pack.py` | Updates, the installer, and the script that builds it |
+| `service/` | A small web service for signing in to MyAnimeList. Not online yet, so the app does not use it |
 | `app/` | The browser version from before 3.0. It still runs on the same engine |
 
 `EH_HOME` moves the data folder, `EH_PORT` the port, and `EH_NO_AUTOSYNC=1` keeps a test copy quiet.

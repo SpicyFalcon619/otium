@@ -5,7 +5,9 @@ ever asked for: you sign in on the site itself, or give a public name, or hand o
 """
 from __future__ import annotations
 
+import base64
 import csv
+import hashlib
 import json
 import os
 import re
@@ -30,6 +32,8 @@ LOCK = threading.RLock()
 # Ids of this app on the two sites that need one for signing in. They are public by design, like Simkl's. Empty: signing in is not offered.
 APP_IDS = {"anilist": "61254", "mal": ""}
 STORE_IDS = {"anilist": "", "mal": ""}         # the Store's copy listens on a port of its own, which a site may want registered separately
+# MyAnimeList gives an app a secret that must not be inside a program people install. A small service of ours keeps it (see service/). Empty: not online yet.
+DOOR = os.environ.get("OTIUM_DOOR") or ""
 WAIT = 900                                     # how long a sign-in or a download is waited for, in seconds
 
 FIRST = [("simkl", "Films, TV and anime"), ("anilist", "Anime and manga"), ("mal", "Anime and manga"), ("imdb", "Films and TV"), ("letterboxd", "Films"), ("steam", "Games"), ("epic", "Games"), ("spotify", "Music"), ("duolingo", "Languages"), ("tmdb", "Extra")]
@@ -39,7 +43,7 @@ FIELD = {"anilist": ("anilist", "username"), "mal": ("myanimelist", "username"),
 GIVES = {"simkl": "Your films, series and anime, with ratings and episodes. The best one to start with: it can also receive what you add here.",
          "anilist": "Your anime and manga lists with scores and progress.", "mal": "Your anime and manga lists with scores and progress.",
          "imdb": "Your ratings and your watchlist.", "letterboxd": "Every film you logged, with ratings, dates, likes and your watchlist.",
-         "steam": "Your games, the hours in them and your wishlist, read from Steam on this PC.", "epic": "The games installed through the Epic launcher, and your full list if you add it.",
+         "steam": "Your games, the hours in them and your wishlist, read from Steam on this PC.", "epic": "Your Epic games, read from the Epic launcher on this PC.",
          "spotify": "The public playlists on your profile, with covers.", "duolingo": "Your courses and XP.", "tmdb": "Optional. More films and series to find, where to stream them, and trailers."}
 STEPS = {"imdb": [("Open your ratings, choose the three dots, then Export.", "Your ratings", "https://www.imdb.com/list/ratings"),
                   ("Do the same on your watchlist.", "Your watchlist", "https://www.imdb.com/list/watchlist"), ("Download both files here. Otium takes them from your Downloads folder by itself.", "Your exports", "https://www.imdb.com/exports/")],
@@ -48,7 +52,7 @@ STEPS = {"imdb": [("Open your ratings, choose the three dots, then Export.", "Yo
          "anilist": [("Type your AniList name. Your lists are public unless you changed that.", "", "")],
          "mal": [("Export your anime and your manga there. Otium takes the two files from your Downloads folder by itself.", "Export page", "https://myanimelist.net/panel.php?go=export"), ("Or type your name. MyAnimeList turns apps away at the moment, so this may not work. Your lists need to be public.", "", "")],
          "steam": [("Nothing to do if Steam is installed here: it is read by itself.", "", ""), ("To add games you own but never launched, paste a free Steam key.", "Get a Steam key", "https://steamcommunity.com/dev/apikey")],
-         "epic": [("Installed games are found by themselves.", "", ""), ("Epic has no public library. For the full list, copy the game names from your purchases into a text file, one on each line, and choose it below.", "Your Epic purchases", "https://www.epicgames.com/account/transactions")],
+         "epic": [("Your games come from the Epic launcher on this PC, by themselves.", "", ""), ("Is something missing? Copy the game names from your purchases into a text file, one on each line, and choose it below.", "Your Epic purchases", "https://www.epicgames.com/account/transactions")],
          "spotify": [("In Spotify open your profile, choose the three dots, then Share, then Copy link to profile.", "", ""), ("Paste it here. Liked Songs and play counts are private, so they are not included.", "", "")],
          "duolingo": [("Type your Duolingo name, the one on your profile page.", "", "")],
          "tmdb": [("Without this, films and series come from Simkl's charts. With it, from TMDB's whole catalogue.", "", ""), ("Make a free account, then ask for a key for personal use.", "TMDB key page", "https://www.themoviedb.org/settings/api"), ("Paste the key here. It stays on this PC.", "", "")]}
@@ -112,7 +116,12 @@ def app_id(service):
 
 def by_click(service):
     """Connected by accepting it on the site itself, without typing anything here."""
-    return service == "simkl" or service in ("anilist", "mal") and bool(app_id(service))
+    return service == "simkl" or service == "mal" and bool(DOOR) or service in ("anilist", "mal") and bool(app_id(service))
+
+
+def at_hand(service):
+    """What an app on this PC already knows about you, so that nothing has to be typed: the public name of your Spotify profile."""
+    return C.spotify_user() if service == "spotify" else None
 
 
 def _ago(iso):
@@ -140,7 +149,7 @@ def overview():
         if code and time.time() - code["at"] > WAIT:
             CODES.pop(s, None)
             code = None
-        a = {"key": s, "name": NAME[s], "group": group, "gives": GIVES[s], "count": n, "steps": [{"text": t, "label": l, "url": u} for t, l, u in ([(f"Press Connect. {NAME[s]} opens in your browser and asks whether Otium may see your lists. Accept, and you are done.", "", "")] if by_click(s) and s != "simkl" else STEPS[s])], "ask": ASKS.get(s), "secret": s in ("tmdb", "steam"),
+        a = {"key": s, "name": NAME[s], "group": group, "gives": GIVES[s], "count": n, "steps": [{"text": t, "label": l, "url": u} for t, l, u in ([(f"Press Connect. {NAME[s]} opens in your browser and asks whether Otium may see your lists. Accept, and you are done.", "", "")] if by_click(s) and s != "simkl" else STEPS[s])], "ask": ASKS.get(s) if not (s == "mal" and DOOR) else None, "secret": s in ("tmdb", "steam"),
              "value": "" if s in ("tmdb", "steam") else saved or "", "file": bool(s in FILES), "folder": FILES.get(s, ("", ""))[0], "accept": FILES.get(s, ("", ""))[1], "button": "Connect"}
         if s == "tmdb":
             a.update(state="ok" if saved else "extra", line="Key saved" if saved else "Optional")
@@ -158,6 +167,10 @@ def overview():
             a.update(state="todo", line=f"{far:,} title{'' if far == 1 else 's'} from {pc or 'your other PC'}" if far else "Not connected")
         if s in WANTS and not by_click(s):
             a["fetch"] = next(u for _, _, u in STEPS[s] if u)
+        near = a["state"] != "ok" and at_hand(s)
+        if near:
+            a.update(found=near, steps=[{"text": f"{NAME[s]} is on this PC, so one click is enough. The public playlists on your profile come here. Liked Songs and play counts are private, so they are not included."}])
+        a["easy"] = by_click(s) or bool(near) or s in ("steam", "epic") or s == "spotify" and a["state"] == "ok"
         if by_click(s):
             a["mode"] = "code" if s == "simkl" else "signin"
         else:
@@ -170,7 +183,7 @@ def overview():
                 a["line"] = "Steam is not installed on this PC"
         if s in SENDERS:
             can = signed_in(s)
-            a.update(canSend=can or s == "simkl" and a["state"] == "ok", sends=sends(s), signIn=not can and bool(app_id(s)) and a["state"] == "ok" and s != "simkl")
+            a.update(canSend=can or s == "simkl" and a["state"] == "ok", sends=sends(s), signIn=not can and by_click(s) and a["state"] == "ok" and s != "simkl")
         if s in gaps and gaps[s] and a["state"] == "ok":
             a["waiting"] = len(gaps[s])
         if watch:
@@ -381,6 +394,8 @@ def simkl_begin(start):
         gap, end = int(dev.get("interval") or 5), time.time() + int(dev.get("expires_in") or 900)
         while time.time() < end and CODES.get("simkl") is mark:
             time.sleep(gap)
+            if CODES.get("simkl") is not mark:        # cancelled meanwhile
+                return
             try:
                 res = C._simkl_post("/oauth2/token", {"grant_type": "urn:ietf:params:oauth:grant-type:device_code", "device_code": dev["device_code"], "client_id": C.simkl_cid()})
             except (urllib.error.URLError, OSError):
@@ -406,11 +421,14 @@ def simkl_begin(start):
 
 def signin_begin(service, port):
     cid = app_id(service)
-    if service not in ("anilist", "mal") or not cid:
+    if service not in ("anilist", "mal") or not by_click(service):
         raise ValueError("signing in is not available for this site yet")
     mark = {"at": time.time(), "state": secrets.token_urlsafe(24), "verifier": secrets.token_urlsafe(64)[:96], "back": f"http://127.0.0.1:{port}/signin/{service}"}
     if service == "anilist":
         mark["url"] = "https://anilist.co/api/v2/oauth/authorize?" + urllib.parse.urlencode({"client_id": cid, "response_type": "token"})
+    elif not cid:                                       # through the service that keeps the secret. The proof stays here until the end, so nobody else can use the answer
+        proof = base64.urlsafe_b64encode(hashlib.sha256(mark["verifier"].encode()).digest()).decode().rstrip("=")
+        mark["url"] = f"{DOOR}/api/mal/begin?" + urllib.parse.urlencode({"port": port, "state": mark["state"], "challenge": proof})
     else:
         mark["url"] = "https://myanimelist.net/v1/oauth2/authorize?" + urllib.parse.urlencode({"response_type": "code", "client_id": cid, "state": mark["state"], "redirect_uri": mark["back"], "code_challenge": mark["verifier"], "code_challenge_method": "plain"})
     CODES[service] = mark
@@ -425,9 +443,12 @@ def signin_end(service, q, start=None):
     if service == "anilist":
         token = {"access_token": q.get("access_token"), "expires_at": time.time() + int(q.get("expires_in") or 31536000)}
     else:
-        if q.get("state") != mark["state"] or not q.get("code"):
+        if q.get("state") != mark["state"]:
             raise ValueError("the sign-in did not match")
-        token = _mal_token({"grant_type": "authorization_code", "code": q["code"], "code_verifier": mark["verifier"], "redirect_uri": mark["back"]})
+        if not q.get("code") and not q.get("box"):
+            CODES.pop(service, None)
+            raise ValueError("the site gave no permission")
+        token = _door("token", {"box": q["box"], "proof": mark["verifier"]}) if q.get("box") else _mal_token({"grant_type": "authorization_code", "code": q["code"], "code_verifier": mark["verifier"], "redirect_uri": mark["back"]})
     if not token.get("access_token"):
         CODES.pop(service, None)
         raise ValueError("the site gave no permission")
@@ -439,19 +460,37 @@ def signin_end(service, q, start=None):
     return {"ok": True}
 
 
+def _keep(d):
+    return {"access_token": d.get("access_token"), "refresh_token": d.get("refresh_token"), "expires_at": time.time() + int(d.get("expires_in") or 0)}
+
+
+def _door(what, body):
+    req = urllib.request.Request(f"{DOOR}/api/mal/{what}", data=json.dumps(body).encode(), headers={"User-Agent": C.UA, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return _keep(json.loads(r.read()))
+    except urllib.error.HTTPError as e:
+        e.close()
+        if e.code == 400:                               # no longer allowed: sign in again
+            return {}
+        raise RuntimeError("MyAnimeList did not answer") from None
+    except (OSError, ValueError):
+        raise RuntimeError("could not reach the sign-in for MyAnimeList") from None
+
+
 def _mal_token(form):
     body = urllib.parse.urlencode({"client_id": app_id("mal"), **form}).encode()
     with urllib.request.urlopen(urllib.request.Request("https://myanimelist.net/v1/oauth2/token", data=body, headers={"User-Agent": C.UA}), timeout=30) as r:
-        d = json.loads(r.read())
-    return {"access_token": d.get("access_token"), "refresh_token": d.get("refresh_token"), "expires_at": time.time() + int(d.get("expires_in") or 0)}
+        return _keep(json.loads(r.read()))
 
 
 def token(service):
     path = C.SECRETS / f"{service}-token.json"
     t = load_json(path, {}) or {}
     if service == "mal" and t.get("refresh_token") and time.time() > (t.get("expires_at") or 0) - 300:
-        t = _mal_token({"grant_type": "refresh_token", "refresh_token": t["refresh_token"]})
-        save_json(path, t)
+        t = _mal_token({"grant_type": "refresh_token", "refresh_token": t["refresh_token"]}) if app_id("mal") else _door("renew", {"refresh_token": t["refresh_token"]})
+        if t:
+            save_json(path, t)
     return t.get("access_token")
 
 

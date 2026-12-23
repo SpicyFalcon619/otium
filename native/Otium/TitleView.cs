@@ -82,6 +82,8 @@ public sealed partial class TitleView : UserControl, IScreen
             var full = await Read(true);
             message.Text = ""; wait.Done();
             if (full is { Error: null, Wait: false }) await Fill(full); else if (data is null) message.Text = full?.Error ?? "This title could not be read just now. Check your connection and try again.";
+            // one of the catalogues asked us to wait: what is missing is fetched a little later, without a word
+            for (var i = 0; i < 2 && full is { Part: true, Error: null }; i++) { await Task.Delay(35000); if (!IsLoaded || asleep) return; full = await Read(true); if (full is { Error: null, Wait: false } && !asleep) await Fill(full); }
         }
     }
     /// After a change: your part of the page, as it is kept now. Only this PC is asked, never the internet, and the rest of the page stays as it is.
@@ -301,7 +303,7 @@ public sealed partial class TitleView : UserControl, IScreen
                 if (!string.IsNullOrEmpty(d.Text)) about.Children.Add(Long(d.Text, 6));
                 if (!string.IsNullOrEmpty(d.Themes)) about.Children.Add(new TextBlock { Text = "Themes: " + d.Themes, Style = Look.Of("Soft"), MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left });
             }
-            if (!string.IsNullOrEmpty(d.Story)) story = Part("In more detail", Long(d.Story, 5));
+            if (!string.IsNullOrEmpty(d.Story)) story = Part(d.StoryTitle ?? "In more detail", Long(d.Story, 5));
         }
         if (d.Mine) { if (notes is null) MakeNotes(); if (!unsaved && notes!.Text != d.Notes) { notes.Text = d.Notes; unsaved = false; } }
         Merge.Parts(left, d.Statuses.Count > 1 ? own : null, about, story, d.Mine ? frame : null); foreach (var part in left.Children) part.CanBeScrollAnchor = true;

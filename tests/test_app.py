@@ -477,6 +477,17 @@ class Screens(Clean):
                 got = S.build(m, lib, [FILM, SHOW, GAME], {}, {})
                 self.assertEqual(set(got) >= {"features", "counts", "rows"}, True, m)
 
+    def test_one_odd_entry_never_takes_a_section_with_it(self):
+        bad = {"events": [{"id": "x", "date": "2030-01-01"}, {"kind": "movie"}], "deals": [{"no": "name"}], "unfinished": [{"after": "x"}]}
+        got = S.build("home", core.load_json(core.LIBRARY), [FILM, SHOW, GAME], {}, bad)
+        self.assertIn("rows", got)
+        with mock.patch.object(S.Page, "deals", side_effect=KeyError("x")):
+            self.assertTrue(S.build("home", core.load_json(core.LIBRARY), [FILM, SHOW, GAME], {}, {})["counts"] == [])
+
+    def test_more_seen_than_there_are_is_never_said(self):
+        it = {"id": "a", "medium": "tv", "title": "A", "status": "in_progress", "progress": {"done": 19, "total": 9, "unit": "episodes"}, "ids": {}, "extra": {}, "dates": {}}
+        self.assertEqual(S.from_item(it)["sub"], "Episode 20")
+
     def test_a_suggestion_is_not_shown_twice_on_one_screen_of_picks(self):
         cards = [{**FILM, "key": f"movie-{n}", "title": f"Film {n}", "genres": ["Drama", "Comedy"], "s": 1 - n / 200, "ids": {"tmdb": str(n)}} for n in range(120)]
         rows = S.build("movie", core.load_json(core.LIBRARY), cards, {}, {})["rows"]

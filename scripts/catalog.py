@@ -253,6 +253,28 @@ def music_genres():
     return [g for g in rows if g["name"] not in ("Kids", "Christian")]
 
 
+HITS = ("70s hits", "80s hits", "90s hits", "2000s hits", "2010s pop hits", "2020s pop hits", "global hits", "bollywood hits")
+
+
+def hits():
+    """Songs nearly everybody has heard, from the lists of hits people keep on Deezer. Its charts are those of one country and one week."""
+    def one(name):
+        lists = [p for p in W.dz("search/playlist?" + _q(q=name, limit=12)).get("data") or [] if (p.get("nb_tracks") or 0) >= 40][:3]
+        return [t for p in lists for t in W.dz(f"playlist/{p['id']}/tracks?limit=100").get("data") or [] if (t.get("rank") or 0) >= 550000]
+
+    def read():
+        many, cards = {}, {}
+        for part in W._pmap(one, HITS, 4):
+            for t in part:
+                c = W.dz_card(t, fans=t.get("rank"))
+                who = c and W.norm_title(c["creator"])
+                if c and c["key"] not in cards and many.get(who, 0) < 3:          # no list of one artist
+                    many[who] = many.get(who, 0) + 1
+                    cards[c["key"]] = c
+        return list(cards.values())
+    return _kept("music-hits", 24 * 30, read)
+
+
 def _music(genre, page):
     gid = next((g["id"] for g in music_genres() if g["name"] == genre), 0) if genre else 0
     d = W.dz(f"chart/{gid}/tracks?limit=50&index={(page - 1) * 50}")

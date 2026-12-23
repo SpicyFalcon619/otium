@@ -35,7 +35,7 @@ public sealed partial class AccountRow : UserControl
     void Press()
     {
         wide = !wide; Draw(true);
-        if (wide && a is { State: "todo", Mode: "code" or "signin" }) Begin();
+        if (wide && a is { State: "todo", Mode: "code" or "signin" }) Begin(); else if (wide && a is { State: "todo", Found: not "" }) Go("connect", a.Found);
     }
     async void Begin() { var got = await owner.Post(a.Mode == "code" ? "connect" : "signin", new Ask { Service = a.Key }); if (got?.Url is { } u) Look.Browse(u); }
     async void Fetch() { var page = a.Fetch; if (await owner.Post("fetch", new Ask { Service = a.Key }) is { Error: null }) Look.Browse(page); }
@@ -73,7 +73,8 @@ public sealed partial class AccountRow : UserControl
         if (a.Fetch != "") more.Children.Add(Line(Look.Button(a.State == "todo" ? $"Get my lists from {a.Name}" : "Get a newer file", "Act", Fetch), Soft(a.State == "todo" ? "Opens the right page. The file is taken by itself when you have downloaded it." : "Opens the right page and takes the file by itself.")));
         if (a.State != "ok") { if (a.Steps.Count == 1 && a.Steps[0].Url == "") more.Children.Add(Soft(a.Steps[0].Text)); else Steps(); }
         if (a.Mode == "code" && a.State != "ok") more.Children.Add(Line(Look.Button($"Connect {a.Name}", "Act", Begin)));
-        if (a.Mode == "signin" && a.State != "ok") more.Children.Add(Line(Look.Button($"Connect {a.Name}", "Act", Begin), Soft("or, without signing in, type your name:")));
+        if (a.Mode == "signin" && a.State != "ok") more.Children.Add(Line(Look.Button($"Connect {a.Name}", "Act", Begin), Soft(a.File ? "or use a file:" : "or, without signing in, type your name:")));
+        if (a.Found != "" && a.State != "ok") more.Children.Add(Line(Look.Button($"Connect {a.Name}", "Act", () => Go("connect", a.Found)), Soft("or paste the link to another profile:")));
         if (a.Options.Count > 1) { var pick = new List<UIElement> { Soft("Account on this PC:") }; foreach (var o in a.Options) { var b = new RadioButton { Content = o.Label, IsChecked = o.On, Style = Look.Of("Pill"), GroupName = "steam" }; b.Click += (_, _) => { if (!o.On) Go("connect", o.Value); }; pick.Add(b); } more.Children.Add(Line([.. pick])); }
         if (a.Ask != "" && !(a.Mode == "auto" && a.State != "ok" && a.Options.Count == 0))
         {
@@ -132,7 +133,7 @@ public sealed partial class AccountRow : UserControl
 /// Every account in one list. Settings shows it, and the first evening.
 public sealed partial class AccountsView : UserControl
 {
-    readonly StackPanel list = new(); readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromSeconds(2) };
+    readonly StackPanel list = new(); readonly List<AccountRow> rows = []; string order = ""; readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromSeconds(2) };
     public int Connected { get; private set; }
 
     public AccountsView()
@@ -143,8 +144,14 @@ public sealed partial class AccountsView : UserControl
     {
         var got = await Engine.Get("accounts", Wire.Default.AccountsData);
         if (got is null) return;
-        if (list.Children.Count != got.Accounts.Count) { list.Children.Clear(); foreach (var _ in got.Accounts) list.Children.Add(new AccountRow(this)); }
-        for (var i = 0; i < got.Accounts.Count; i++) ((AccountRow)list.Children[i]).Fill(got.Accounts[i]);
+        // what takes one click comes first; what needs a file or a name after it
+        var all = got.Accounts.OrderBy(a => !a.Easy).ToList(); var now = string.Join(',', all.Select(a => a.Key + a.Easy));
+        if (now != order)
+        {
+            order = now; var had = rows.ToDictionary(r => r.Key); rows.Clear(); list.Children.Clear();
+            foreach (var part in all.GroupBy(a => a.Easy)) { list.Children.Add(new TextBlock { Text = part.Key ? "One click" : "With a file or a name", Style = Look.Of("Head"), Margin = new(0, list.Children.Count == 0 ? 4 : 34, 0, 6) }); foreach (var a in part) { var r = had.GetValueOrDefault(a.Key) ?? new AccountRow(this); rows.Add(r); list.Children.Add(r); } }
+        }
+        for (var i = 0; i < all.Count; i++) rows[i].Fill(all[i]);
         var done = got.Accounts.Count(a => a.State == "ok"); if (done != Connected) { var had = Connected; Connected = done; if (seen) { MainWindow.Now.Changed(this); if (done > had) _ = MainWindow.Now.Watch(false); } } seen = true;
         if (got.Accounts.Any(a => a.State == "busy") || waitForSite > Environment.TickCount64) poll.Start(); else poll.Stop();
     }

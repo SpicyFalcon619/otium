@@ -35,12 +35,12 @@ def card(kind, n, **kw):
 class Fun(unittest.TestCase):
     def setUp(self):
         F.FILE.unlink(missing_ok=True)
-        self.quiet = [mock.patch.object(F.catalog, "tops", lambda k: []), mock.patch.object(F.W, "steam_items", lambda ids: []), mock.patch.object(F.W, "al_query", lambda *a: {"Page": {"media": []}})]
+        self.quiet = [mock.patch.object(F.catalog, "tops", lambda k: []), mock.patch.object(F.catalog, "hits", lambda: []), mock.patch.object(F.W, "steam_items", lambda ids: []), mock.patch.object(F.W, "al_query", lambda *a: {"Page": {"media": []}})]
         for p in self.quiet:
             p.start()
 
     def tearDown(self):
-        for p in self.quiet:
+        for p in reversed(self.quiet):       # the last one put in goes out first
             p.stop()
         F.FILE.unlink(missing_ok=True)
 
@@ -149,7 +149,7 @@ class Games(Fun):
 
     def test_parts_of_one_series_are_not_offered_together(self):
         t = lambda s: {"title": s}  # noqa: E731
-        for a, b in (("Deadpool", "Deadpool 2"), ("Dark Season 2", "Dark"), ("Mob Psycho 100", "Mob Psycho 100 III"), ("The Haunting of Hill House", "The Haunting of Bly Manor")):
+        for a, b in (("Deadpool", "Deadpool 2"), ("Dark Season 2", "Dark"), ("Mob Psycho 100", "Mob Psycho 100 III"), ("The Haunting of Hill House", "The Haunting of Bly Manor"), ("Haikyuu!!", "Gekijouban Haikyuu!!"), ("Gekijouban Haikyuu!!", "Gekijouban Soushuuhen Haikyuu!!")):
             self.assertTrue(F._alike(t(a), t(b)), (a, b))
         for a, b in (("Heat", "Alien"), ("The Prestige", "The Matrix"), ("The Dark Knight", "The Dark Tower"), ("ファティマ", "ブルーバード")):
             self.assertFalse(F._alike(t(a), t(b)), (a, b))

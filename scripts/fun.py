@@ -1,7 +1,8 @@
-"""The Fun section: the shuffle that picks something for you, and three small games played with your own titles.
+"""The Lounge: the shuffle that picks something for you, and three small games.
 
-The shuffle draws from your plan, from what you do not have yet, or from what you loved before, and does not come back with the same title for a while.
-"This or that" lets sixteen of your titles meet until one is left, "Guess it" shows a scene that slowly clears, "Guess the song" plays one.
+The shuffle draws from your plan, from what you do not have yet, or from what you loved before, by kind, genre and mood, and does not come back with the same title for a while.
+"This or that" lets sixteen of your titles meet until one is left. "Guess it" shows a scene that gets clearer each time you ask, "Guess the song" plays a
+second of one, then more. Both ask about titles you know, about ones you have not seen or heard, or about any.
 Best scores and winners are kept in data/fun.json. Nothing here changes your library or is sent anywhere.
 """
 from __future__ import annotations
@@ -20,6 +21,7 @@ import covers
 import lookup
 import pages
 import shelves as S
+import tunes
 import world as W
 from core import DATA, load_side, norm_title, save_json
 
@@ -31,6 +33,9 @@ FROM = ("plan", "new", "again")
 ROUNDS = 10
 SCREEN = ("movie", "tv", "anime", "game")          # what has scenes to guess from
 WORTH = 5                       # points for an answer given at once
+WHOSE = ("known", "new", "all")                    # what the games ask about: titles you know, ones you do not, or any
+FAMOUS = 140                    # so many of the best known titles of a kind can be asked about when you have not seen them
+COPY = re.compile(r"instrumental|karaoke|lo-?fi|slowed|sped up|reverb|remix|jhankar|unwind|tribute|\bcover\b|\blive\b|\d+ ?d audio", re.I)        # another take of a song is no fair question
 
 # A mood is a few genres. A title has it when one of its first three genres is among them and none of those that spoil it.
 MOODS = {
@@ -64,6 +69,11 @@ def fits(genres, mood):
     return bool(first & good) and not first & bad
 
 
+def _genres(x, songs):
+    """What a title of any kind is, as the shuffle's list of genres counts it. Songs have the kinds of their artist."""
+    return tunes.of(x, songs) if x["medium"] == "music" else W.canon(x.get("genres"))[:4]
+
+
 def _items(lib, kinds):
     return [i for i in lib["items"] if i["medium"] in kinds and not i.get("hidden") and S.playable(i)]
 
@@ -93,12 +103,12 @@ def _coming(radar):
 
 
 def _draw(source, kinds, mood, lib, cards, radar=None):
-    """Everything that could come out: (name, kind, weight, make the tile)."""
-    out = []
+    """Everything that could come out: (name, kind, weight, make the tile, genres)."""
+    out, songs = [], tunes.shelves() if "music" in kinds else {}
     if source == "new":
         for c in cards():
             if c["medium"] in kinds and (c.get("poster") or c.get("alt_poster")) and not c.get("soon") and (c.get("date") or "")[:10] <= date.today().isoformat() and fits(c.get("genres"), mood):
-                out.append((c["key"], c["medium"], math.exp(0.9 * max(-2.0, min(4.0, c.get("s") or 0))), lambda c=c, **m: S.from_card(c, **m)))
+                out.append((c["key"], c["medium"], math.exp(0.9 * max(-2.0, min(4.0, c.get("s") or 0))), lambda c=c, **m: S.from_card(c, **m), _genres(c, songs)))
         return out
     late, year = _coming(radar), date.today().year
     for i in _items(lib, kinds):
@@ -113,8 +123,17 @@ def _draw(source, kinds, mood, lib, cards, radar=None):
             if not (i["status"] == "saved" or (i.get("rating") or 0) >= 8 or i.get("favorite") or S._hours(i) >= 10) or i["status"] == "planned":
                 continue
             weight = 1 + max(0, (i.get("rating") or 8) - 8)
-        out.append((i["id"], i["medium"], weight, lambda i=i, **m: S.from_item(i, why=_why(i, source), **m)))
+        out.append((i["id"], i["medium"], weight, lambda i=i, **m: S.from_item(i, why=_why(i, source), **m), _genres(i, songs)))
     return out
+
+
+def _choices(pool):
+    """The genres in the draw, the most common first, each with how many titles it would leave."""
+    many: dict = {}
+    for p in pool:
+        for g in p[4]:
+            many[g] = many.get(g, 0) + 1
+    return [{"value": g, "label": f"{g} ({many[g]:,})"} for g in sorted(many, key=lambda g: (-many[g], g))]
 
 
 def _fair(pool, n):
@@ -127,8 +146,10 @@ def _fair(pool, n):
     return [p for p, _ in sorted(left, key=lambda x: -math.log(max(random.random(), 1e-12)) / x[1])[:n]]
 
 
-def _nothing(source, kind, mood):
+def _nothing(source, kind, mood, genre=""):
     many = S.MANY.get(kind, "titles")
+    if genre:
+        return f"There is no {genre} among these {many}. Choose another genre."
     if mood:
         return f"None of these {many} fit that mood. Try another one."
     if source == "plan":
@@ -145,9 +166,11 @@ def spin(q, lib, cards, on, radar=None, listing=None):
     kinds = (kind,) if kind else tuple(k for k in on if k != "music")          # songs have square covers, so they get a reel of their own
     if q.get("list") and listing:
         return _from_list(q["list"], lib, listing)
-    pool = _draw(source, kinds, mood, lib, cards, radar)
+    pool, genre = _draw(source, kinds, mood, lib, cards, radar), q.get("genre") or ""
+    genres = _choices(pool)
+    pool = [p for p in pool if not genre or genre in p[4]]
     if not pool:
-        return {"tiles": [], "count": 0, "empty": _nothing(source, kind, mood)}
+        return {"tiles": [], "count": 0, "genres": genres, "empty": _nothing(source, kind, mood, genre)}
     old = _load().get("spun") or []
     skip = set(old[-min(40, len(pool) * 2 // 3):]) if len(pool) > 2 else set()
     fresh = [p for p in pool if p[0] not in skip] or pool
@@ -156,7 +179,7 @@ def spin(q, lib, cards, on, radar=None, listing=None):
     others, tile = [p for p in _fair(pool, REEL) if p[0] != pick[0]], pick[3]()
     if tile.get("why", "").startswith("You gave it"):                # said once, not twice
         tile["meta"] = S._line(*(part for part in tile["meta"].split("  ·  ") if not part.startswith("You gave it")))
-    return _reel([p[3]() for p in others], tile, len(pool), "square" if kind == "music" else "tall")
+    return {**_reel([p[3]() for p in others], tile, len(pool), "square" if kind == "music" else "tall"), "genres": genres}
 
 
 def _reel(others, pick, count, shape):
@@ -215,25 +238,60 @@ def _known(lib, kind):
     return [i for i in _items(lib, (kind,)) if i["status"] in ("completed", "in_progress", "paused", "saved") or i.get("rating") or S._hours(i) >= 0.5]
 
 
-def _asked(kinds, lib):
-    """What can be asked about: titles you know, filled up with the best known ones of all when those are few."""
+def _famous(kind):
+    """The titles most people have heard of, from the charts and from what was gathered for the suggestions."""
+    if kind == "music":                              # what is suggested to you is what few know, so it is no help here
+        songs = [c for c in covers._calm(catalog.hits) or [] if not COPY.search(c["title"])]
+        if len(songs) >= 40:
+            return songs
+    pool = ((lookup.load_json(W.pool_path(kind), {}) or {}).get("cards") or {}).values()
+    all_ = {c["key"]: c for c in [*pool, *(c for _, _, cards in catalog.tops(kind) for c in cards)] if not c.get("soon") and (c.get("date") or "")[:10] <= date.today().isoformat() and not (kind == "music" and COPY.search(c["title"]))}
+    return sorted(all_.values(), key=lambda c: -(c.get("votes") or 0))[:FAMOUS]
+
+
+def _of_card(c, kind):
+    return {"key": c["key"], "it": None, "card": c, "kind": kind, "title": c["title"], "genres": c.get("genres") or [], "year": c.get("year"), "by": c.get("creator") or "", "bd": c.get("bd"), "poster": c.get("poster")}
+
+
+def _of_item(i, kind):
+    return {"key": lookup.key_for(i), "it": i, "kind": kind, "title": i["title"], "genres": W.canon(i.get("genres")), "year": i.get("year"), "by": i.get("creator") or "", "bd": (i.get("extra") or {}).get("backdrop"), "poster": i.get("poster")}
+
+
+def _asked(kinds, lib, whose="known", most=0):
+    """What can be asked about. Titles you know are filled up with the best known ones of all when they are few. New ones are the
+    charts, and what you plan to see, without everything you know. With songs, `most` holds back a library that would drown the charts."""
     out = []
     for k in kinds:
-        mine = [{"key": lookup.key_for(i), "it": i, "kind": k, "title": i["title"], "genres": W.canon(i.get("genres")), "year": i.get("year"), "by": i.get("creator") or "", "bd": (i.get("extra") or {}).get("backdrop"), "poster": i.get("poster")} for i in _known(lib, k)]
-        if len(mine) < 24:
-            have = {norm_title(m["title"]) for m in mine}
-            for _, _, cards in catalog.tops(k):
-                for c in cards[:60]:
-                    if norm_title(c["title"]) not in have:
-                        have.add(norm_title(c["title"]))
-                        mine.append({"key": c["key"], "it": None, "card": c, "kind": k, "title": c["title"], "genres": c.get("genres") or [], "year": c.get("year"), "by": c.get("creator") or "", "bd": c.get("bd"), "poster": c.get("poster")})
+        known = _known(lib, k)
+        mine = [_of_item(i, k) for i in known]
+        if whose != "known" or len(mine) < 24:
+            sure = {norm_title(m["title"]) for m in mine}
+            have, fresh = set(sure), []
+            for i in _items(lib, (k,)) if whose != "known" else ():
+                if i["status"] == "planned" and i.get("poster") and norm_title(i["title"]) not in have:
+                    have.add(norm_title(i["title"]))
+                    fresh.append(_of_item(i, k))
+            for c in _famous(k):
+                if norm_title(c["title"]) not in have:
+                    have.add(norm_title(c["title"]))
+                    fresh.append(_of_card(c, k))
+            if whose == "all" and most and len(mine) > most:
+                mine = random.sample(mine, most)
+            mine = fresh if whose == "new" else mine + fresh
         out += mine
     return out
+
+
+def _whose(q):
+    return q.get("whose") if q.get("whose") in WHOSE else "known"
 
 
 def _alike(a, b):
     """Parts of one series, or one song twice: no fair choice next to each other."""
     x, y = (norm_title(t["title"]) or t["title"].lower() for t in (a, b))            # a name in another script has no plain form
+    long = [{w for w in t.split() if len(w) > 4} for t in (x, y)]
+    if len(min(x, y, key=len)) > 4 and (f" {x} " in f" {y} " or f" {y} " in f" {x} ") or len(long[0] & long[1]) > 1:          # "Haikyuu!!" and the films of it
+        return True
     x, y = (re.sub(r"\s*(?:\d+|season|part|[ivx]+)\b.*", "", t).strip() or t for t in (x, y))
     return x == y or len(min(x, y, key=len)) > 4 and (x.startswith(y) or y.startswith(x)) or min(len(x), len(y)) > 8 and x.split()[:2] == y.split()[:2] and len(x.split()) > 2
 
@@ -300,9 +358,10 @@ def _pair(names):
 
 def quiz(q, lib, on, tmdb_key):
     kinds = tuple(k for k in ((q["kind"],) if q.get("kind") in SCREEN else SCREEN) if k in on)
-    pool = [x for x in _asked(kinds, lib) if x["key"] or x["bd"]]
+    whose = _whose(q)
+    pool = [x for x in _asked(kinds, lib, whose) if x["key"] or x["bd"]]
     if len(pool) < 8:
-        return {"rounds": [], "empty": "This needs a few films, series, anime or games you know. Mark some as watched or finished first."}
+        return {"rounds": [], "empty": "The charts are still being gathered. Try again in a minute." if whose == "new" else "This needs a few films, series, anime or games you know. Mark some as watched or finished first."}
     old = set((_load().get("asked") or [])[-min(60, len(pool) // 2):])
     many: dict = {}
     for x in pool:
@@ -343,11 +402,11 @@ def _hear(x):
 
 
 def songs(q, lib):
-    mine = _known(lib, "music")
+    whose, mine = _whose(q), _known(lib, "music")
     liked = [i for i in mine if (i.get("extra") or {}).get("liked")]
-    pool = _asked(("music",), {"items": liked if len(liked) >= 60 else mine})
+    pool = _asked(("music",), {"items": liked if whose == "known" and len(liked) >= 60 else mine}, whose, 120)
     if len(pool) < 8:
-        return {"rounds": [], "empty": "This needs a few songs. Connect Spotify first, or add some songs you like."}
+        return {"rounds": [], "empty": "The charts are still being gathered. Try again in a minute." if whose == "new" else "This needs a few songs. Connect Spotify first, or add some songs you like."}
     old = set((_load().get("asked") or [])[-min(60, len(pool) // 2):])
     some, who = [], set()
     for x in sorted(pool, key=lambda x: (x["title"] in old, random.random())):      # ten different artists
@@ -386,7 +445,7 @@ def front(lib, on):
     best = d.get("best") or {}
     return {"kinds": [{"value": k, "label": S.NAMES[k]} for k in on], "moods": [{"value": k, "label": v[0]} for k, v in MOODS.items()],
             "duel": [{"value": k, "label": S.NAMES[k]} for k in on if len(_loved(lib, k)) >= 4],
-            "guess": [{"value": k, "label": S.NAMES[k]} for k in on if k in SCREEN and len(_known(lib, k)) >= 8],
+            "guess": [{"value": k, "label": S.NAMES[k]} for k in on if k in SCREEN and (len(_known(lib, k)) >= 8 or catalog.tops(k))],
             "best": best.get("guess") or 0, "best_song": best.get("song") or 0, "songs": len(_known(lib, "music")) >= 8 or bool(catalog.tops("music")), "winners": won[:24], **_faces(lib, on)}
 
 

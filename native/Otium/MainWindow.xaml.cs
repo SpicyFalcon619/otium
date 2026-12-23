@@ -24,7 +24,7 @@ public sealed partial class MainWindow : Window
     public Action<Tile>? Choose;                        // while choosing favourites, a tile is picked instead of opened
     readonly Stack<(UserControl View, WeakReference<Control>? Focus, Tile? From, Func<UserControl> Make)> past = new();
     UserControl? view; Func<UserControl> make = null!; string mode = ""; bool asleep;       // how the screen in front is made, should it have to be made anew
-    // The bar's own colours. They change with the theme, and in the light theme also while a picture lies under the bar.
+    // The bar's own colours. They change with the theme.
     readonly SolidColorBrush ink = new(Microsoft.UI.Colors.White), glow = new(Prefs.Lamp.Color), onGlow = new(Prefs.Dark), veil = new(Color.FromArgb(0x1F, 255, 255, 255)), ground = new(Prefs.Dark); bool? night;
     readonly Face face = new(32); readonly Border dot = new() { Width = 11, Height = 11, CornerRadius = new(5.5), Background = Prefs.Brush, BorderThickness = new(2), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, -2, -2, 0), Visibility = Visibility.Collapsed };
     readonly Microsoft.UI.Xaml.Shapes.Ellipse ring = new() { Width = 38, Height = 38, Margin = new(-3), StrokeThickness = 2, Visibility = Visibility.Collapsed };
@@ -85,7 +85,7 @@ public sealed partial class MainWindow : Window
     public async Task Refresh()
     {
         if (await Engine.Get("state", Wire.Default.AppState) is not { } s) return;
-        State = s; Art.Folder = s.Img; await Prefs.Take(s); face.Show(); List<(string Key, string Label)> tabs = [.. s.Kinds.Select(k => Sections.First(x => x.Key == k))]; if (s.Look.Fun) tabs.Add(("fun", "Fun"));
+        State = s; Art.Folder = s.Img; await Prefs.Take(s); face.Show(); List<(string Key, string Label)> tabs = [.. s.Kinds.Select(k => Sections.First(x => x.Key == k))]; if (s.Look.Fun) tabs.Add(("fun", "Lounge"));
         if (Tabs.Children.Count > 0 && Tabs.Children.Cast<RadioButton>().Skip(1).Select(t => (string)t.Tag).SequenceEqual(tabs.Select(t => t.Key))) return;       // the same tabs stay where they are
         Tabs.Children.Clear();
         foreach (var (k, l) in tabs.Prepend(("home", "Home")))
@@ -305,11 +305,15 @@ public sealed partial class MainWindow : Window
     void OnSearch(object sender, RoutedEventArgs e) { if (view is SearchView s) s.Land(); else Push(() => new SearchView("")); }
     void OnBack(object sender, RoutedEventArgs e) => Back();
 
-    void Tint()                                         // clear over the picture, solid once the page has moved
+    /// In the dark the bar is clear over the picture and solid once the page has moved. In the light it is a light bar everywhere: over a picture it is frosted glass, so nothing dark ever stands behind its words.
+    void Tint()
     {
         if (view is not IScreen s) return;
-        var over = s.Night; Shade.Background = new SolidColorBrush(over ? s.Scrim : s.Ground); Shade.Opacity = Math.Clamp(s.Down / 160, 0, 0.97); Root.Background = new SolidColorBrush(s.Ground); Suit(over || !Prefs.Light);
+        var glass = Prefs.Light && s.Night; var c = s.Night && !Prefs.Light ? s.Scrim : s.Ground; Root.Background = new SolidColorBrush(s.Ground); Suit(!Prefs.Light);
+        if (glass) { frost.TintColor = frost.FallbackColor = c; if (Shade.Background != frost) Shade.Background = frost; } else Shade.Background = new SolidColorBrush(c);
+        Shade.Opacity = glass ? 1 : Math.Clamp(s.Down / 160, 0, 0.97);
     }
+    readonly AcrylicBrush frost = new() { TintOpacity = 0.72, TintLuminosityOpacity = 0.9 };
     /// The bar in white, or in ink.
     void Suit(bool dark)
     {

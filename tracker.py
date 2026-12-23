@@ -597,6 +597,17 @@ def look_again(rounds=(30, art.PAUSE + 60, art.PAUSE + 60)):
                 print(f"looking again: {e}")
 
 
+def sort_songs(first=50, pause=25, rounds=10):
+    """What kind of music your artists make, a part at a time, until all of them have been asked about."""
+    time.sleep(first)
+    for _ in range(rounds):
+        while JOB["running"]:
+            time.sleep(2)
+        if not sync.songs():
+            return
+        time.sleep(pause)
+
+
 def bring_over(first=40, every=600):
     """Changes that a site could not take because it was out of reach: tried again soon after the start, then every ten minutes."""
     time.sleep(first)
@@ -683,6 +694,7 @@ def main():
         threading.Timer(3, auto_sync).start()
         threading.Thread(target=look_again, daemon=True).start()
         threading.Thread(target=bring_over, daemon=True).start()
+        threading.Thread(target=sort_songs, daemon=True).start()
     if not notices.CLOSED and (cloud.TEST or not os.environ.get("EH_NO_AUTOSYNC")):
         threading.Thread(target=cloud.keep_up, args=(LEAVING,), daemon=True).start()
     if not notices.CLOSED:

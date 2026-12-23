@@ -29,6 +29,7 @@ Otium asks these services directly from your computer. None of them endorses or 
 | MangaDex | Covers of manga volumes, when you choose one | mangadex.org |
 | Steam | Games, prices, reviews | Not affiliated with Valve |
 | GOG | Covers of games | gog.com |
+| Microsoft Store | Pictures, trailers and ratings of games that also came out for Xbox | microsoft.com |
 | Open Library, Apple Books, Apple Music | Books, manga volumes, covers of songs | openlibrary.org, books.apple.com, music.apple.com |
 | Deezer | Songs, albums, 30-second previews | deezer.com |
 | Wikipedia, Wikidata | What no other catalogue has | Text under CC BY-SA 4.0 |

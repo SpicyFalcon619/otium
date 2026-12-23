@@ -6,11 +6,13 @@ no CAPTCHA tricks, no cookies or passwords.
 """
 from __future__ import annotations
 
+import base64
 import csv
 import gzip
 import http.client
 import io
 import json
+import os
 import re
 import socket
 import ssl
@@ -102,8 +104,9 @@ def http(url, *, data=None, headers=None, timeout=30, retries=2):
                     raw = gzip.decompress(raw)
                 return raw.decode("utf-8", "replace")
         except urllib.error.HTTPError as e:
-            if e.code == 429 and attempt < retries:
-                time.sleep(3 * (attempt + 1))
+            said = (e.headers.get("Retry-After") or "") if e.headers else ""
+            if e.code == 429 and attempt < retries and not (said.isdigit() and int(said) > 30):       # as long as the site asks for, unless that is too long for somebody who waits
+                time.sleep(max(3 * (attempt + 1), int(said) + 1 if said.isdigit() else 0))
                 continue
             raise RuntimeError(f"HTTP {e.code} from {urllib.parse.urlsplit(url).netloc}") from None
         except (urllib.error.URLError, TimeoutError, OSError) as e:
@@ -799,6 +802,28 @@ def riot(cfg):
 
 # ------------------------------------------------------------------ Epic Games (launcher files on this PC, plus a manual list)
 
+EPIC_LIST = Path(r"C:\ProgramData\Epic\EpicGamesLauncher\Data\Catalog\catcache.bin")
+
+
+def _epic_owned():
+    """Everything in your Epic library, from the list the launcher keeps to draw it. It holds names and pictures, no sign-in."""
+    try:
+        rows = json.loads(base64.b64decode(EPIC_LIST.read_bytes()))
+    except (OSError, ValueError):
+        return []
+    out = []
+    for r in rows if isinstance(rows, list) else []:
+        if not isinstance(r, dict):
+            continue
+        kinds = {c.get("path") for c in r.get("categories") or [] if isinstance(c, dict)}
+        if "games" not in kinds or kinds & {"addons", "digitalextras", "engines", "plugins"} or r.get("mainGameItem") or not r.get("title") or not r.get("id"):
+            continue
+        app = next((x.get("appId") for x in r.get("releaseInfo") or [] if isinstance(x, dict) and x.get("appId")), None)
+        out.append(make_item("epic", medium="game", title=r["title"], status="unknown", ids={"epic": r["id"]}, creator=r.get("developer"),
+                             extra={"platform": "Epic Games", "owned": True, "epic_app": f"{r.get('namespace')}:{r['id']}:{app}" if app and r.get("namespace") else None}))
+    return out
+
+
 def epic(cfg):
     items, notes = [], []
     man = Path(r"C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests")
@@ -812,6 +837,11 @@ def epic(cfg):
             extra={"installed": True, "edition": d.get("DisplayName"), "platform": "Epic Games", "epic_app": ":".join(d.get(k) or "" for k in ("CatalogNamespace", "CatalogItemId", "AppName")) if d.get("AppName") else None}))
     if items:
         notes.append(f"found {len(items)} installed game(s) in the Epic launcher folder")
+    have = {i["ids"].get("epic") for i in items}
+    more = [i for i in _epic_owned() if i["ids"]["epic"] not in have]
+    if more:
+        notes.append(f"found {len(more)} more in the launcher's own list")
+    items += more
     # Library export from Legendary or Heroic, if you ever use them (they log in with your own account)
     for name, text in export_files("epic", "*.json"):
         try:
@@ -958,6 +988,16 @@ def _album_art(track_id):
             save_json(path, _ART)
         time.sleep(0.15)
     return _ART.get(track_id)
+
+
+def spotify_user():
+    """The public name of the profile that is signed in to Spotify's app here: its folder is called after it. Nothing inside is opened."""
+    roots = [Path(os.environ.get("APPDATA") or "") / "Spotify" / "Users", *(Path(os.environ.get("LOCALAPPDATA") or "") / "Packages").glob("SpotifyAB.SpotifyMusic_*/LocalState/Spotify/Users")]
+    try:
+        all_ = [(p.stat().st_mtime, p.name[:-5]) for r in roots if r.is_dir() for p in r.iterdir() if p.name.endswith("-user") and len(p.name) > 5]
+    except OSError:
+        return None
+    return max(all_)[1] if all_ else None
 
 
 def spotify(cfg):

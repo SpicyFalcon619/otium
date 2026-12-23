@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 import art
 from core import DATA, build_library, load_json, norm_title, save_json
 
-FORM = 1                    # goes up when the search gets better, so that everything still missing is looked for again
+FORM = 2                    # goes up when the search gets better, so that everything still missing is looked for again
 FILE = DATA / "cache" / "facts.json"
 ADDON = re.compile(r"\b(?:pack|gift|offer|bonus|kit|set|soundtrack|favor|crown|status|(?<!ultimate )(?<!complete )bundle)\s*$|\bstarter pack\b", re.I)
 APP = re.compile(r"\bsoftware\b|\bapplication\b|\bweb browser\b|\bgame engine\b|\bstreaming\b|\bmessaging\b", re.I)
@@ -107,6 +107,7 @@ def steps(say, seen=None):
     yield 0
     good = {i["id"]: [t for n, t in enumerate(tries[i["id"]]) if i["medium"] != "game" or art.sure(i, n, t, owned)] for i in left}
     pages, asked = art._articles([s for i in left for s in art._spots(i, good[i["id"]])], C.http)
+    scenes = _scenes([i for i in todo if i["medium"] == "game" and not (i.get("extra") or {}).get("backdrop") and not shop[i["id"]][0].get("bd") and not ADDON.search(i["title"])])
     found = 0
     for it in todo:
         (got, own, exact), form = shop[it["id"]], FORM
@@ -118,7 +119,7 @@ def steps(say, seen=None):
                 form = 0
             if not asked.issuperset(art._spots(it, good[it["id"]])):
                 form = 0
-        if it["medium"] == "game" and not got.get("bd") and (bd := _behind(it, got, tries[it["id"]], seen)):
+        if it["medium"] == "game" and not got.get("bd") and (bd := _behind(it, got, tries[it["id"]], seen) or scenes.get(it["id"])):
             got = {**got, "bd": bd}
         if it["medium"] == "game" and not own and ADDON.search(it["title"]) and not (it.get("year") and it.get("genres")):
             got = {"what": "Add-on"}                        # a gift or a pack is not the game it is for
@@ -127,6 +128,19 @@ def steps(say, seen=None):
     save_json(FILE, cache)
     say(f"  facts: found {found}, {len(todo) - found} are listed nowhere")
     yield found
+
+
+def _scenes(games):
+    """The wide picture Microsoft's store has of a game that only consoles play: {id: address}."""
+    import gamebook
+
+    def one(it):
+        try:
+            return it["id"], gamebook.picture(it["title"]).get("bd")
+        except (RuntimeError, ValueError, KeyError, TypeError):
+            return it["id"], None
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return {k: v for k, v in pool.map(one, games) if v}
 
 
 def _behind(it, got, tries, seen):

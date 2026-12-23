@@ -1,6 +1,15 @@
 # Changelog
 
 ## 3.4.0
+- The light theme is light everywhere. The bar at the top turned dark over every picture; now it is light glass, and the pictures, the Lounge and the games follow the theme too.
+- The Lounge, as Fun is called now. Shuffle can be told a genre: for films, series, anime, games, manga, books and songs, each with how many titles are in it. The genre of a song is that of its artist.
+- "Guess it" and "Guess the song" wait for you. A scene starts as a blur and gets clearer each time you press "Show me more", until it is whole. A song gives you one second, then 5, 10, 20 and 30, when you ask for them. Answer whenever you know it; the earlier, the more points. Nothing moves on by itself.
+- Both games can also ask about what you have not seen, played or heard yet: "New to me" or "Both". What sounds good goes on your plan from there.
+- Games that Steam does not sell have a whole page: Grand Theft Auto VI, PlayStation and Nintendo games, old ones. Scores of the critics, trailers, screenshots, how it plays, characters and who plays them, awards, the makers, and the rest of the series. They had a few lines.
+- Accounts starts with the sites that take one click. Spotify is one of them when its app is on your PC, and Epic Games brings your whole library from its launcher, not only what is installed.
+- Songs can be filtered by genre in every list.
+- Short descriptions end with a sentence, not in the middle of one.
+- One odd entry in the calendar could keep a whole section from opening. Now only that entry is left out.
 - Online sync, if you want it. Sign in with Google on each of your PCs, and your library, ratings, notes, plans, pictures and settings are the same on all of them. It is kept in a hidden folder of your own Google Drive that only Otium can open; there is no server of Otium. A new PC has everything a moment after you sign in, without connecting your sites again. Sign-ins and keys stay on each PC.
 - Notifications, if you want them. Otium tells you when Epic Games or Steam gives a game away and when its last day has come, when a game on your wishlist gets cheap enough, when an episode is out, when a film or game on your list gets a date, comes out or can be watched at home, when something you liked goes on, when an artist you play a lot has a new album, and when you reach a round number. Everything is off until you switch it on under Settings, Notifications. You choose the kinds, nights are quiet, many at once are one message, and nothing is said twice. It can also look while Otium is closed. Everything it told you is kept under your picture.
 - Games that Steam gives away stand beside those from Epic Games under "Free to keep".

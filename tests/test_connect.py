@@ -102,6 +102,43 @@ class Connect(Clean):
             with mock.patch.object(C, "_simkl_post", return_value={"device_code": "d", "user_code": "AB-CD", "verification_uri_complete": given, "expires_in": 0}):
                 self.assertEqual(A.simkl_begin(self.started.append)["url"], opened)
 
+    # -------------------------------------------------------- what is already on this PC
+
+    def test_spotify_takes_one_click_when_its_app_is_here(self):
+        home = Path(tempfile.mkdtemp(prefix="eh-test-"))
+        self.addCleanup(shutil.rmtree, home, ignore_errors=True)
+        with mock.patch.dict(os.environ, {"APPDATA": str(home), "LOCALAPPDATA": str(home)}):
+            self.assertIsNone(C.spotify_user())
+            row = self.row("spotify")
+            self.assertFalse(row.get("found") or row.get("easy"))
+            for n, name in enumerate(("older-user", "me.and-you-user", "something else")):
+                (home / "Spotify" / "Users" / name).mkdir(parents=True)
+                os.utime(home / "Spotify" / "Users" / name, (1000 + n, 1000 + n))
+            row = self.row("spotify")
+            self.assertEqual((row["found"], row["easy"], len(row["steps"])), ("me.and-you", True, 1))
+            A.connect("spotify", row["found"], self.started.append)
+        self.assertEqual((core.load_config()["spotify"]["user_id"], self.started), ("me.and-you", ["spotify"]))
+
+    def test_the_whole_epic_library_from_the_launchers_own_list(self):
+        import base64
+        at = Path(tempfile.mkdtemp(prefix="eh-test-")) / "catcache.bin"
+        self.addCleanup(shutil.rmtree, at.parent, ignore_errors=True)
+        game = {"id": "a", "namespace": "n", "title": "Celeste", "developer": "Maddy", "categories": [{"path": "games"}, {"path": "applications"}], "releaseInfo": [{"appId": "Salt"}]}
+        rows = [game, {**game, "id": "b", "title": "Season Pass", "mainGameItem": {"id": "a"}}, {**game, "id": "c", "title": "Skins", "categories": [{"path": "addons"}, {"path": "games"}]},
+                {**game, "id": "d", "title": "Unreal Engine", "categories": [{"path": "engines"}]}, {"id": "e"}, "nonsense"]
+        with mock.patch.object(C, "EPIC_LIST", at):
+            self.assertEqual(C._epic_owned(), [])
+            at.write_bytes(base64.b64encode(json.dumps(rows).encode()))
+            got = C._epic_owned()
+            self.assertEqual([(i["title"], i["creator"], i["extra"]["epic_app"]) for i in got], [("Celeste", "Maddy", "n:a:Salt")])
+            at.write_bytes(b"\x00 not a list")
+            self.assertEqual(C._epic_owned(), [])
+
+    def test_what_takes_one_click_is_marked(self):
+        with mock.patch.dict(A.APP_IDS, {"anilist": "77"}), mock.patch.object(A, "DOOR", ""), mock.patch.object(C, "spotify_user", lambda: None):
+            easy = {a["key"] for a in A.overview() if a.get("easy")}
+        self.assertEqual(easy, {"simkl", "anilist", "steam", "epic"})
+
     # -------------------------------------------------------- reading with the permission
 
     def test_anilist_reads_the_list_of_whoever_signed_in(self):
