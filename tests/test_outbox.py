@@ -24,6 +24,11 @@ class Outbox(Clean):
         self.site("imdb", {"medium": "movie", "title": "Old One", "year": 1990, "status": "completed", "ids": {"imdb": "tt90"}, "rating": 6})
         self.site("letterboxd", {"medium": "movie", "title": "Seen Once", "year": 1991, "status": "planned", "ids": {"tmdb": "91"}})
 
+    def tearDown(self):                                              # the other tests share this folder
+        for p in (O.FILE, A.SENT, core.MANUAL, core.OVERRIDES, *core.SOURCES.glob("*.json"), *(p for d in ("imdb", "letterboxd", "to-import") for p in (core.EXPORTS / d).glob("*"))):
+            p.unlink(missing_ok=True)
+        core.build_library()
+
     def files(self):
         return {f["kind"]: f for f in O.page()["files"]}
 
