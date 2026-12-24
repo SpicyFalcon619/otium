@@ -219,6 +219,9 @@ class Connect(Clean):
             for name, text in files:
                 (d / name).write_bytes(text)
             time.sleep(0.4)
+            due, end = sum(A.which(site, d / name) is not None for name, _ in files), time.time() + 5         # a busy machine may need longer
+            while time.time() < end and site in A.WATCH and len(A.WATCH[site]["got"]) < due:
+                time.sleep(0.02)
             got = list((A.WATCH.get(site) or {"got": None})["got"] or [])
             waiting = site in A.WATCH
             A.cancel(site)
