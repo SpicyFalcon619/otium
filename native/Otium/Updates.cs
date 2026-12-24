@@ -12,9 +12,12 @@ public static class Updates
     public static async void Begin()
     {
         await Task.Delay(TimeSpan.FromSeconds(15)); await Look_(true);
-        Watch.Interval = TimeSpan.FromHours(4); Watch.Tick += async (_, _) => await Look_(true); Watch.Start();
+        Watch.Tick += async (_, _) => { Watch.Stop(); await Look_(true); Next(); }; Next();
         if (Now is { Fresh: true } n) { MainWindow.Now.Say($"Otium is now version {n.Now}", News, "What is new"); await Engine.Post("update", new Ask { Op = "seen" }); }
     }
+    /// Every four hours; after a miss (the PC has just woken, no network yet) sooner, and less often each time.
+    static void Next() { missed = Now?.State == "failed" ? missed + 1 : 0; Watch.Interval = TimeSpan.FromMinutes(missed switch { 0 => 240, 1 => 2, 2 => 10, 3 => 30, _ => 120 }); Watch.Start(); }
+    static int missed;
     public static async Task<UpdateData?> Read() => Now = await Engine.Get("update", Wire.Default.UpdateData) ?? Now;
     static async Task Look_(bool ask)
     {
@@ -44,5 +47,5 @@ public static class Updates
     }
     static bool started;
     /// The window is going: put a waiting update in place without a word.
-    public static async Task Leaving() { if (started || Now is not { State: "ready", Auto: true }) return; if ((await Engine.Post("update", new Ask { Op = "take" }))?.Url is { } file) Run(file, "/S"); }
+    public static async Task Leaving() { if (started || await Read() is not { State: "ready", Auto: true }) return; if ((await Engine.Post("update", new Ask { Op = "take" }))?.Url is { } file) Run(file, "/S"); }
 }

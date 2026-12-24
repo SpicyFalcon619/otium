@@ -368,8 +368,7 @@ public sealed partial class MainWindow
     /// Then the window draws itself, with whatever is open on top. Blurs and shadows are missing, words, pictures and places are right.
     async Task<Pic> Drawn()
     {
-        var glass = Shade.Background; if (glass == frost) Shade.Background = new SolidColorBrush(frost.TintColor);        // frosted glass is made by the screen, so here it is plain
-        var all = await Alone(Root); Shade.Background = glass; var scale = all.Scale;
+        var all = await Alone(Root); var scale = all.Scale;
         foreach (var p in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Reverse()) if (p.Child is FrameworkElement { ActualWidth: > 1 } c)
         {
             var at = c.TransformToVisual(Root).TransformPoint(new()); var one = await Alone(c, true); int x0 = (int)Math.Round(at.X * scale), y0 = (int)Math.Round(at.Y * scale);

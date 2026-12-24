@@ -136,7 +136,7 @@ def check(get=False):
         _fetch(version, notes, file)
         STATE["state"] = "ready"
     except (OSError, ValueError, KeyError, TypeError) as e:
-        STATE.update(state="failed", problem=str(e) if isinstance(e, ValueError) and "JSON" not in type(e).__name__ else "GitHub could not be reached. It will be tried again later.")
+        STATE.update(state="failed", at=0.0, problem=str(e) if isinstance(e, ValueError) and "JSON" not in type(e).__name__ else "GitHub could not be reached. It will be tried again later.")
     finally:
         LOCK.release()
 

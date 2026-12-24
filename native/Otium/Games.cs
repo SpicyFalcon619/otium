@@ -16,7 +16,6 @@ public abstract partial class GameView : UserControl, IScreen
     protected readonly StackPanel right = new() { Orientation = Orientation.Horizontal, Spacing = 18, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center }, left = new() { Orientation = Orientation.Horizontal, Spacing = 20 };
     protected readonly Grid field = new(); readonly StackPanel pips = new() { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
     public Color Ground { get; protected set; } = Prefs.Light ? Prefs.Room : Prefs.Dark;
-    public bool Night => true;
     public double Down => 0;
     public event Action? Moved;
 

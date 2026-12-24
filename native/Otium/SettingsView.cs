@@ -101,7 +101,7 @@ public sealed partial class SettingsView : UserControl, IScreen
         foreach (var (n, h) in Prefs.Colours) Dot(h, n, new SolidColorBrush(Prefs.On(Prefs.Read(h))));
         if (Prefs.Own(MainWindow.Now.State.Pic) is { } own) { var b = Dot("picture", "From your picture", Look.Ink(0x2E)); _ = Tone(); async Task Tone() { b.Background = new SolidColorBrush(Prefs.On(await Art.Tint(own))); b.Content = "\uE77B"; } }
         yield return Group(null,
-            Line("Theme", "Pictures and the words on them stay as they are in both.", Pills(Prefs.Now.Theme, v => Prefs.Set(new Ask { Theme = v }), ("dark", "Dark"), ("light", "Light"), ("windows", "As in Windows"))),
+            Line("Theme", "Pictures melt into the page in both.", Pills(Prefs.Now.Theme, v => Prefs.Set(new Ask { Theme = v }), ("dark", "Dark"), ("light", "Light"), ("windows", "As in Windows"))),
             Line("Accent", "The colour of the logo, the section you are in, what you have chosen, progress and the main button.", dots, true),
             Line("Colour of the pages", "A page can take its colour from the big picture on it, or stay plain.", Pills(Prefs.Now.Page, v => Prefs.Set(new Ask { Page = v }), ("picture", "From the picture"), ("dark", "Always plain"))),
             Line("Movement", "Screens that slide, covers that grow and numbers that count up.", Pills(Prefs.Now.Motion, v => Prefs.Set(new Ask { Motion = v }), ("windows", "As in Windows"), ("on", "On"), ("off", "Off"))),

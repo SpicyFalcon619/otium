@@ -111,6 +111,6 @@ public static partial class Art
         if (await Small(path, 64, 32) is not { } px) return false;
         double lum = 0, n = 0;
         for (var i = 0; i + 3 < px.Length; i += 4) if (px[i + 3] > 90) { lum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]; n++; }
-        return n > 20 && lum / n > 80;
+        return n > 20 && (Prefs.Light ? lum / n < 120 : lum / n > 80);        // most logos are made in white: on a light page the name is written instead
     }
 }

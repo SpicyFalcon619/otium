@@ -93,24 +93,27 @@ public sealed partial class Tile : INotifyPropertyChanged
     [JsonIgnore] public int DrawnLines => Loose ? Math.Clamp((int)((H - high - 26) / DrawnSize), 1, 5) : 5;
     bool Logotype => Cover is { } c && (c.Contains("logo", StringComparison.OrdinalIgnoreCase) || c.Contains(".svg", StringComparison.OrdinalIgnoreCase));
     double high; Windows.UI.Color? tone;                    // how much of the frame the wide picture takes, and its colour
-    void Loosen(bool on) { if (on == Loose) return; Loose = on; foreach (var n in (string[])[nameof(Loose), nameof(Fit), nameof(Sit), nameof(Inset), nameof(SignShown), nameof(DrawnLines)]) Changed(n); }
+    void Loosen(bool on) { if (on == Loose) return; Loose = on; foreach (var n in (string[])[nameof(Loose), nameof(Fit), nameof(Sit), nameof(Inset), nameof(SignShown), nameof(DrawnLines), nameof(Worn), nameof(Paint)]) Changed(n); }
     [JsonIgnore] public string Letter => Title.FirstOrDefault(char.IsLetterOrDigit) is var c && c != 0 ? char.ToUpper(c).ToString() : "";
     [JsonIgnore] public double LetterSize => H * 1.05;
     [JsonIgnore] public double DrawnSize => Math.Round((Title.Split(' ').Max(w => w.Length) > 11 ? 21 : Title.Length > 34 ? 23 : 27) * (IsRank || Shape is "tall" or "square" ? Scale : 1));
     [JsonIgnore] public string Sign => Kind switch { "game" => "\uE7FC", "music" => "\uE8D6", "album" => "\uE93C", "book" or "manga" => "\uE82D", "tv" => "\uE7F4", "learning" => "\uE774", _ => "\uE8B2" };
+    /// A drawn cover is pale on a light page and deep on a dark one. A logo keeps the dark behind it: most are made in white.
+    [JsonIgnore] public ElementTheme Worn => Prefs.Light && !(Loose && Logotype) ? ElementTheme.Light : ElementTheme.Dark;
     [JsonIgnore] public Brush Paint
     {
         get
         {
+            var pale = Worn == ElementTheme.Light;
             if (Loose && tone is { } t)
             {
-                Windows.UI.Color Dim(double k) => Windows.UI.Color.FromArgb(255, (byte)(t.R * k), (byte)(t.G * k), (byte)(t.B * k));
+                Windows.UI.Color Dim(double k) => pale ? Windows.UI.Color.FromArgb(255, (byte)(255 - (255 - t.R) * k), (byte)(255 - (255 - t.G) * k), (byte)(255 - (255 - t.B) * k)) : Windows.UI.Color.FromArgb(255, (byte)(t.R * k), (byte)(t.G * k), (byte)(t.B * k));
                 return new LinearGradientBrush { StartPoint = new(0.1, 0), EndPoint = new(0.7, 1), GradientStops = { new() { Color = Dim(0.44), Offset = 0 }, new() { Color = Dim(0.15), Offset = 1 } } };
             }
             var n = 0u; foreach (var c in Title) n = n * 31 + c; double hue = n % 360, x = 1 - Math.Abs(hue / 60 % 2 - 1);
             var (r, g, b) = (int)(hue / 60) switch { 0 => (1d, x, 0d), 1 => (x, 1, 0), 2 => (0, 1, x), 3 => (0, x, 1), 4 => (x, 0, 1), _ => (1, 0, x) };
             Windows.UI.Color At(double low, double span) => Windows.UI.Color.FromArgb(255, (byte)(low + r * span), (byte)(low + g * span), (byte)(low + b * span));
-            return new LinearGradientBrush { StartPoint = new(0.1, 0), EndPoint = new(0.7, 1), GradientStops = { new() { Color = At(46, 62), Offset = 0 }, new() { Color = At(18, 22), Offset = 1 } } };
+            return new LinearGradientBrush { StartPoint = new(0.1, 0), EndPoint = new(0.7, 1), GradientStops = { new() { Color = pale ? At(212, 34) : At(46, 62), Offset = 0 }, new() { Color = pale ? At(188, 42) : At(18, 22), Offset = 1 } } };
         }
     }
     public void Draw() { if (Drawn || Bare(Shape) || Shape is "round" or "episode" or "badge" or "video" or "chip") return; Loosen(false); Drawn = true; Changed(nameof(Drawn)); }

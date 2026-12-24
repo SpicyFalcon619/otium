@@ -47,7 +47,7 @@ public sealed partial class Reel : UserControl
         {
             var (t, pic) = tiles[i]; var img = new Image { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             var name = new TextBlock { Text = t.Title, FontFamily = Look.Poster, FontSize = 25, LineHeight = 26, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextWrapping = TextWrapping.Wrap, MaxLines = 5, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new(14, 0, 12, 16), VerticalAlignment = VerticalAlignment.Bottom };
-            var el = new Grid { Width = Wide, Height = High, CornerRadius = new(10), Background = t.Paint, RequestedTheme = ElementTheme.Dark, IsHitTestVisible = false, Children = { name, img } };
+            var el = new Grid { Width = Wide, Height = High, CornerRadius = new(10), Background = t.Paint, RequestedTheme = t.Worn, IsHitTestVisible = false, Children = { name, img } };
             Canvas.SetLeft(el, i * Step - Wide / 2); Canvas.SetTop(el, up); strip.Children.Add(el); var card = new Card(t, el, name, img, !square); card.Wear(pic); all.Add(card);
             var v = ElementCompositionPreview.GetElementVisual(el); v.CenterPoint = new((float)Wide / 2, (float)High / 2, 0); static string N(double v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture); var off = $"({N(i * Step)} - p.X) / {N(Step)}"; var far = $"Abs({off})";
             ElementCompositionPreview.SetIsTranslationEnabled(el, true); var aside = engine.CreateExpressionAnimation($"Vector3({N(Wide * 0.11)} * Clamp({off}, -1, 1), 0, 0)"); aside.SetReferenceParameter("p", at); v.StartAnimation("Translation", aside);       // the one in the middle is larger, so the others make room
@@ -60,7 +60,7 @@ public sealed partial class Reel : UserControl
     public void Blank(bool square)
     {
         this.square = square; Room(); Lay([.. Enumerable.Range(0, Side * 2 + 1).Select(_ => (new Tile(), (ImageSource?)null))], Side); middle.IsEnabled = false; var n = 0;
-        foreach (var c in all) { c.El.Background = null; var pane = new Border { Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x24, 255, 255, 255)) }; c.El.Children.Insert(0, pane); Waiting.Light(pane, n++, 0); }
+        foreach (var c in all) { c.El.Background = null; var pane = new Border { Background = Look.Ink(0x24) }; c.El.Children.Insert(0, pane); Waiting.Light(pane, n++, 0); }
     }
     /// Shows these, at rest.
     public void Show(List<Tile> tiles, bool square, int here = Side - 1)

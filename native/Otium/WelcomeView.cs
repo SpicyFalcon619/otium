@@ -13,7 +13,6 @@ public sealed partial class WelcomeView : UserControl, IScreen
     readonly Border stage = new();
     List<string> kinds; string name = ""; bool left;
     public Color Ground => Prefs.Dark;
-    public bool Night => true;
     public double Down => 0;
     public event Action? Moved { add { } remove { } }
 

@@ -1,5 +1,5 @@
 <ResourceDictionary x:Class="Otium.Look" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Otium">
-  <!-- The two themes. What lies on a picture stays white on dark in both: those parts carry RequestedTheme="Dark" themselves. -->
+  <!-- The two themes. A picture melts into the page in both, so its words are ink on light or white on dark like all the others. Only small marks on a cover stay white on dark: they carry RequestedTheme="Dark" themselves. -->
   <ResourceDictionary.ThemeDictionaries>
    <ResourceDictionary x:Key="Default">
     <SolidColorBrush x:Key="Ink" Color="White"/>
@@ -13,6 +13,8 @@
     <SolidColorBrush x:Key="Hole" Color="#1CFFFFFF"/>
     <SolidColorBrush x:Key="Card" Color="#1C1C22"/>
     <SolidColorBrush x:Key="Edge" Color="#26FFFFFF"/>
+    <x:Double x:Key="Hushed">0.62</x:Double><x:Double x:Key="Quieter">0.68</x:Double>
+    <LinearGradientBrush x:Key="ChipOver" StartPoint="0,0" EndPoint="1,0.4"><GradientStop Color="#D90B0B0E" Offset="0"/><GradientStop Color="#590B0B0E" Offset="1"/></LinearGradientBrush>
     <SolidColorBrush x:Key="RankInk" Color="#E8F4F1EA"/>
     <SolidColorBrush x:Key="Bowl" Color="#F4F1EA"/>
     <SolidColorBrush x:Key="Says" Color="#F4F4F6"/>
@@ -75,6 +77,8 @@
     <SolidColorBrush x:Key="Hole" Color="#17100E18"/>
     <SolidColorBrush x:Key="Card" Color="White"/>
     <SolidColorBrush x:Key="Edge" Color="#1F100E18"/>
+    <x:Double x:Key="Hushed">0.76</x:Double><x:Double x:Key="Quieter">0.8</x:Double>
+    <LinearGradientBrush x:Key="ChipOver" StartPoint="0,0" EndPoint="1,0.4"><GradientStop Color="#F0E9E9F0" Offset="0"/><GradientStop Color="#C8E9E9F0" Offset="0.5"/><GradientStop Color="#10E9E9F0" Offset="1"/></LinearGradientBrush>
     <SolidColorBrush x:Key="RankInk" Color="#F017161B"/>
     <SolidColorBrush x:Key="Bowl" Color="#17161B"/>
     <SolidColorBrush x:Key="Says" Color="#1F1E24"/>
@@ -260,14 +264,14 @@
           <!-- The sizes stand before x:Load: they are set in this order, and a number of size 0 is refused. -->
           <TextBlock x:Name="Rk" FontSize="{x:Bind RankSize}" LineHeight="{x:Bind RankLine}" Margin="{x:Bind RankSit}" x:Load="{x:Bind IsRank}" Text="{x:Bind Place}" FontFamily="{StaticResource Poster}" LineStackingStrategy="BlockLineHeight" CharacterSpacing="-70" Foreground="{ThemeResource RankInk}" VerticalAlignment="Bottom" HorizontalAlignment="Left"/>
           <Grid Width="{x:Bind CoverW}" HorizontalAlignment="Right" CornerRadius="{x:Bind Corner}" Background="{ThemeResource Hole}">
-            <Grid x:Name="Dr" RequestedTheme="Dark" x:Load="{x:Bind Drawn, Mode=OneWay}" Background="{x:Bind Paint, Mode=OneWay}">
+            <Grid x:Name="Dr" RequestedTheme="{x:Bind Worn, Mode=OneWay}" x:Load="{x:Bind Drawn, Mode=OneWay}" Background="{x:Bind Paint, Mode=OneWay}">
               <TextBlock Text="{x:Bind Letter}" FontFamily="{StaticResource Poster}" FontSize="{x:Bind LetterSize}" LineHeight="{x:Bind LetterSize}" LineStackingStrategy="BlockLineHeight" Opacity="0.09" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-18,-8,0" IsTextScaleFactorEnabled="False"/>
               <FontIcon Glyph="{x:Bind Sign}" Visibility="{x:Bind SignShown, Mode=OneWay}" FontSize="17" Opacity="0.7" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="13,14,0,0"/>
               <TextBlock Text="{x:Bind Title}" FontFamily="{StaticResource Poster}" FontSize="{x:Bind DrawnSize}" LineHeight="{x:Bind DrawnSize}" LineStackingStrategy="BlockLineHeight" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="{x:Bind DrawnLines, Mode=OneWay}" Margin="13,0,10,14" VerticalAlignment="Bottom"/>
             </Grid>
             <TextBlock x:Name="No" x:Load="{x:Bind IsNumber}" Text="{x:Bind Place}" FontFamily="{StaticResource Poster}" FontSize="54" LineHeight="75.6" LineStackingStrategy="BlockLineHeight" Opacity="0.3" HorizontalAlignment="Center" VerticalAlignment="Center"/>
             <Image Source="{x:Bind Picture, Mode=OneWay}" Stretch="{x:Bind Fit, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="{x:Bind Sit, Mode=OneWay}" Margin="{x:Bind Inset, Mode=OneWay}"/>
-            <Grid x:Name="Chp" RequestedTheme="Dark" x:Load="{x:Bind IsChip}"><Grid.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0.4"><GradientStop Color="#D90B0B0E" Offset="0"/><GradientStop Color="#590B0B0E" Offset="1"/></LinearGradientBrush></Grid.Background>
+            <Grid x:Name="Chp" x:Load="{x:Bind IsChip}" Background="{ThemeResource ChipOver}">
               <TextBlock Text="{x:Bind Title}" FontFamily="{StaticResource Poster}" FontSize="27" LineHeight="37.8" LineStackingStrategy="BlockLineHeight" Margin="16,0,12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></Grid>
             <Border x:Name="Pl" RequestedTheme="Dark" x:Load="{x:Bind IsVideo}" Width="52" Height="52" CornerRadius="26" Background="#B30B0B0E" HorizontalAlignment="Center" VerticalAlignment="Center"><FontIcon Glyph="&#xE768;" FontSize="20" Margin="3,0,0,0"/></Border>
             <Grid RequestedTheme="Dark" Height="4" CornerRadius="2" Background="#99000000" Margin="8" VerticalAlignment="Bottom" Visibility="{x:Bind BarShown, Mode=OneWay}"><Border CornerRadius="2" Background="{ThemeResource Lamp}" HorizontalAlignment="Left" Width="{x:Bind BarWidth, Mode=OneWay}"/></Grid>
@@ -277,7 +281,7 @@
         </Grid>
         <StackPanel Visibility="{x:Bind Lines}" Height="50" Margin="{x:Bind Under}">
           <TextBlock Text="{x:Bind Title}" TextAlignment="{x:Bind Align}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="1,9,0,0"/>
-          <TextBlock Text="{x:Bind Line2, Mode=OneWay}" TextAlignment="{x:Bind Align}" FontSize="12.5" Opacity="0.68" TextTrimming="CharacterEllipsis" Margin="1,1,0,0"/>
+          <TextBlock Text="{x:Bind Line2, Mode=OneWay}" TextAlignment="{x:Bind Align}" FontSize="12.5" Opacity="{ThemeResource Quieter}" TextTrimming="CharacterEllipsis" Margin="1,1,0,0"/>
         </StackPanel>
       </StackPanel>
     </Button>
@@ -287,7 +291,7 @@
       <Grid Margin="56,0,56,0" Height="34">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <TextBlock Text="{x:Bind Title}" Style="{StaticResource Head}" VerticalAlignment="Center"/>
-        <TextBlock Grid.Column="1" Text="{x:Bind Hint, Mode=OneWay}" FontSize="13" Opacity="0.62" VerticalAlignment="Center" Margin="12,4,12,0" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Grid.Column="1" Text="{x:Bind Hint, Mode=OneWay}" FontSize="13" Opacity="{ThemeResource Hushed}" VerticalAlignment="Center" Margin="12,4,12,0" TextTrimming="CharacterEllipsis"/>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
           <Button Style="{StaticResource Link}" Content="See all" Tag="{x:Bind}" Click="OnMore" Visibility="{x:Bind MoreShown}"/>
           <Button Style="{StaticResource Icon}" Content="&#xE76B;" Tag="left" Click="OnMove" IsTabStop="False" AutomationProperties.Name="Back along the row"/>

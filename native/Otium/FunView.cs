@@ -19,9 +19,7 @@ public sealed partial class FunView : UserControl, IScreen
     readonly StackPanel others = new() { Orientation = Orientation.Horizontal, Spacing = 34 }; readonly TextBlock title = new() { Text = "Shuffle", FontFamily = Look.Poster, FontSize = 54 }, name = new() { FontFamily = Look.Poster, FontSize = 42, LineHeight = 44, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis },
         meta = new() { FontSize = 15, Opacity = 0.86, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }, why = new() { FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
     readonly Button go, more, add, no; readonly StackPanel games = new() { Spacing = 14, Margin = new(56, 26, 56, 34) }; readonly Grid cards = new() { ColumnSpacing = 16 }; readonly ItemsRepeater rows = new() { ItemTemplate = Look.RowT, Layout = new Shelving() }; readonly System.Collections.ObjectModel.ObservableCollection<Row> lines = [];
-    public Color Scrim { get; private set; } = Prefs.Light ? Prefs.Room : Prefs.Dark;
     public Color Ground { get; private set; } = Prefs.Light ? Prefs.Room : Prefs.Dark;
-    public bool Night => scroll.VerticalOffset < stage.ActualHeight - 56;
     public double Down => scroll.VerticalOffset;
     public event Action? Moved;
 
@@ -38,7 +36,7 @@ public sealed partial class FunView : UserControl, IScreen
     void Paint(Color c)
     {
         // Behind the reel lies the picture of what it shows, held back until every word on it can be read: by night in the dark, by day in the light.
-        var of = Prefs.Plain ? Prefs.Read(Prefs.Now.Accent) : c; Ground = Prefs.Ground(of); Scrim = Prefs.Light ? Ground : Prefs.Under(of); Color A(byte a) => Color.FromArgb(a, Scrim.R, Scrim.G, Scrim.B); (top.Color, middle.Color, end.Color) = Prefs.Light ? (A(0xE4), A(0xD0), A(255)) : (A(0xD6), A(0xB8), A(255)); stage.Background = new SolidColorBrush(Scrim); root.Background = new SolidColorBrush(Ground);
+        var of = Prefs.Plain ? Prefs.Read(Prefs.Now.Accent) : c; Ground = Prefs.Ground(of); Color A(byte a) => Color.FromArgb(a, Ground.R, Ground.G, Ground.B); (top.Color, middle.Color, end.Color) = Prefs.Light ? (A(0xE4), A(0xA0), A(255)) : (A(0xD6), A(0xB8), A(255)); stage.Background = new SolidColorBrush(Ground); root.Background = new SolidColorBrush(Ground);
         why.Foreground = new SolidColorBrush(Prefs.On(c, 5.8)); Moved?.Invoke();
     }
 
@@ -134,7 +132,7 @@ public sealed partial class FunView : UserControl, IScreen
             var art = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch }; paint(art);
             var words = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Left, Margin = new(22, 0, 22, 20), Children = { new TextBlock { Text = head, FontFamily = Look.Poster, FontSize = 32 }, new TextBlock { Text = line, FontSize = 13.5, Opacity = 0.84, FontWeight = Microsoft.UI.Text.FontWeights.Normal, TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Left } } };
             if (best > 0) words.Children.Add(new TextBlock { Text = $"Your best: {best} of 50", FontSize = 13.5, Margin = new(0, 6, 0, 0) });
-            var veil = new Microsoft.UI.Xaml.Shapes.Rectangle { Fill = new LinearGradientBrush { StartPoint = new(0, 0.6), EndPoint = new(1, 0.4), GradientStops = { new() { Color = On(0xF2), Offset = 0.1 }, new() { Color = On((byte)(Prefs.Light ? 0xCC : 0xA0)), Offset = 0.55 }, new() { Color = On((byte)(Prefs.Light ? 0x50 : 0x10)), Offset = 1 } } } };
+            var veil = new Microsoft.UI.Xaml.Shapes.Rectangle { Fill = new LinearGradientBrush { StartPoint = new(0, 0.6), EndPoint = new(1, 0.4), GradientStops = { new() { Color = On(0xF2), Offset = 0.1 }, new() { Color = On((byte)(Prefs.Light ? 0xB8 : 0xA0)), Offset = 0.55 }, new() { Color = On((byte)(Prefs.Light ? 0 : 0x10)), Offset = 1 } } } };
             var b = new Button { Style = Look.Of("Pane"), Height = 188, Padding = new(0), CornerRadius = new(14), Background = new SolidColorBrush(On(255)), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, Content = new Grid { Children = { art, veil, words } } };
             // The words get what the pictures leave. On a small card the pictures step back behind them.
             b.SizeChanged += (_, e) => { var free = e.NewSize.Width - takes - 34; art.Opacity = takes > 0 && free < 150 ? 0.28 : 1; words.MaxWidth = (free < 150 ? e.NewSize.Width - 44 : free) + 44; }; AutomationProperties.SetName(b, head); b.Click += (_, _) => open(); Look.Press(b); Grid.SetColumn(b, n++); cards.Children.Add(b);

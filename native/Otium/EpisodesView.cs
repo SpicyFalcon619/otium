@@ -11,9 +11,9 @@ namespace Otium;
 public sealed partial class EpisodesView : UserControl
 {
     readonly StackPanel all = new() { Spacing = 0, Margin = new(0, 8, 0, 34) }, seasons = new() { Orientation = Orientation.Horizontal, Spacing = 8 }, words = new() { VerticalAlignment = VerticalAlignment.Center }, acts = new() { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new(0, 18, 0, 0) };
-    readonly TextBlock head = new() { Style = Look.Of("Head"), VerticalAlignment = VerticalAlignment.Center }, line = new() { FontSize = 13, Opacity = 0.66, VerticalAlignment = VerticalAlignment.Center, Margin = new(12, 4, 12, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+    readonly TextBlock head = new() { Style = Look.Of("Head"), VerticalAlignment = VerticalAlignment.Center }, line = new() { FontSize = 13, Opacity = Prefs.Soft, VerticalAlignment = VerticalAlignment.Center, Margin = new(12, 4, 12, 0), TextTrimming = TextTrimming.CharacterEllipsis };
     readonly TextBlock number = new() { FontSize = 14, FontWeight = FontWeights.SemiBold }, title = new() { FontFamily = Look.Poster, FontSize = 40, LineHeight = 40, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new(0, 4, 0, 6) };
-    readonly TextBlock facts = new() { FontSize = 14, Opacity = 0.82, TextWrapping = TextWrapping.Wrap }, text = new() { FontSize = 15, LineHeight = 23, TextWrapping = TextWrapping.Wrap, MaxLines = 6, TextTrimming = TextTrimming.CharacterEllipsis, Opacity = 0.9, Margin = new(0, 10, 0, 0) }, crew = new() { FontSize = 13, Opacity = 0.66, TextWrapping = TextWrapping.Wrap, Margin = new(0, 10, 0, 0) };
+    readonly TextBlock facts = new() { FontSize = 14, Opacity = 0.82, TextWrapping = TextWrapping.Wrap }, text = new() { FontSize = 15, LineHeight = 23, TextWrapping = TextWrapping.Wrap, MaxLines = 6, TextTrimming = TextTrimming.CharacterEllipsis, Opacity = 0.9, Margin = new(0, 10, 0, 0) }, crew = new() { FontSize = 13, Opacity = Prefs.Soft, TextWrapping = TextWrapping.Wrap, Margin = new(0, 10, 0, 0) };
     readonly Grid stage = new() { ColumnSpacing = 34, Margin = new(56, 18, 56, 20) }, frame = new() { CornerRadius = new(12), Background = Look.Ink(0x14) }, map = new() { Margin = new(56, 20, 56, 8) };
     readonly Image still = new() { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock big = Look.Caps("", 150);
@@ -163,7 +163,7 @@ public sealed partial class EpisodesView : UserControl
         else if (!Seen(e))
         {
             var b = Look.Button(e.At == Done + 1 ? "I watched it" : "I watched up to here", "Act", () => Count(e.At)); var c = accent();
-            b.Background = new SolidColorBrush(c); b.Foreground = new SolidColorBrush(Color.FromArgb(255, 11, 11, 14));
+            (b.Background, b.Foreground) = Prefs.Lead(c);
             acts.Children.Add(b);
         }
     }
@@ -201,7 +201,7 @@ public sealed partial class EpisodesView : UserControl
         map.Children.Clear(); map.RowDefinitions.Clear(); map.RowSpacing = 14; map.RowDefinitions.Add(new() { Height = GridLength.Auto }); map.RowDefinitions.Add(new() { Height = GridLength.Auto });
         var parts = data!.Parts.Where(p => !p.Extra && p.Eps.Any(e => e.Score > 0)).ToList(); var most = parts.Max(p => p.Eps.Count); const int gap = 3, side = 132;
         var wide = most > 30 ? 25 : most; var cell = Math.Clamp(Math.Floor((ActualWidth - 112 - side - 150) / wide) - gap, 42, 92); var high = cell > 60 ? 42 : 34; var body = new StackPanel { Spacing = gap };
-        TextBlock Small(string s, double w) => new() { Text = s, FontSize = 12, Opacity = 0.66, Width = w, TextAlignment = TextAlignment.Center };
+        TextBlock Small(string s, double w) => new() { Text = s, FontSize = 12, Opacity = Prefs.Soft, Width = w, TextAlignment = TextAlignment.Center };
         var heads = new StackPanel { Orientation = Orientation.Horizontal, Spacing = gap, Margin = new(side, 0, 0, 2) }; for (var n = 1; n <= wide; n++) heads.Children.Add(Small(n.ToString(), cell)); body.Children.Add(heads);
         foreach (var p in parts)
             for (var at = 0; at < p.Eps.Count; at += wide)

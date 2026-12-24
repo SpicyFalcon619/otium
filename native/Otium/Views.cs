@@ -9,8 +9,6 @@ namespace Otium;
 public interface IScreen
 {
     Color Ground { get; }                               // what the page stands on, and the colour the bar takes once it is scrolled
-    bool Night => false;                                // a picture lies under the bar just now: its words are white, also in the light theme
-    Color Scrim => Ground;                              // and this is the bar's colour for as long
     double Down { get; }                                // how far it is scrolled
     event Action? Moved;
     void Sleep();                                       // let go of pictures
@@ -35,8 +33,6 @@ public sealed partial class SectionView : UserControl, IScreen
     Section? data; List<Tile> features = []; Tile? shown; int asked; bool asleep; double wasAt;
     Button main = null!, info = null!, other = null!, hear = null!;
     public Color Ground => hero.Ground;
-    public Color Scrim => hero.Scrim;
-    public bool Night => features.Count > 0 && scroll.VerticalOffset < hero.ActualHeight - 56;
     public double Down => scroll.VerticalOffset;
     public event Action? Moved;
 
@@ -154,7 +150,7 @@ public sealed partial class SectionView : UserControl, IScreen
 public sealed partial class ListView_ : UserControl, IScreen
 {
     readonly ScrollViewer scroll = new() { HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false };
-    readonly TextBlock title = new() { FontFamily = Look.Poster, FontSize = 54 }, hint = new() { FontSize = 14, Opacity = 0.66, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(14, 0, 0, 12) }, message = new() { FontSize = 16, Margin = new(56, 24, 56, 40), Opacity = 0.8, TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock title = new() { FontFamily = Look.Poster, FontSize = 54 }, hint = new() { FontSize = 14, Opacity = Prefs.Soft, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(14, 0, 0, 12) }, message = new() { FontSize = 16, Margin = new(56, 24, 56, 40), Opacity = 0.8, TextWrapping = TextWrapping.Wrap };
     readonly StackPanel filters = new() { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new(56, 14, 56, 26) };
     readonly ItemsRepeater grid = new() { ItemTemplate = Look.TileT, Margin = new(56, 0, 56, 0), VerticalCacheLength = 0.5 };
     readonly TextBox find = new() { Style = Look.Of("Field"), PlaceholderText = "Find in this list", Width = 240 };
@@ -318,15 +314,16 @@ public sealed partial class SearchView : UserControl, IScreen
 /// The one title you most likely mean, large.
 public sealed partial class BestCard : UserControl
 {
-    readonly Grid card = new() { Height = 236, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new(16), RequestedTheme = ElementTheme.Dark, Background = new SolidColorBrush(Color.FromArgb(255, 32, 32, 38)) };
+    readonly Grid card = new() { Height = 236, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new(16), RequestedTheme = Prefs.Theme, Background = new SolidColorBrush(Over(255)) };
+    static Color Over(byte a) => Prefs.Light ? Color.FromArgb(a, 233, 233, 240) : a == 255 ? Color.FromArgb(255, 32, 32, 38) : Color.FromArgb(a, 14, 14, 18);        // what the picture melts into: the card's own colour
     readonly Image back = new() { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }, cover = new() { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock name = new() { FontFamily = Look.Poster, FontSize = 44, LineHeight = 44, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis }, meta = new() { FontSize = 14.5, Opacity = 0.84, Margin = new(0, 4, 0, 0) }, text = new() { FontSize = 14, LineHeight = 21, Opacity = 0.84, MaxLines = 2, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new(0, 8, 0, 0) };
     readonly StackPanel acts = new() { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new(0, 14, 0, 0) }; readonly Border frame; Tile? t; int turn;
     public BestCard()
     {
         Visibility = Visibility.Collapsed; card.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); card.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-        var pic = new Grid { Children = { back, new Microsoft.UI.Xaml.Shapes.Rectangle { Fill = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 0), GradientStops = { new() { Color = Color.FromArgb(0xF2, 14, 14, 18), Offset = 0 }, new() { Color = Color.FromArgb(0xC8, 14, 14, 18), Offset = 0.5 }, new() { Color = Color.FromArgb(0x30, 14, 14, 18), Offset = 1 } } } } } };
-        Grid.SetColumnSpan(pic, 2); card.Children.Add(pic); frame = new Border { Width = 132, Height = 198, CornerRadius = new(8), Margin = new(19), Background = new SolidColorBrush(Color.FromArgb(0x1C, 255, 255, 255)), Child = cover }; card.Children.Add(frame);
+        var pic = new Grid { Children = { back, new Microsoft.UI.Xaml.Shapes.Rectangle { Fill = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 0), GradientStops = { new() { Color = Over(0xF2), Offset = 0 }, new() { Color = Over((byte)(Prefs.Light ? 0xEC : 0xC8)), Offset = 0.5 }, new() { Color = Over((byte)(Prefs.Light ? 0 : 0x30)), Offset = Prefs.Light ? 0.86 : 1 } } } } } };
+        Grid.SetColumnSpan(pic, 2); card.Children.Add(pic); frame = new Border { Width = 132, Height = 198, CornerRadius = new(8), Margin = new(19), Background = Look.Ink(0x1C), Child = cover }; card.Children.Add(frame);
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(6, 0, 28, 0), MaxWidth = 640, HorizontalAlignment = HorizontalAlignment.Left, Children = { name, meta, text, acts } }; Grid.SetColumn(words, 1); card.Children.Add(words);
         SizeChanged += (_, e) => card.Width = Math.Min(1180, e.NewSize.Width);
         card.Tapped += (_, e) => { if (t is not null && Motion.Up<Button>(e.OriginalSource as DependencyObject) is null) MainWindow.Now.Page(t, cover); }; Content = card;

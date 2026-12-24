@@ -471,6 +471,18 @@ class Downloading(unittest.TestCase):
             self.assertEqual(U.STATE["state"], "failed")
             self.assertEqual([f.name for f in U.DIR.glob("*")] if U.DIR.exists() else [], [])
 
+    def test_after_a_miss_the_next_look_really_asks_again(self):
+        import accounts
+        digest, self.feed[0]["assets"][0]["digest"] = self.feed[0]["assets"][0]["digest"], "sha256:" + "0" * 64
+        U.check(get=True)                                 # GitHub answered, the download did not arrive whole
+        self.assertEqual(U.STATE["state"], "failed")
+        self.feed[0]["assets"][0]["digest"] = digest
+        with mock.patch.object(U.threading, "Thread") as asked:
+            U.act({"op": "auto"}, accounts._config)
+        self.assertTrue(asked.called)
+        U.check(get=True)
+        self.assertEqual(U.STATE["state"], "ready")
+
     def test_no_public_release_yet_is_not_a_problem(self):
         self.feed = None
         U.check(get=True)

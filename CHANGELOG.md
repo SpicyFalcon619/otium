@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.5.1
+- The light theme is as rich as the dark one. The big picture runs up behind the bar, keeps its colours and melts into the light page on every side. It used to end in a hard black edge, with everything on it still dark.
+- The same goes for the banner of your profile, the best result of a search, the genre tiles, the cards in the Lounge and covers drawn from a name.
+- Buttons and small words in the light theme are easier to read.
+- When GitHub cannot be reached, for example because the PC has just woken up, Otium looks for updates again after two minutes. It used to wait four hours.
+
 ## 3.5.0
 - "Choose a few you love", on the first evening, shows every story once. It listed season after season of the same anime, six books of one series, and the same title as an anime and as a manga. Games there are those people really play, and films and series from where you live are among them.
 - A later season is only suggested to somebody who saw the one before it, and never two seasons at once. "The best anime of all time" names each show once.

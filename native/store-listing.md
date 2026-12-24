@@ -52,12 +52,12 @@ The biggest update so far.
 - Notifications about free games, new episodes, releases and price drops. Off until you switch them on.
 - Online sync through your own Google Drive. Off until you switch it on.
 - Update my sites: see what each of your sites does not have yet.
-- The light theme is light everywhere, and the menu under your picture has its background back.
+- A new light theme: pictures in full colour that melt into a light page. The menu under your picture has its background back.
 - A damaged file repairs itself from a copy, and your sign-ins are locked with Windows' own protection.
 
 ## Pictures
 
-In `native/out/store-pictures-3.5.0`, made with a debug build on a made-up library: `EH_AUDIT_ONLY=shop`, `EH_AUDIT_SIZE=1507x875` (the Store wants PNG, at least 1366 by 768, at most ten).
+In `native/out/store-pictures-3.5.1`, made with a debug build on a made-up library: `EH_AUDIT_ONLY=shop`, `EH_AUDIT_SIZE=1507x875` (the Store wants PNG, at least 1366 by 768, at most ten).
 
 ## Short description
 

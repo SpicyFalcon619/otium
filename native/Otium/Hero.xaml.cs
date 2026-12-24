@@ -13,8 +13,7 @@ public sealed partial class Hero : UserControl
 {
     bool backIsA, asleep; int turn; string? shownBack, shownLogo, shownPoster;
     Tile? shown;
-    public Color Scrim { get; private set; } = Prefs.Dark;              // behind the picture and its words, dark in both themes
-    public Color Ground { get; private set; } = Prefs.Light ? Prefs.Room : Prefs.Dark;       // the page below it
+    public Color Ground { get; private set; } = Prefs.Light ? Prefs.Room : Prefs.Dark;       // behind the picture and its words, and the page below it: the one melts into the other
     public Color Accent { get; private set; } = Color.FromArgb(255, 205, 205, 214);
     public Color Tone => Prefs.On(Accent);              // the same colour on the page
     public event Action? Painted;
@@ -23,8 +22,9 @@ public sealed partial class Hero : UserControl
 
     public Hero()
     {
-        InitializeComponent(); if (Prefs.Light) T0.Color = T1.Color = Color.FromArgb(0, 0, 0, 0);       // the dark at the top is there for a white bar; in the light theme the bar brings its own ground
-        SizeChanged += (_, e) => { Room(); Root.Clip = new RectangleGeometry { Rect = new(0, 0, e.NewSize.Width, e.NewSize.Height) }; };
+        InitializeComponent(); Root.RequestedTheme = Prefs.Theme;
+        Veils(Ground);
+        SizeChanged += (_, e) => { if (Prefs.Light) Beside(e.NewSize.Width); Room(); Root.Clip = new RectangleGeometry { Rect = new(0, 0, e.NewSize.Width, e.NewSize.Height) }; };
     }
     /// The pencil on the cover of a title's page, there while the mouse is on it. Everybody else has the same thing as a button beside the others.
     Action? change; public Action? Change { get => change; set { change = value; Look.Show(Pencil, value is not null); } }
@@ -53,7 +53,7 @@ public sealed partial class Hero : UserControl
     public void Record(Color label)
     {
         if (Disc.Children.Count > 0) return;
-        Disc.Width = Disc.Height = 306; Disc.Margin = new(0, 0, 12, 0); Look.Record(Disc, 306, label, Scrim);
+        Disc.Width = Disc.Height = 306; Disc.Margin = new(0, 0, 12, 0); Look.Record(Disc, 306, label, Ground);
         Sleeve.Margin = new(0, 0, 130, 18);
     }
     bool spinning;
@@ -106,6 +106,11 @@ public sealed partial class Hero : UserControl
         Look.Show(Sleeve, !Page || ActualWidth is 0 or > 900); Room();
     }
     readonly Image hold = new();                        // decodes a picture without showing it
+    /// Light laid over a whole picture makes it pale. So in the light theme it stands a little to the right and is clear where the words end; it runs up behind the bar and melts away on every side, as in the dark.
+    void Beside(double w)
+    {
+        Pics.Margin = new(Math.Round(w * 0.14), 0, 0, 0); Aside.Fill = Prefs.Melt(Ground, false, (0.2, Math.Clamp(640 / Math.Max(w, 1), 0.34, 0.7) + 0.27, 1, 0));
+    }
     int layer;
     /// Fades the next picture in over the last. As a wash, a cover decoded at 24 pixels and stretched is a soft cloud of its colours, for almost no memory.
     void Lay(string? path, bool wash)
@@ -135,18 +140,21 @@ public sealed partial class Hero : UserControl
 
     void Paint(Color c)                                 // the page takes its colour from the picture
     {
-        if (Prefs.Plain) c = Prefs.Read(Prefs.Now.Accent); var g = Prefs.Under(c);
-        Color A(byte a) => Color.FromArgb(a, g.R, g.G, g.B);
-        L0.Color = A(0xE6); L1.Color = A(0x99); L2.Color = A(0); B0.Color = A(0); B1.Color = A(0xD9); B2.Color = g;
-        (Scrim, Ground, Accent) = (g, Prefs.Ground(c), c); Root.Background = new SolidColorBrush(g);       // its own dark ground: while a picture is on its way, a light page would shine through
-        var b = new SolidColorBrush(c); Eyebrow.Foreground = b; Why.Foreground = b;
+        if (Prefs.Plain) c = Prefs.Read(Prefs.Now.Accent);
+        (Ground, Accent) = (Prefs.Ground(c), c); Veils(Ground);
+        var b = new SolidColorBrush(Prefs.On(c, 6.5)); Eyebrow.Foreground = b; Why.Foreground = b;
         Dress(); Painted?.Invoke();
+    }
+    void Veils(Color g)                                 // the colour of the page, laid over the picture where the words and the bar stand and where the page begins
+    {
+        Color A(byte a) => Color.FromArgb(a, g.R, g.G, g.B); Root.Background = new SolidColorBrush(g);
+        if (Prefs.Light) { Beside(ActualWidth); Fall.Fill = Prefs.Melt(g, true, (0, 0.34, 0.95, 0), (0.62, 1, 0, 1)); return; }
+        (L0.Color, L1.Color, L2.Color) = (A(0xE6), A(0x99), A(0)); (B0.Color, B1.Color, B2.Color) = (A(0), A(0xD9), g);
     }
     public void Dress()
     {
         if (Lead is null) return;
-        var c = Accent; Lead.Background = new SolidColorBrush(c);
-        Lead.Foreground = new SolidColorBrush(Prefs.Dark);
+        (Lead.Background, Lead.Foreground) = Prefs.Lead(Accent);
     }
 
     public void Sleep() { asleep = true; turn++; BackA.Source = BackB.Source = CoverArt.Source = Mark.Source = hold.Source = null; Strip.ItemsSource = null; Play(false); }

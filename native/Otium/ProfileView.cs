@@ -14,8 +14,6 @@ public sealed partial class ProfileView : UserControl, IScreen
     readonly System.Collections.ObjectModel.ObservableCollection<Row> lines = []; Grid? halves;
     ProfileData? data; bool asleep; double wasAt;
     public Color Ground => head.Ground;
-    public Color Scrim => head.Scrim;
-    public bool Night => head.Wide && scroll.VerticalOffset < head.ActualHeight - 56;
     public double Down => scroll.VerticalOffset;
     public event Action? Moved;
 

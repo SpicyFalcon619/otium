@@ -12,7 +12,7 @@ public sealed partial class AccountRow : UserControl
 {
     readonly StackPanel more = new() { Spacing = 16, Margin = new(30, 4, 0, 22), MaxWidth = 720, HorizontalAlignment = HorizontalAlignment.Left };
     readonly Border dot = new() { Width = 10, Height = 10, CornerRadius = new(5), VerticalAlignment = VerticalAlignment.Center };
-    readonly TextBlock name = new() { FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold }, group = new() { FontSize = 13, Opacity = 0.66 }, line = new() { FontSize = 14, Opacity = 0.8, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+    readonly TextBlock name = new() { FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold }, group = new() { FontSize = 13, Opacity = Prefs.Soft }, line = new() { FontSize = 14, Opacity = 0.8, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     readonly Button open;
     readonly AccountsView owner;
     Account a = new(); bool wide; string drawn = "";

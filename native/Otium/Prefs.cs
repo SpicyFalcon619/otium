@@ -26,11 +26,22 @@ public static class Prefs
         double Side(byte v) => top - low < 1 ? 1 : 1 - full * (top - v) / (top - low); var (r, g, b, room) = (Side(c.R), Side(c.G), Side(c.B), Lum(Room) + 0.05);
         for (var k = top; k > 24; k -= 3) { var d = Color.FromArgb(255, (byte)(r * k), (byte)(g * k), (byte)(b * k)); if (room / (Lum(d) + 0.05) >= need) return d; } return Dark;
     }
+    /// The main button in the colour of a picture: that colour with dark letters on a dark page, a deep one with white letters on a light page.
+    public static (Brush, Brush) Lead(Color c) => Light ? (new SolidColorBrush(On(c, 7.5)), new SolidColorBrush(Color.FromArgb(255, 255, 255, 255))) : (new SolidColorBrush(c), new SolidColorBrush(Dark));
     public static Color Accent { get; private set; } = Color.FromArgb(255, 255, 180, 84);
     public static SolidColorBrush Brush => (SolidColorBrush)Application.Current.Resources["Accent"];
     /// Your colour where the ground is dark in both themes: on a picture, in the games. In a style it is the theme's own "Lamp".
     public static SolidColorBrush Lamp { get; } = new(Color.FromArgb(255, 255, 180, 84));
     static SolidColorBrush? OfTheme(string theme) { foreach (var d in Application.Current.Resources.MergedDictionaries) if (d.ThemeDictionaries.TryGetValue(theme, out var t) && t is ResourceDictionary r && r.TryGetValue("Lamp", out var b)) return b as SolidColorBrush; return null; }
+    /// How strong the small words beside the main ones are. Ink on a light page needs more than white on a dark one.
+    public static double Soft => Light ? 0.8 : 0.66;
+    /// The light page laid over the edges of a picture. Each fade goes from one strength to another along a curve, in small steps: a straight one shows where it begins and ends, as a band on a dark picture.
+    public static LinearGradientBrush Melt(Color g, bool down, params (double From, double To, double A, double B)[] fades)
+    {
+        var b = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = down ? new(0, 1) : new(1, 0) };
+        foreach (var (from, to, a, z) in fades) for (var i = 0; i <= 10; i++) { var t = i / 10.0; b.GradientStops.Add(new() { Offset = from + (to - from) * t, Color = Color.FromArgb((byte)Math.Round(255 * (a + (z - a) * t * t * (3 - 2 * t))), g.R, g.G, g.B) }); }
+        return b;
+    }
     public static bool Plain => Now.Page == "dark";     // pages keep one dark ground instead of the colour of their picture
 
     /// Light enough to stand on the dark ground and to carry dark letters: every one has a contrast of 8 or more to both.

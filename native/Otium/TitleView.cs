@@ -20,8 +20,6 @@ public sealed partial class TitleView : UserControl, IScreen
     string? id, key; TitleData? data; readonly ObservableCollection<Row> first = [], people = [], near = []; bool asleep, asked, counted, met; double wasAt;
     readonly string? hear; readonly Tile from;          // the cover this page was opened from
     public Color Ground => hero.Ground;
-    public Color Scrim => hero.Scrim;
-    public bool Night => scroll.VerticalOffset < hero.ActualHeight - 56;
     public double Down => scroll.VerticalOffset;
     public UIElement? Face => scroll.VerticalOffset < 300 ? hero.Art_ : null;       // the cover that flies back to its shelf
     public event Action? Moved;
@@ -178,7 +176,7 @@ public sealed partial class TitleView : UserControl, IScreen
         var n = Look.Caps(t.Next > 0 ? t.Next.ToString() : "", 20); n.Opacity = 0.6; n.TextAlignment = TextAlignment.Right;
         var play = new Button { Style = Look.Of("Icon"), Width = 34, Height = 34, CornerRadius = new(17), Content = "\uE768", VerticalAlignment = VerticalAlignment.Center }; play.Click += (_, _) => Sound.Toggle(t.Hear); Look.Press(play); Called(play, $"Hear 30 seconds of {t.Title}"); if (t.Hear is not null) plays.Add((t.Hear, play)); Look.Show(play, t.Hear is not null);
         var name = new Button { Content = new TextBlock { Text = t.Title, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis }, Style = Look.Of("Link"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center }; name.Click += (_, _) => MainWindow.Now.Page(t); Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(name, t.Title);
-        var sub = new TextBlock { Text = t.Sub ?? "", FontSize = 13, Opacity = 0.66, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 280, TextTrimming = TextTrimming.CharacterEllipsis };
+        var sub = new TextBlock { Text = t.Sub ?? "", FontSize = 13, Opacity = Prefs.Soft, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 280, TextTrimming = TextTrimming.CharacterEllipsis };
         var add = new Button { Style = Look.Of("Icon"), Content = t.Mine ? "\uE73E" : "\uE710", VerticalAlignment = VerticalAlignment.Center, IsEnabled = !t.Mine }; Called(add, t.Mine ? "Saved" : $"Save {t.Title}");
         void Mark(bool on) { t.Mine = on; add.Content = on ? "\uE73E" : "\uE710"; add.IsEnabled = !on; if (!on) t.Id = null; }
         add.Click += async (_, _) => { Mark(true); Motion.Pop(add); if (await Engine.Post("do", new Ask { Op = "add", Key = t.Key }) is { Ok: true } a) { t.Id = a.Id; MainWindow.Now.Added(a, t.Title, "music", null, t.Key, () => Mark(false), this); } else { Mark(false); MainWindow.Now.Say("That did not work. Try again."); } };
@@ -201,7 +199,7 @@ public sealed partial class TitleView : UserControl, IScreen
         foreach (var r in d.Reviews)
         {
             var top = new Grid(); top.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); top.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            top.Children.Add(new StackPanel { Children = { new TextBlock { Text = r.Title, FontSize = 14.5, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis }, new TextBlock { Text = "on " + (r.Sub ?? "TMDB"), FontSize = 12.5, Opacity = 0.62 } } });
+            top.Children.Add(new StackPanel { Children = { new TextBlock { Text = r.Title, FontSize = 14.5, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis }, new TextBlock { Text = "on " + (r.Sub ?? "TMDB"), FontSize = 12.5, Opacity = Prefs.Soft } } });
             if (r.Meta is not null) { var s = Look.Caps(r.Meta, 30); s.Foreground = new SolidColorBrush(Prefs.On(hero.Accent, 4.6)); Grid.SetColumn(s, 1); top.Children.Add(s); }
             var body = new TextBlock { Text = r.Blurb, FontSize = 14, LineHeight = 21, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 6, Opacity = 0.88, Margin = new(0, 12, 0, 0) };
             var b = new Button { Width = 380, Height = 226, Padding = new(20, 16, 20, 16), CornerRadius = new(14), BorderThickness = new(0), Background = Look.Ink(0x14), HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top, Content = new StackPanel { Children = { top, body } } };

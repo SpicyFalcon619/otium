@@ -305,15 +305,12 @@ public sealed partial class MainWindow : Window
     void OnSearch(object sender, RoutedEventArgs e) { if (view is SearchView s) s.Land(); else Push(() => new SearchView("")); }
     void OnBack(object sender, RoutedEventArgs e) => Back();
 
-    /// In the dark the bar is clear over the picture and solid once the page has moved. In the light it is a light bar everywhere: over a picture it is frosted glass, so nothing dark ever stands behind its words.
+    /// The bar is clear while the page is at its top, where a picture brings the ground for its words, and solid once the page has moved. In both themes alike.
     void Tint()
     {
         if (view is not IScreen s) return;
-        var glass = Prefs.Light && s.Night; var c = s.Night && !Prefs.Light ? s.Scrim : s.Ground; Root.Background = new SolidColorBrush(s.Ground); Suit(!Prefs.Light);
-        if (glass) { frost.TintColor = frost.FallbackColor = c; if (Shade.Background != frost) Shade.Background = frost; } else Shade.Background = new SolidColorBrush(c);
-        Shade.Opacity = glass ? 1 : Math.Clamp(s.Down / 160, 0, 0.97);
+        Root.Background = new SolidColorBrush(s.Ground); Suit(!Prefs.Light); Shade.Background = new SolidColorBrush(s.Ground); Shade.Opacity = Math.Clamp(s.Down / 160, 0, 0.97);
     }
-    readonly AcrylicBrush frost = new() { TintOpacity = 0.72, TintLuminosityOpacity = 0.9 };
     /// The bar in white, or in ink.
     void Suit(bool dark)
     {
