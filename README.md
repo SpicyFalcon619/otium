@@ -6,6 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/SpicyFalcon619/otium/releases/latest"><b>Download for Windows</b></a>
+  &nbsp;&middot;&nbsp; <a href="https://apps.microsoft.com/detail/9P35J2MG8DQH"><b>Microsoft Store</b></a>
   &nbsp;&middot;&nbsp; <a href="CHANGELOG.md">What is new</a>
   &nbsp;&middot;&nbsp; <a href="#privacy">Privacy</a>
   &nbsp;&middot;&nbsp; <a href="#for-developers">For developers</a>
@@ -44,6 +45,13 @@ and your library is a folder on your own computer.
 | The Lounge, when you cannot decide | The light theme |
 
 ## Install
+
+There are two ways, and both are free:
+
+- **Microsoft Store:** get [Otium Library](https://apps.microsoft.com/detail/9P35J2MG8DQH). Microsoft signs it and the Store keeps it up to date, so Windows asks nothing. New versions arrive there later than here.
+- **Installer:** the newest version, with a beta channel for those who want it. It is described below.
+
+Choose one of them: each keeps a library of its own.
 
 Download `Otium-Setup-<version>.exe` from the [latest release](https://github.com/SpicyFalcon619/otium/releases/latest) and run it.
 
