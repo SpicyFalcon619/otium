@@ -79,7 +79,7 @@ def begin(port):
     mark = NOW["mark"] = {"at": time.time(), "state": secrets.token_urlsafe(24), "verifier": verifier, "back": f"http://127.0.0.1:{port}/signin/google"}
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     mark["url"] = GOOGLE["door"] + "?" + urllib.parse.urlencode({
-        "client_id": app_id(), "redirect_uri": mark["back"], "response_type": "code", "scope": f"openid email {SCOPE}", "state": mark["state"],
+        "client_id": app_id(), "redirect_uri": mark["back"], "response_type": "code", "scope": f"openid email profile {SCOPE}", "state": mark["state"],
         "code_challenge": challenge, "code_challenge_method": "S256", "access_type": "offline", "prompt": "consent select_account"})
     return {"ok": True, "url": mark["url"]}
 
@@ -98,7 +98,8 @@ def end(q):
     if not t.get("refresh_token"):
         raise ValueError("Google gave no lasting permission. Try again")
     who = _who(t.get("id_token"))
-    save_json(TOKEN, {"access_token": t["access_token"], "refresh_token": t["refresh_token"], "expires_at": time.time() + int(t.get("expires_in") or 0), "email": who.get("email") or "", "sub": who.get("sub") or ""})
+    save_json(TOKEN, {"access_token": t["access_token"], "refresh_token": t["refresh_token"], "expires_at": time.time() + int(t.get("expires_in") or 0), "email": who.get("email") or "", "sub": who.get("sub") or "",
+                      "hello": {k: v for k in ("name", "picture") if isinstance(v := who.get(k), str) and v}})
     NOW.update(problem="", next=0.0, again=True)
     return {"ok": True}
 
@@ -110,6 +111,44 @@ def _who(id_token):
         return json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
     except (AttributeError, IndexError, ValueError):
         return {}
+
+
+def _portrait(url):
+    """The photo of the Google account, at a size that is sharp on the profile page. Only from Google's own place for them."""
+    u = urllib.parse.urlsplit(url)
+    if u.scheme != "https" or not (u.hostname or "").endswith(".googleusercontent.com"):
+        return ""
+    data = _ask("GET", re.sub(r"=s\d+(-c)?$", "=s640-c", url))
+    kind = "jpg" if data[:3] == b"\xff\xd8\xff" else "png" if data[:8] == b"\x89PNG\r\n\x1a\n" else ""
+    if not kind or len(data) > 4_000_000:
+        return ""
+    name = f"face-{int(time.time() * 1000)}.{kind}"
+    prefs.PICTURES.mkdir(parents=True, exist_ok=True)
+    (prefs.PICTURES / name).write_bytes(data)
+    return name
+
+
+def _greet():
+    """After the first round of a new sign-in: whoever has no name or picture in Otium gets those of the Google account. What was chosen here or came
+    from another PC stays, and so does a picture that was taken away on purpose. True: something was filled in."""
+    t = load_json(TOKEN, {}) or {}
+    hello = t.get("hello")
+    if not hello:
+        return False
+    mine = load_config().get("profile") or {}
+    new = {"name": hello["name"]} if hello.get("name") and not mine.get("name") else {}
+    if hello.get("picture") and "pic" not in mine:
+        try:
+            if face := _portrait(hello["picture"]):
+                new["pic"] = face
+        except (OSError, RuntimeError):
+            pass                                    # a photo is not worth a word about it: the next sign-in brings it
+    if new:
+        accounts._config(prefs.set_who(new))
+    t = load_json(TOKEN, {}) or {}                  # a new key may have come meanwhile
+    t.pop("hello", None)
+    save_json(TOKEN, t)
+    return bool(new)
 
 
 def _token(form):
@@ -627,7 +666,10 @@ def go():
         return False
     NOW.update(busy=True, again=False)
     try:
-        if round_():
+        new = round_()
+        if _greet():
+            new = NOW["again"] = True               # the other PCs get it too
+        if new:
             NOW["rev"] += 1
         NOW["problem"] = ""
         NOW["next"] = time.time() + 300

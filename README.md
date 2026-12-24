@@ -98,7 +98,7 @@ Everything you add, rate or finish is saved in Otium at once. Where it goes from
 
 - Your library, settings and sign-ins are in `%APPDATA%\Otium` on your computer. There are no accounts at Otium, no statistics and no ads.
 - Sign-ins and keys are locked with Windows' own protection. What only you can make (ratings, diary, added titles, settings) has daily copies in `backups`, and a damaged file is repaired from them by itself.
-- Online sync is off until you sign in with Google. It then keeps a copy in a hidden folder of your own Google Drive, which only Otium can open. Your sign-ins and keys stay on each PC.
+- Online sync is off until you sign in with Google. It then keeps a copy in a hidden folder of your own Google Drive, which only Otium can open. Your sign-ins and keys stay on each PC. If you have no name or picture in Otium yet, it takes those of your Google account.
 - Otium talks to the accounts you connect, to public catalogues and their picture servers, and to GitHub to look for a new version. The catalogues receive what you search for or open: a name, a tag or a public number.
 - Games are looked up at IGDB through a small service of Otium, because IGDB wants a key that cannot be put in an app. It is sent what you type in the search and the name or number of a game you open, and nothing about you. Its code is in `service/`.
 - A trailer is played by YouTube's own player inside the app, only after you press it.

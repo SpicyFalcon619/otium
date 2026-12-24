@@ -49,7 +49,7 @@ def names(title, owned=()):
 
 
 PAUSE = 600
-A_MINUTE = 10                # what it allows a program it does not know
+A_MINUTE = 60                # it allows more to a program that says who it is (core.agent), but nobody is waiting for these
 ASKED: list = []
 SHUT = {"until": 0.0}       # Wikipedia turned us away: leave it alone for a while, what is missing is looked for at the next sync
 

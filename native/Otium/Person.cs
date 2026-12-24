@@ -23,7 +23,7 @@ public sealed partial class Face : UserControl
     {
         if (MainWindow.Now is null) return;               // the bar makes one before there is a window
         var s = MainWindow.Now.State; letter.Text = s.Name == "" ? "" : s.Name[..1].ToUpper(); Look.Show(nobody, s.Name == ""); if (shown == s.Pic) return; shown = s.Pic;
-        round.Fill = Prefs.Own(s.Pic) is { } file ? new ImageBrush { Stretch = Stretch.UniformToFill, ImageSource = new BitmapImage { DecodePixelType = DecodePixelType.Logical, DecodePixelWidth = (int)size, UriSource = new Uri(file) } } : null;
+        round.Fill = Prefs.Own(s.Pic) is { } file ? new ImageBrush { Stretch = Stretch.UniformToFill, ImageSource = Art.Fill(file, size, size) } : null;
     }
 }
 
@@ -61,7 +61,7 @@ public sealed partial class ProfileHead : UserControl
         (Scrim, Ground) = tint is { } c ? (Prefs.Under(c), Prefs.Ground(c)) : (Prefs.Dark, Prefs.Room); root.RequestedTheme = wide ? ElementTheme.Dark : ElementTheme.Default;
         Color A(byte a) => wide ? Color.FromArgb(a, Scrim.R, Scrim.G, Scrim.B) : Color.FromArgb(0, 0, 0, 0);
         (top.Color, under.Color, middle.Color, end.Color) = (A(card ? (byte)0x50 : (byte)0xC8), A(0x48), A(0x40), A(card ? (byte)0xF0 : (byte)255));       // the bar stands on the top of it
-        back.Source = path is null ? null : new BitmapImage { DecodePixelType = DecodePixelType.Logical, DecodePixelWidth = card ? 860 : (int)Math.Clamp(ActualWidth, 640, 1600), UriSource = new Uri(path) };
+        back.Source = path is null ? null : Art.Fill(path, card ? 860 : Math.Clamp(ActualWidth, 640, 1600), card ? 236 : 380);
         if (path is not null) Motion.FadeIn(back, 420); Painted?.Invoke();
     }
     /// Out of sight the banner is let go; the next Show brings it back.

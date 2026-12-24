@@ -183,7 +183,16 @@ class Covers(unittest.TestCase):
         with mock.patch.object(images.http.client, "HTTPSConnection", Line):
             images._ask("uploads.mangadex.org", "/x.jpg")
             images._ask("image.tmdb.org", "/x.jpg")
-        self.assertEqual([a.startswith("Otium/") for _, a in said], [True, False])
+            images._ask("upload.wikimedia.org", "/x.jpg")
+        self.assertEqual([a.startswith("Otium/") for _, a in said], [True, False, True])
+
+    def test_only_wikipedia_is_told_where_otium_can_be_reached(self):
+        """It asks for that, and answers far more questions then. No other site gets the address."""
+        import core
+        for host in ("en.wikipedia.org", "query.wikidata.org", "www.wikidata.org", "upload.wikimedia.org"):
+            self.assertIn("github.com/", core.agent(host, "x"), host)
+        for host in ("api.simkl.com", "image.tmdb.org", "notwikipedia.org", "wikipedia.org.example.com", ""):
+            self.assertEqual(core.agent(host, "x"), "x", host)
 
 
 if __name__ == "__main__":

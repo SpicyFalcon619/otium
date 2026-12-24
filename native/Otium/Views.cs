@@ -348,8 +348,8 @@ public sealed partial class BestCard : UserControl
     }
     async Task Paint(Tile n, int me)
     {
-        cover.Source = back.Source = null; var c = await Art.Load(n.Poster ?? n.Wide, (int)frame.Width); if (me != turn) return; cover.Source = c; n.Picture = c; Motion.FadeIn(cover);
-        var b = await ((n.Back ?? n.Wide) is { } wide ? Art.Load(wide, 900) : Art.Load(n.Poster, 14)); if (me != turn || b is null) return; back.Source = b; Motion.FadeIn(back, 420);
+        cover.Source = back.Source = null; var c = await Art.Load(n.Poster ?? n.Wide, (int)frame.Width, null, frame.Height); if (me != turn) return; cover.Source = c; n.Picture = c; Motion.FadeIn(cover);
+        var b = await ((n.Back ?? n.Wide) is { } wide ? Art.Load(wide, 900, null, 236) : Art.Load(n.Poster, 14)); if (me != turn || b is null) return; back.Source = b; Motion.FadeIn(back, 420);
     }
     public void Sleep() { turn++; cover.Source = back.Source = null; if (t is not null) t.Picture = null; }
     public void Wake() { if (t is { } n) _ = Paint(n, ++turn); }

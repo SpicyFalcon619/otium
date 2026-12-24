@@ -100,7 +100,7 @@ public sealed partial class CoverView : UserControl, IScreen
     }
     async Task Show(string? url)
     {
-        var me = ++turn; frame.Width = 216; frame.Height = back ? 122 : Square ? 216 : 324; var pic = await Art.Load(string.IsNullOrEmpty(url) ? null : url, 216); if (me != turn || asleep) return; now.Source = pic; Motion.FadeIn(now, 220);
+        var me = ++turn; frame.Width = 216; frame.Height = back ? 122 : Square ? 216 : 324; var pic = await Art.Load(string.IsNullOrEmpty(url) ? null : url, 216, null, frame.Height); if (me != turn || asleep) return; now.Source = pic; Motion.FadeIn(now, 220);
     }
     public Task Fresh() => Task.CompletedTask;
     public void Land() { if (tools.Children.OfType<Control>().FirstOrDefault() is { } c) c.Focus(FocusState.Programmatic); }

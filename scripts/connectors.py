@@ -24,7 +24,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
-from core import DATA, EXPORTS, SOURCES, load_json, make_item, save_json
+from core import DATA, EXPORTS, SOURCES, agent, load_json, make_item, save_json
 
 UA = "Otium/3.5 (desktop app)"
 SECRETS = DATA / "secrets"
@@ -87,7 +87,7 @@ def http(url, *, data=None, headers=None, timeout=30, retries=2):
     host = urllib.parse.urlsplit(url).netloc
     if DOWN.get(host, 0) > time.monotonic():        # nobody waits twice for a site that is not there
         raise RuntimeError(f"could not reach {host}")
-    h = {"User-Agent": UA, "Accept": "application/json, text/xml, text/html;q=0.8", "Accept-Encoding": "gzip"}      # lists shrink to a tenth: 7 s instead of 75 on a slow line
+    h = {"User-Agent": agent(host, UA), "Accept": "application/json, text/xml, text/html;q=0.8", "Accept-Encoding": "gzip"}      # lists shrink to a tenth: 7 s instead of 75 on a slow line
     h.update(headers or {})
     body = None
     if data is not None:

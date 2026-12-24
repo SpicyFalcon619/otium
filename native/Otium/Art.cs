@@ -33,10 +33,41 @@ public static partial class Art
         finally { gate.Release(); }
     }
 
-    public static async Task<BitmapImage?> Load(string? url, int width, Func<bool>? wanted = null)
+    public static async Task<BitmapImage?> Load(string? url, int width, Func<bool>? wanted = null, double tall = 0)
     {
         var path = await File_(url, wanted);
-        return path is null || wanted?.Invoke() == false ? null : new BitmapImage { DecodePixelType = DecodePixelType.Logical, DecodePixelWidth = width, UriSource = new Uri(path) };
+        return path is null || wanted?.Invoke() == false ? null : Fill(path, width, tall);
+    }
+    /// A picture big enough to fill a frame of this size both ways. A banner is five times as wide as it is tall: decoded at the width of a tile it had 80 lines
+    /// left, which were then stretched over all of it. So whatever is wider than its frame is measured by its height. Without a height only the width counts.
+    public static BitmapImage Fill(string path, double wide, double tall = 0)
+    {
+        if (tall > 0 && Measure(path) is (> 0, > 0) and var (w, h)) wide = Math.Max(wide, Math.Min(Math.Ceiling(tall * w / h), w));
+        return new() { DecodePixelType = DecodePixelType.Logical, DecodePixelWidth = (int)wide, UriSource = new Uri(path) };
+    }
+    /// Width and height as the first bytes of the file say them, without decoding it. (0, 0): a kind of file this does not know.
+    public static (int W, int H) Measure(string path)
+    {
+        try
+        {
+            using var f = File.OpenRead(path); Span<byte> b = stackalloc byte[30]; if (f.ReadAtLeast(b, 30, false) < 30) return default;
+            static int Big(ReadOnlySpan<byte> x) => x[0] << 8 | x[1]; static int Small_(ReadOnlySpan<byte> x) => x[0] | x[1] << 8;
+            if (b[0] == 0x89 && b[1] == 'P') return (Big(b[16..]) << 16 | Big(b[18..]), Big(b[20..]) << 16 | Big(b[22..]));
+            if (b[0] == 'G' && b[1] == 'I') return (Small_(b[6..]), Small_(b[8..]));
+            if (b[0] == 'R' && b[8] == 'W') return b[15] switch
+            {
+                (byte)'X' => (1 + (b[24] | b[25] << 8 | b[26] << 16), 1 + (b[27] | b[28] << 8 | b[29] << 16)),
+                (byte)'L' => (1 + (Small_(b[21..]) & 0x3FFF), 1 + ((b[22] >> 6 | b[23] << 2 | b[24] << 10) & 0x3FFF)),
+                _ => (Small_(b[26..]) & 0x3FFF, Small_(b[28..]) & 0x3FFF)
+            };
+            if (b[0] != 0xFF || b[1] != 0xD8) return default;
+            for (long at = 2; ;)                                // a JPEG is a row of parts, each with its length; the one that starts with C0 to CF (but not C4, C8, CC) has the size
+            {
+                f.Position = at; if (f.ReadAtLeast(b[..9], 9, false) < 9 || b[0] != 0xFF) return default; if (b[1] == 0xFF) { at++; continue; }
+                if (b[1] is >= 0xC0 and <= 0xCF and not (0xC4 or 0xC8 or 0xCC)) return (Big(b[7..]), Big(b[5..])); at += 2 + Big(b[2..]);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return default; }
     }
 
     static async Task<byte[]?> Small(string path, uint w, uint h)

@@ -65,6 +65,16 @@ def _home() -> Path:
 
 
 
+# Wikipedia, Wikidata and their pictures ask a program to say what it is and where its makers can be reached. Whoever does not gets ten questions a minute.
+# The user agreed to this address on 24 December 2026. No other site is told it, and it says nothing about the person who uses Otium.
+NAMED, OPEN = "Otium/3.5 (https://github.com/SpicyFalcon619/otium)", ("wikipedia.org", "wikimedia.org", "wikidata.org")
+
+
+def agent(host, usual):
+    """What Otium calls itself on this site."""
+    return NAMED if any(host == h or host.endswith("." + h) for h in OPEN) else usual
+
+
 STORE = bool(os.environ.get("OTIUM_STORE"))     # the copy from the Microsoft Store: the Store updates it, and Windows gives it a folder of its own
 
 

@@ -414,13 +414,49 @@ class Cloud(Clean):
         K.TOKEN.unlink()
         self.assertEqual((K.page()["offered"], K.page()["on"]), (True, False))
         q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(K.act({"op": "signin"}, 8765)["url"]).query))
-        self.assertEqual((q["redirect_uri"], q["scope"], q["code_challenge_method"]), ("http://127.0.0.1:8765/signin/google", f"openid email {K.SCOPE}", "S256"))
+        self.assertEqual((q["redirect_uri"], q["scope"], q["code_challenge_method"]), ("http://127.0.0.1:8765/signin/google", f"openid email profile {K.SCOPE}", "S256"))
         self.assertEqual(q["code_challenge"], base64.urlsafe_b64encode(hashlib.sha256(K.NOW["mark"]["verifier"].encode()).digest()).decode().rstrip("="))
         with self.assertRaisesRegex(ValueError, "not started"):
             K.end({"code": "c", "state": "somebody else's"})
         K.end({"code": "c", "state": q["state"]})
         p = K.page()
         self.assertEqual((p["on"], p["email"], p["waiting"]), (True, "me@example.com", ""))
+
+    def greet(self, name="Me Myself", url="https://lh3.googleusercontent.com/a/x=s96-c", data=JPG):
+        core.save_json(K.TOKEN, {**core.load_json(K.TOKEN), "hello": {"name": name, "picture": url}})
+        asked, usual = [], K._ask
+
+        def ask(method, u, *a, **k):
+            if "googleusercontent" not in u:
+                return usual(method, u, *a, **k)
+            asked.append(u)
+            return data
+        with mock.patch.object(K, "_ask", ask):
+            self.assertTrue(K.go(), K.NOW["problem"])
+        return asked, prefs.who()
+
+    def profile(self, **who):
+        cfg = core.load_json(core.CONFIG, {}) or {}
+        cfg["profile"] = who
+        core.save_config(cfg)
+
+    def test_the_google_photo_and_name_fill_what_is_empty(self):
+        self.profile(welcomed=True)
+        asked, who = self.greet()
+        self.assertEqual((asked, who["name"], (prefs.PICTURES / who["pic"]).read_bytes()), (["https://lh3.googleusercontent.com/a/x=s640-c"], "Me Myself", JPG))
+        self.assertNotIn("hello", core.load_json(K.TOKEN))
+        self.assertTrue(K.NOW["again"])                                         # and on to the other PCs
+        prefs.PICTURES.joinpath(who["pic"]).unlink()
+
+    def test_what_somebody_chose_beats_the_google_photo(self):
+        self.profile(name="Chosen", pic="")                                     # a name of their own, and the picture taken away on purpose
+        asked, who = self.greet()
+        self.assertEqual((asked, who["name"], who["pic"]), ([], "Chosen", ""))
+
+    def test_only_a_picture_from_google_is_taken(self):
+        for url, data in (("https://example.com/a.jpg", JPG), ("http://lh3.googleusercontent.com/a", JPG), ("https://lh3.googleusercontent.com/a", b"<html>")):
+            self.profile(name="Me")
+            self.assertEqual(self.greet(url=url, data=data)[1]["pic"], "", url)
 
     def test_without_the_folder_there_is_no_sign_in(self):
         K.TOKEN.unlink()

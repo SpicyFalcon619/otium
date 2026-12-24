@@ -17,14 +17,14 @@ from contextlib import nullcontext
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
-from core import DATA
+from core import DATA, agent
 
 DIR = DATA / "cache" / "img"
 HOSTS = ("steamstatic.com", "store-images.s-microsoft.com", "scdn.co", "spotifycdn.com", "simkl.in", "anilist.co", "myanimelist.net", "image.tmdb.org", "wikimedia.org", "wikipedia.org", "akamaihd.net", "steampowered.com",
          "covers.openlibrary.org", "archive.org", "dzcdn.net", "mzstatic.com", "epicgames.com", "ytimg.com", "tvmaze.com", "kitsu.app", "kitsu.io", "crunchyroll.com", "gog-statics.com", "mangadex.org", "igdb.com")
 AGENT = "Mozilla/5.0 (Otium/3.5)"
 PLAIN = AGENT[13:-1] + " (desktop app)"           # MangaDex asks whatever is not a browser not to begin like one, and shows it a bot test otherwise
-ONE = {h: threading.Lock() for h in ("upload.wikimedia.org", "thumb.wikimedia.org")}     # these turn away whoever fetches several pictures at once
+ONE = {h: threading.Semaphore(2) for h in ("upload.wikimedia.org", "thumb.wikimedia.org")}     # these turn away whoever fetches many pictures at once
 LOCKS: dict = {}
 IDLE: dict = {}                       # host -> connections that are open and free
 MOVED: dict = {}                      # a host that always sends you to another one: go there at once
@@ -83,7 +83,7 @@ def _ask(host, target):
         old = line is not None
         line = line or http.client.HTTPSConnection(host, timeout=SILENT, context=SECURE)
         try:
-            line.request("GET", target, headers={"User-Agent": PLAIN if host.endswith("mangadex.org") else AGENT, "Accept": "image/*"})
+            line.request("GET", target, headers={"User-Agent": PLAIN if host.endswith("mangadex.org") else agent(host, AGENT), "Accept": "image/*"})
             sock = line.sock
             r = line.getresponse()
             sock.settimeout(25)
@@ -192,16 +192,16 @@ def _elsewhere(url):
 
 def _download(url):
     if urllib.request.getproxies().get("https"):          # behind a company proxy only the standard way knows the road
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=40) as r:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": agent(urlsplit(url).netloc, AGENT)}), timeout=40) as r:
             return r.read(), r.headers.get("Content-Type", "")
     for n in range(1, 7):
         u = urlsplit(url)
         host = MOVED.get(u.netloc, u.netloc)
         with ONE.get(host) or nullcontext():
             r, data = _ask(host, u.path + (f"?{u.query}" if u.query else ""))
-            if r.status == 429:                       # "too many": wait as long as it says, longer each time, and let nobody else ask meanwhile
+            if r.status == 429:                       # "too many": wait as long as it says, longer each time, and keep the place in the line meanwhile
                 wait = r.headers.get("Retry-After") or ""
-                time.sleep(min((float(wait) if wait.isdigit() else 2) * n, 8) + 0.3)
+                time.sleep((min(float(wait) * n, 15) if wait.isdigit() else min(2 * n, 8)) + 0.3)
                 continue
         if r.status in (301, 302, 303, 307, 308):
             to = urljoin(url, r.headers.get("Location") or "")

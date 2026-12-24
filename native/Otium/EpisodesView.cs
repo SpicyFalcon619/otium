@@ -150,7 +150,7 @@ public sealed partial class EpisodesView : UserControl
     async Task Lay(string? url, int me)
     {
         if (await Art.File_(url, first: true) is not { } path || me != turn || asleep) return;
-        still.Source = new BitmapImage { DecodePixelType = DecodePixelType.Logical, DecodePixelWidth = (int)Math.Clamp(frame.ActualWidth, 260, 720), UriSource = new Uri(path) }; Motion.FadeIn(still, 320); Motion.Settle(still, 1.05f);
+        still.Source = Art.Fill(path, Math.Clamp(frame.ActualWidth, 260, 720), Math.Clamp(frame.ActualHeight, 146, 405)); Motion.FadeIn(still, 320); Motion.Settle(still, 1.05f);
     }
     void Buttons(Episode e)
     {

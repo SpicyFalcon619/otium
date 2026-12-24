@@ -65,6 +65,38 @@ public sealed partial class MainWindow
                 int Told() => Under<TextBlock>(view).Count(t => t.ActualHeight > 0 && t.Text.Trim() != "");
             }
         }
+        // Art.Measure reads the size of a picture out of its first bytes: compared here with what Windows says, for every picture in the cache.
+        if (only?.Contains("sizes") == true)
+        {
+            int same = 0, unknown = 0; var kinds_ = new Dictionary<string, int>();
+            foreach (var f in Directory.EnumerateFiles(Art.Folder, "*.img"))
+            {
+                BitmapDecoder d; try { using var s = File.OpenRead(f).AsRandomAccessStream(); d = await BitmapDecoder.CreateAsync(s); } catch (Exception) { continue; }
+                var (pw, ph) = Art.Measure(f); var kind = d.DecoderInformation.FriendlyName; kinds_[kind] = kinds_.GetValueOrDefault(kind) + 1;
+                if (pw == 0) unknown++; else if (pw == d.PixelWidth && ph == d.PixelHeight) same++; else Note("broke", f, $"{Path.GetFileName(f)} ({kind}): {pw} x {ph}, Windows says {d.PixelWidth} x {d.PixelHeight}");
+            }
+            await File.WriteAllTextAsync(Path.Combine(folder, "sizes.txt"), $"{same} the same, {unknown} unknown; {string.Join(", ", kinds_.Select(k => k.Key + " " + k.Value))}");
+        }
+        // Pictures for the Microsoft Store: waits until every cover is there, and shows each screen at its best. EH_AUDIT_PARTS picks some of them.
+        if (only?.Contains("shop") == true)
+        {
+            bool Want(string p) => parts.Length == 0 || parts.Contains(p); void Theme(string t) => Prefs.Set(new Ask { Theme = t });
+            async Task Take(string name, int wait) { await Task.Delay(wait * 1000); looked++; await Save(await Shoot(), "shop " + name); }
+            void Push_(string label) { if (Under<ButtonBase>(view!).FirstOrDefault(b => b.Content as string == label && b.ActualHeight > 0) is { } b) Hit(b); else Note("broke", label, $"no button \"{label}\""); }
+            async Task Page_(string q, string kind, int wait)
+            {
+                Tile? There() => Under<ItemsRepeater>(view!).SelectMany(r => r.ItemsSource as IEnumerable<Row> ?? []).SelectMany(r => r.Tiles).FirstOrDefault(t => t.Kind == kind && t.Title.StartsWith(q));
+                await Find(q); for (var i = 0; i < 30 && There() is null; i++) await Task.Delay(1000); if (There() is { } t) { Page(t); await Task.Delay(wait * 1000); } else Note("broke", q, q + " is not found");
+            }
+            Theme("dark"); await Task.Delay(800);
+            if (Want("home")) { Go("home"); await Take("home", 9); }
+            if (Want("series")) { if ((await Engine.Get("list?kind=tv&src=mine", Wire.Default.ListData))?.Tiles.FirstOrDefault(t => t.Title == "Loki") is { } own) { Page(own); await Take("series", 14); await Clean(); }
+                await Page_("Avatar: The Last Airbender", "tv", 20); if (Under<ButtonBase>(view!).FirstOrDefault(b => b.Content as string == "Ratings map") is { } map) { Hit(map); await Task.Delay(1500); map.StartBringIntoView(new() { AnimationDesired = false, VerticalAlignmentRatio = 0.35 }); await Take("ratings map", 4); } else Note("broke", "map", "no ratings map"); await Clean(); }
+            if (Want("lounge")) { Go("fun"); await Task.Delay(9000); Push_("Shuffle"); await Take("lounge", 9); }
+            if (Want("game")) { Go("game"); await Take("games", 14); await Page_("Grand Theft Auto VI", "game", 16); await Take("a game", 0); await Clean(); }
+            if (Want("world")) { List("kind=movie&src=all&lang=ko&sort=known"); await Take("films from everywhere", 24); await Clean(); }
+            if (Want("light")) { Theme("light"); await Task.Delay(1000); Go("anime"); await Take("light", 12); Settings("look"); await Take("appearance", 5); await Clean(); }
+        }
         await Part("sections", async () => { foreach (var s in kinds.Prepend("home")) { Go(s); await Task.Delay(3500); await Walk(s, 2); } });
         await Part("bar", async () =>
         {

@@ -88,7 +88,7 @@ public sealed partial class DuelView : GameView
                 Content = new StackPanel { Width = w, Children = { cover, new TextBlock { Text = t.Title, FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new(0, 16, 0, 0) }, new TextBlock { Text = t.Sub ?? "", FontSize = 14, Opacity = 0.74, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new(0, 3, 0, 0) } } } };
             AutomationProperties.SetName(b, t.Title); ToolTipService.SetToolTip(b, i == 0 ? "The left arrow takes this one" : "The right arrow takes this one"); b.Click += (_, _) => _ = Take(n); b.PointerEntered += (_, _) => { if (!busy) Motion.Spring(b, 1.025f); }; b.PointerExited += (_, _) => { if (!busy) Motion.Spring(b, 1); }; Look.Press(b); Grid.SetColumn(b, i); pair.Children.Add(b); sides[i] = b;
             var far = new Image { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.42, IsHitTestVisible = false }; var half = new Grid { Children = { far } }; Grid.SetColumn(half, i); floor.Children.Add(half); half.SizeChanged += (_, e) => half.Clip = new RectangleGeometry { Rect = new(0, 0, e.NewSize.Width, e.NewSize.Height) };
-            if (enter) { Motion.Enter(b, i == 0 ? -60 : 60, 0, 0, 420); Motion.FadeIn(half, 500); } _ = Picture(); async Task Picture() { var p = await Art.Load(t.Cover, (int)w); if (me != turn || asleep) return; Look.Wear(img, name, p, !square); Motion.FadeIn(img, 180); far.Source = await Art.Load(t.Cover, 12); }
+            if (enter) { Motion.Enter(b, i == 0 ? -60 : 60, 0, 0, 420); Motion.FadeIn(half, 500); } _ = Picture(); async Task Picture() { var p = await Art.Load(t.Cover, (int)w, null, h); if (me != turn || asleep) return; Look.Wear(img, name, p, !square); Motion.FadeIn(img, 180); far.Source = await Art.Load(t.Cover, 12); }
         }
         var or = Look.Caps("or", 30); or.HorizontalAlignment = HorizontalAlignment.Center; or.Opacity = 0.7; or.Margin = new(0, -52, 0, -6); Grid.SetColumnSpan(or, 2); pair.Children.Add(or);
         floor.Children.Add(Dusk(0xB0, 0x58, 0xE0)); await Task.CompletedTask;
@@ -114,7 +114,7 @@ public sealed partial class DuelView : GameView
         var again = Look.Button("Play again", "Lead", () => _ = Start());
         Close(cover, new TextBlock { Text = $"{t.Title} wins", FontFamily = Look.Poster, FontSize = 46, LineHeight = 48, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 900, Margin = new(0, 8, 0, -8) },
             new TextBlock { Text = $"It beat {(beaten.Count > 1 ? string.Join(", ", beaten.Take(beaten.Count - 1)) + " and " + beaten[^1] : beaten.FirstOrDefault())}.", FontSize = 15, Opacity = 0.84, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 640 }, Buttons(again, Look.Button("Open its page", "Act", () => MainWindow.Now.Page(t, cover)), love)); again.Focus(FocusState.Programmatic);
-        floor.Children.Clear(); var p = await Art.Load(t.Cover, (int)w); if (me != turn || asleep) return; Look.Wear(img, name, p, !square); if (enter) Motion.Pop(cover); Shade(await Art.Tint(await Art.File_(t.Cover)));
+        floor.Children.Clear(); var p = await Art.Load(t.Cover, (int)w, null, h); if (me != turn || asleep) return; Look.Wear(img, name, p, !square); if (enter) Motion.Pop(cover); Shade(await Art.Tint(await Art.File_(t.Cover)));
         var far = new Image { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.3, Source = await Art.Load(t.Cover, 14) }; Grid.SetColumnSpan(far, 2); if (me == turn && won == t) { floor.Children.Clear(); floor.Children.Add(far); floor.Children.Add(Dusk(0xB0, 0x40, 0x90)); Motion.FadeIn(far, 700); }
     }
     public override bool Key(VirtualKey k)
@@ -195,7 +195,7 @@ public sealed partial class QuizView : GameView
     /// The picture as it is worth just now: a handful of dots at five points, clear at one.
     async Task Clear(int me, bool whole = false)
     {
-        var n = whole ? 0 : new[] { 0, 0, 64, 30, 14, 7 }[worth]; var pic = await Art.Load(rounds[at].Picture, n == 0 ? (int)Math.Max(400, frame.Width) : n); if (me != turn || asleep || pic is null) return; under.Source = over.Source; over.Source = pic; Motion.FadeIn(over, whole ? 420 : 500);
+        var n = whole ? 0 : new[] { 0, 0, 64, 30, 14, 7 }[worth]; var pic = await Art.Load(rounds[at].Picture, n == 0 ? (int)Math.Max(400, frame.Width) : n, null, n == 0 ? frame.Height : 0); if (me != turn || asleep || pic is null) return; under.Source = over.Source; over.Source = pic; Motion.FadeIn(over, whole ? 420 : 500);
     }
 
     /* ---- the song, as far as you have asked for it */
@@ -244,7 +244,7 @@ public sealed partial class QuizView : GameView
         void Sign(Button b, string glyph) { if (b.Content is Grid g) { var s = new FontIcon { Glyph = glyph, FontSize = 16, VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(s, 2); g.Children.Add(s); } }
         for (var i = 0; i < all.Count; i++) if (i == r.Right) { all[i].Background = Prefs.Lamp; all[i].Foreground = new SolidColorBrush(Prefs.Dark); Sign(all[i], "\uE73E"); if (right) Motion.Pop(all[i]); } else { if (i == n) Sign(all[i], "\uE711"); else all[i].Opacity = 0.84; }
         says.Text = right ? $"{r.Tile.Title}. {(worth == 1 ? "1 point" : $"{worth} points")}" : $"It is {r.Tile.Title}"; Label(); go.Focus(FocusState.Programmatic);
-        if (song) { if (tape is { } t && !clock.IsEnabled) { t.Play(); clock.Start(); disc.UpdateLayout(); Motion.Spin(disc, true); } if (at + 1 < rounds.Count && soon is null) { soonOf = rounds[at + 1].Hear; soon = Tape(soonOf!); } Look.Show(box, true); sleeve.Source = await Art.Load(r.Tile.Cover, (int)box.Width); Motion.Pop(box); } else await Clear(me, true);
+        if (song) { if (tape is { } t && !clock.IsEnabled) { t.Play(); clock.Start(); disc.UpdateLayout(); Motion.Spin(disc, true); } if (at + 1 < rounds.Count && soon is null) { soonOf = rounds[at + 1].Hear; soon = Tape(soonOf!); } Look.Show(box, true); sleeve.Source = await Art.Load(r.Tile.Cover, (int)box.Width, null, box.Height); Motion.Pop(box); } else await Clear(me, true);
         if (me != turn) return; Shade(await Art.Tint(await Art.File_(song ? r.Tile.Cover : r.Picture)));
     }
     /// Something you did not know, and would like to.
@@ -274,5 +274,5 @@ public sealed partial class QuizView : GameView
     public override void Land() { if (open) (song ? play : more).Focus(FocusState.Programmatic); }
     public override void Sleep() { if (asleep) return; asleep = true; LetGo(true); under.Source = over.Source = sleeve.Source = null; }
     /// Back after a while: a question that was open is asked anew, and one that was answered shows its answer still.
-    public override void Wake() { if (!asleep) return; asleep = false; if (at < 0 || at >= rounds.Count) return; if (!Answered) { at--; _ = Next(); } else if (song) _ = Again(); else _ = Clear(turn, true); async Task Again() => sleeve.Source = await Art.Load(rounds[at].Tile.Cover, (int)box.Width); }
+    public override void Wake() { if (!asleep) return; asleep = false; if (at < 0 || at >= rounds.Count) return; if (!Answered) { at--; _ = Next(); } else if (song) _ = Again(); else _ = Clear(turn, true); async Task Again() => sleeve.Source = await Art.Load(rounds[at].Tile.Cover, (int)box.Width, null, box.Height); }
 }

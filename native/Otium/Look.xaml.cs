@@ -131,7 +131,7 @@ public sealed partial class Look : ResourceDictionary
         {
             if (pause > 0) await Task.Delay(pause);
             if (!ReferenceEquals(t.Holder, el) || pause > 0 && t.Picture is not null) return;
-            var here = Art.Here(t.Cover); var pic = await Art.Load(t.Cover, (int)t.CoverW, () => ReferenceEquals(t.Holder, el));
+            var here = Art.Here(t.Cover); var pic = await Art.Load(t.Cover, (int)t.CoverW, () => ReferenceEquals(t.Holder, el), t.H);
             if (!ReferenceEquals(t.Holder, el)) return;
             if (pic is not null) { t.Lay(pic); if (!here && Picture(el) is { } img) Otium.Motion.FadeIn(img); return; }
             t.Draw(); if (string.IsNullOrEmpty(t.Cover)) return;
@@ -140,7 +140,7 @@ public sealed partial class Look : ResourceDictionary
     /// A tile on the screen wears another cover from now on.
     public static async void Swap(Tile t)
     {
-        var el = t.Holder; var pic = await Art.Load(t.Cover, (int)t.CoverW, () => ReferenceEquals(t.Holder, el)); if (pic is null || !ReferenceEquals(t.Holder, el)) return; t.Lay(pic); if (Picture(el) is { } img) Otium.Motion.FadeIn(img);
+        var el = t.Holder; var pic = await Art.Load(t.Cover, (int)t.CoverW, () => ReferenceEquals(t.Holder, el), t.H); if (pic is null || !ReferenceEquals(t.Holder, el)) return; t.Lay(pic); if (Picture(el) is { } img) Otium.Motion.FadeIn(img);
     }
     public static void Gone(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs e)
     {

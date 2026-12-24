@@ -212,7 +212,7 @@ public sealed partial class SettingsView : UserControl, IScreen
         if (d.Waiting != "") { parts.Children.Add(Group(null, Line("Google is open in your browser", "Choose your account there and tick the box for Otium's own folder. The rest goes by itself.", Row(Look.Button("Open the page again", "Small", () => Look.Browse(d.Waiting)), Look.Button("Cancel", "Small", () => _ = Cloud.Do("cancel")))))); return; }
         if (!d.On)
         {
-            parts.Children.Add(Group(null, Line("The same library on every PC", "Sign in with Google here and on your other PCs. What you rate, plan, note and change on one is then on all of them.", Look.Button("Sign in with Google", "Act", () => _ = Cloud.SignIn()))));
+            parts.Children.Add(Group(null, Line("The same library on every PC", "Sign in with Google here and on your other PCs. What you rate, plan, note and change on one is then on all of them. If you have no name or picture in Otium yet, it takes those of your Google account.", Look.Button("Sign in with Google", "Act", () => _ = Cloud.SignIn()))));
             parts.Children.Add(Group("Where it is kept", Line("In your own Google Drive", "In a hidden folder that only Otium can open. Otium cannot see your other files, and no server of Otium has a copy.", null), Line("What stays on this PC", "Your sign-ins to other sites, your keys, and the files you handed over.", null))); return;
         }
         var state = d.Busy ? "Bringing everything together" : d.Problem != "" ? d.Problem : d.When != "" ? $"Everything is in sync, checked {d.When}" : "Signed in"; var again = d.Problem.Contains("Sign in");

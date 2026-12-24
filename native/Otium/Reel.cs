@@ -74,7 +74,7 @@ public sealed partial class Reel : UserControl
         await Task.WhenAll(order.Select(async i =>
         {
             var c = mine[i]; if (c.Img.Source is not null) return; var path = await Art.File_(c.T.Cover, () => me == turn, i == first); if (path is null || me != turn) return;
-            var pic = new BitmapImage { DecodePixelType = DecodePixelType.Logical, DecodePixelWidth = (int)(Wide * 1.12), UriSource = new Uri(path) }; if (Running && i < Here - Side) return; c.Wear(pic); if (!Running) Motion.FadeIn(c.Img, 200);
+            var pic = Art.Fill(path, Wide * 1.12, High * 1.12); if (Running && i < Here - Side) return; c.Wear(pic); if (!Running) Motion.FadeIn(c.Img, 200);
         }));
     }
 
@@ -99,5 +99,5 @@ public sealed partial class Reel : UserControl
         AutomationProperties.SetName(middle, Now?.Title ?? "");
     }
     public void Sleep() { turn++; Running = false; at.StopAnimation("X"); at.InsertScalar("X", (float)(Here * Step)); foreach (var c in all) c.Img.Source = null; }
-    public void Wake() { Rest(turn); _ = Again(); async Task Again() { var me = turn; foreach (var i in Enumerable.Range(0, all.Count).Where(i => Math.Abs(i - Here) <= Side)) { var c = all[i]; var pic = await Art.Load(c.T.Cover, (int)(Wide * 1.12), () => me == turn); if (me != turn) return; if (c.Img.Source is null) c.Wear(pic); } } }
+    public void Wake() { Rest(turn); _ = Again(); async Task Again() { var me = turn; foreach (var i in Enumerable.Range(0, all.Count).Where(i => Math.Abs(i - Here) <= Side)) { var c = all[i]; var pic = await Art.Load(c.T.Cover, (int)(Wide * 1.12), () => me == turn, High * 1.12); if (me != turn) return; if (c.Img.Source is null) c.Wear(pic); } } }
 }

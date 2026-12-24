@@ -100,7 +100,7 @@ public sealed partial class FunView : UserControl, IScreen
     async Task Backdrop(Tile? of, int me)
     {
         var t = of ?? reel.Now; if (t is null) return; var small = await Art.File_(reel.Now?.Cover ?? t.Cover, () => me == turn); if (me != turn) return; Paint(await Art.Tint(small));
-        var pic = of is null ? await Art.Load(t.Cover, 16, () => me == turn) : await Art.Load(of.Back ?? of.Wide, 1100, () => me == turn) ?? await Art.Load(t.Cover, 16, () => me == turn); if (me != turn || asleep) return; scene.ImageSource = pic; scene.Opacity = of is null ? 0.7 : 0.95; Motion.FadeIn(back, 700);
+        var pic = of is null ? await Art.Load(t.Cover, 16, () => me == turn) : await Art.Load(of.Back ?? of.Wide, 1100, () => me == turn, Math.Clamp(ActualHeight, 0, 720)) ?? await Art.Load(t.Cover, 16, () => me == turn); if (me != turn || asleep) return; scene.ImageSource = pic; scene.Opacity = of is null ? 0.7 : 0.95; Motion.FadeIn(back, 700);
     }
 
     /* ---- what can be done with it */
@@ -139,12 +139,12 @@ public sealed partial class FunView : UserControl, IScreen
             // The words get what the pictures leave. On a small card the pictures step back behind them.
             b.SizeChanged += (_, e) => { var free = e.NewSize.Width - takes - 34; art.Opacity = takes > 0 && free < 150 ? 0.28 : 1; words.MaxWidth = (free < 150 ? e.NewSize.Width - 44 : free) + 44; }; AutomationProperties.SetName(b, head); b.Click += (_, _) => open(); Look.Press(b); Grid.SetColumn(b, n++); cards.Children.Add(b);
         }
-        static async void Paint(Image i, string? url, int width) { i.Source = await Art.Load(url, width); Motion.FadeIn(i); }
+        static async void Paint(Image i, string? url, int width, double tall = 0) { i.Source = await Art.Load(url, width, null, tall); Motion.FadeIn(i); }
         if (d.Duel.Count > 0) Card("This or that", "Sixteen titles, one winner", 0, 206, () => MainWindow.Now.Play(() => new DuelView(d.Duel)), g =>
         {
             for (var i = 0; i < d.Two.Count; i++)
             {
-                var img = new Image { Stretch = Stretch.UniformToFill }; Paint(img, d.Two[i], 130);
+                var img = new Image { Stretch = Stretch.UniformToFill }; Paint(img, d.Two[i], 130, 170);
                 g.Children.Add(new Grid { Width = 104, Height = 156, CornerRadius = new(8), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, i == 0 ? 0 : 22, i == 0 ? 92 : 18, 0), RenderTransformOrigin = new(0.5, 0.5), RenderTransform = new RotateTransform { Angle = i == 0 ? -7 : 6 }, Children = { img } });
             }
         });

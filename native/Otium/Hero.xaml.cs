@@ -111,7 +111,7 @@ public sealed partial class Hero : UserControl
     void Lay(string? path, bool wash)
     {
         var (next, last) = backIsA ? (BackB, BackA) : (BackA, BackB); backIsA = !backIsA; var mine = ++layer;
-        next.Source = path is null ? null : new BitmapImage { DecodePixelType = wash ? DecodePixelType.Physical : DecodePixelType.Logical, DecodePixelWidth = wash ? 24 : (int)Math.Clamp(ActualWidth, 640, 1280), UriSource = new Uri(path) };
+        next.Source = path is null ? null : wash ? new BitmapImage { DecodePixelType = DecodePixelType.Physical, DecodePixelWidth = 24, UriSource = new Uri(path) } : Art.Fill(path, Math.Clamp(ActualWidth, 640, 1280), Math.Clamp(ActualHeight, 360, 720));
         Fade(next, wash ? 0.55 : 1); if (!wash) Motion.Settle(Pics); Fade(last, 0, () => { if (mine == layer) last.Source = null; });
     }
 
