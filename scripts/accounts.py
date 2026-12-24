@@ -32,8 +32,8 @@ LOCK = threading.RLock()
 # Ids of this app on the two sites that need one for signing in. They are public by design, like Simkl's. Empty: signing in is not offered.
 APP_IDS = {"anilist": "61254", "mal": ""}
 STORE_IDS = {"anilist": "", "mal": ""}         # the Store's copy listens on a port of its own, which a site may want registered separately
-# MyAnimeList gives an app a secret that must not be inside a program people install. A small service of ours keeps it (see service/). Empty: not online yet.
-DOOR = os.environ.get("OTIUM_DOOR") or ""
+# MyAnimeList gives an app a secret that must not be inside a program people install. A small service of ours keeps it (see service/). Empty: signing in is not offered, only the files.
+DOOR = os.environ.get("OTIUM_DOOR", "https://otium-library.vercel.app").rstrip("/")
 WAIT = 900                                     # how long a sign-in or a download is waited for, in seconds
 
 FIRST = [("simkl", "Films, TV and anime"), ("anilist", "Anime and manga"), ("mal", "Anime and manga"), ("imdb", "Films and TV"), ("letterboxd", "Films"), ("steam", "Games"), ("epic", "Games"), ("spotify", "Music"), ("duolingo", "Languages"), ("tmdb", "Extra")]

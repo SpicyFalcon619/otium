@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from core import DATA, LIBRARY, build_library, clean_title, load_json, norm_title, save_json
 
-FORM = 5                    # goes up when the search gets better, so that everything is looked for again
+FORM = 6                    # goes up when the search gets better, so that everything is looked for again
 AGAIN = 30 * 86400          # what was not found is looked for again after a month: new games get their cover late
 KINDS = ("game", "movie", "tv", "anime")
 SMALL = r"(?:the|a|standard|premium|definitive|deluxe|complete|enhanced|ultimate|gold|goty|game of the year|legendary|anniversary|epic|classic|digital|special|founder'?s|collector'?s|director'?s|final|free|open|starter|welcome|desktop|year \d+|\d+ year|season \w+)"
@@ -191,8 +191,9 @@ def _gog(name, http):
     return (_gog_find(name, http) or {}).get("coverVertical")
 
 
-def _shops(it, tries, http, seen, owned):
-    """What the shops have for a game: {"best": its own cover, "base": the cover of the game it belongs to, "near", "wide"}."""
+def _shops(it, tries, http, seen, owned, patience=12):
+    """What the shops and IGDB have for a game: {"best": its own cover, "base": the cover of the game it belongs to, "near", "wide"}. "away": IGDB could not be asked."""
+    import igdb
     out = {}
     for n, t in enumerate(tries):
         try:
@@ -209,9 +210,15 @@ def _shops(it, tries, http, seen, owned):
         for k in ("near", "wide") if fits else ():
             out[k] = out.get(k) or got.get(k)
         out["near"] = out.get("near") or got.get("sub")
+        if tall and n == 0:
+            return {**out, "best": tall}
         if tall:
-            return {**out, "best" if n == 0 else "base": tall}
-    return out
+            out["base"] = tall
+            break
+    c, own, came = igdb.named(it, tries[:1] if out.get("base") else tries, lambda n, t: sure(it, n, t, owned), patience)
+    if c and c["poster"]:
+        out["best" if own else "base"] = c["poster"]
+    return out if came else {**out, "away": True}
 
 
 def _game(it, tries, shop, pages, http):
@@ -280,7 +287,7 @@ def one(it):
     if got := cover(it["id"]):
         return got
     tries = names(it["title"])
-    shop = _shops(it, tries, C.http, {}, set())
+    shop = _shops(it, tries, C.http, {}, set(), patience=5)
     url = shop.get("best")
     if not url and time.time() >= SHUT["until"] and sum(time.time() - t < 60 for t in ASKED) < A_MINUTE:
         try:
@@ -353,7 +360,9 @@ def steps(say, seen=None):
                 url = _game(it, tries[it["id"]], shop, pages, C.http) if it["medium"] == "game" else _screen(it, pages, C.http)
             except (RuntimeError, ValueError):      # Wikipedia is out of reach: use what there is, and ask again next time
                 url, form = shop.get("base") or shop.get("near") or shop.get("wide") or _logo(it, pages), 0
-        cache[it["id"]] = {"poster": url, "tried": form, "at": now}
+        was = cache.get(it["id"]) or {}
+        url = url or (was.get("poster") if (was.get("tried") or 0) >= 5 else None)          # the search before this one was right too: a cover it had is not lost
+        cache[it["id"]] = {"poster": url, "tried": form, "at": now - AGAIN + 86400 if shop.get("away") else now}        # IGDB did not answer: tomorrow, not in a month
         found += bool(url)
     _keep({i["id"]: cache[i["id"]] for i in known + todo})
     say(f"  covers: found {found}, {sum(not cache[i['id']]['poster'] for i in todo)} still without")

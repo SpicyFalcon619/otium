@@ -63,7 +63,7 @@ Press your picture (top right), then **Accounts**. Otium never asks for the pass
 |---|---|---|
 | Simkl | Press *Connect*. simkl.com opens with the code filled in, and you accept | Films, series and anime, with ratings and episodes |
 | AniList | Sign in there and accept, or type your name if the list is public | Anime and manga |
-| MyAnimeList | Press *Get my lists* and export them there. Otium takes the files from your Downloads folder by itself | Anime and manga |
+| MyAnimeList | Press *Connect* and accept there | Anime and manga |
 | IMDb | Press *Get my lists* and export them there. Otium takes the files by itself | Ratings and watchlist |
 | Letterboxd | Press *Get my lists* and export your data there. Otium takes the ZIP by itself | Films, ratings, dates, likes, watchlist |
 | Steam | Nothing to do: it is read from Steam on this PC | Games, hours, wishlist |
@@ -79,8 +79,7 @@ Everything you add, rate or finish is saved in Otium at once. Where it goes from
 | Site | What happens |
 |---|---|
 | Simkl | Sent by itself, once you have switched that on |
-| AniList | Sent by itself, once you have signed in to it from Otium and switched that on |
-| MyAnimeList | Nothing is sent. Your lists come in with the files it lets you download |
+| AniList, MyAnimeList | Sent by itself, once you have signed in to it from Otium and switched that on |
 | Letterboxd | It takes no changes from other apps, but it takes a file. *Update my sites* makes one with everything new and opens the right page |
 | IMDb | It takes neither. *Update my sites* goes through what is missing, one page and one click for each title |
 | Steam, Epic Games | They accept no such changes from other apps. One button opens the exact page |
@@ -112,7 +111,7 @@ A game controller works everywhere as well.
 ## Good to know
 
 - Spotify's Liked Songs and play counts are private and cannot be read.
-- IMDb, Letterboxd and MyAnimeList change only when you bring in a newer file.
+- IMDb and Letterboxd change only when you bring in a newer file.
 - Some networks filter YouTube. A trailer that is refused there says so and offers the next one.
 - Something wrong? `%APPDATA%\Otium\app.log` says what happened. Please leave out anything private when you share it.
 
@@ -138,7 +137,7 @@ Building needs Windows, Python 3.10 or newer, the .NET 10 SDK and the C++ build 
 | `scripts/shelves.py`, `pages.py`, `world.py` | What the screens show, and the suggestions |
 | `scripts/fun.py`, `tunes.py`, `covers.py`, `prefs.py` | The Lounge, what artists play, covers of your choice, and your settings |
 | `scripts/updates.py`, `native/Setup`, `native/pack.py` | Updates, the installer, and the script that builds it |
-| `service/`, `scripts/igdb.py` | Games from IGDB, and the small web service that keeps the key for it out of the app. Signing in to MyAnimeList through it is built but not online yet |
+| `service/`, `scripts/igdb.py` | Games from IGDB, and the small web service that keeps the keys of IGDB and MyAnimeList out of the app |
 | `app/` | The browser version from before 3.0. It still runs on the same engine |
 
 `EH_HOME` moves the data folder, `EH_PORT` the port, and `EH_NO_AUTOSYNC=1` keeps a test copy quiet.

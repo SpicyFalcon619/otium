@@ -74,16 +74,18 @@ public sealed partial class AccountRow : UserControl
         if (a.State != "ok") { if (a.Steps.Count == 1 && a.Steps[0].Url == "") more.Children.Add(Soft(a.Steps[0].Text)); else Steps(); }
         if (a.Mode == "code" && a.State != "ok") more.Children.Add(Line(Look.Button($"Connect {a.Name}", "Act", Begin)));
         if (a.Mode == "signin" && a.State != "ok") more.Children.Add(Line(Look.Button($"Connect {a.Name}", "Act", Begin), Soft(a.File ? "or use a file:" : "or, without signing in, type your name:")));
+        if (a.SignIn && a.State == "ok") more.Children.Add(Line(Look.Button($"Sign in to {a.Name}", "Act", Begin), Soft("so your list stays up to date by itself, private ones come too, and what you add here can go there")));
+        var inside = a.Mode == "signin" && a.CanSend;       // signed in: a name or a file would change nothing any more
         if (a.Found != "" && a.State != "ok") more.Children.Add(Line(Look.Button($"Connect {a.Name}", "Act", () => Go("connect", a.Found)), Soft("or paste the link to another profile:")));
         if (a.Options.Count > 1) { var pick = new List<UIElement> { Soft("Account on this PC:") }; foreach (var o in a.Options) { var b = new RadioButton { Content = o.Label, IsChecked = o.On, Style = Look.Of("Pill"), GroupName = "steam" }; b.Click += (_, _) => { if (!o.On) Go("connect", o.Value); }; pick.Add(b); } more.Children.Add(Line([.. pick])); }
-        if (a.Ask != "" && !(a.Mode == "auto" && a.State != "ok" && a.Options.Count == 0))
+        if (a.Ask != "" && !inside && !(a.Mode == "auto" && a.State != "ok" && a.Options.Count == 0))
         {
             var secret = new PasswordBox { PlaceholderText = a.Ask, Width = 340, Height = 42, FontSize = 15, Padding = new(16, 9, 12, 8), CornerRadius = new(21) }; var plain = new TextBox { Text = a.Value, PlaceholderText = a.Ask, Width = 340, Style = Look.Of("Field") };
             void Send() => Go("connect", a.Secret ? secret.Password : plain.Text);
             (a.Secret ? (UIElement)secret : plain).KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) Send(); };
             more.Children.Add(Line(a.Secret ? secret : plain, Look.Button(a.State == "ok" ? "Save" : a.Mode == "auto" || a.Key == "tmdb" ? "Save the key" : "Connect", "Act", Send)));
         }
-        if (a.File) more.Children.Add(Line(Look.Button("Choose a file myself", a.Fetch != "" ? "Small" : "Act", Choose), Soft("or drop it here")));
+        if (a.File && !inside) more.Children.Add(Line(Look.Button("Choose a file myself", a.Fetch != "" || a.Mode == "signin" ? "Small" : "Act", Choose), Soft("or drop it here")));
         if (a.State is "ok" or "bad")
         {
             if (a.CanSend)
@@ -92,7 +94,6 @@ public sealed partial class AccountRow : UserControl
                 on.Toggled += async (_, _) => { if (on.IsOn == a.Sends) return; if (on.IsOn && !await MainWindow.Now.Sure($"Send your changes to {a.Name}?", $"Titles you add, rate or finish here are also changed on your {a.Name} account. Nothing is ever deleted there. You can switch this off at any time.", "Turn on")) { on.IsOn = false; return; } a.Sends = on.IsOn; await owner.Post("sending", new Ask { Service = a.Key, On = on.IsOn }); };
                 more.Children.Add(on);
             }
-            else if (a.SignIn) more.Children.Add(Line(Look.Button($"Sign in to {a.Name}", "Act", Begin), Soft("so private lists come too, and what you add here can go there")));
             else if (a.Key is "imdb" or "letterboxd") more.Children.Add(Line(Soft(a.Key == "imdb" ? "IMDb takes no changes from other apps. Otium lines up what is missing there and opens each page for you." : "Letterboxd takes no changes from other apps, but it takes a file. Otium makes one with everything that is new."), Look.Button("Update my sites", "Small", MainWindow.Now.Sites)));
             else if (a.Key is "steam" or "epic") more.Children.Add(Soft($"{a.Name} takes no changes from other apps. When you add something here, its page gets a button that opens the right place on {a.Name}, so it is one click for you."));
             if (a.Waiting > 0 && a.Key is "mal" or "anilist") more.Children.Add(Line(Soft($"{a.Waiting:N0} titles are on your other sites but not here."), Look.Button("Show the import file", "Small", async () => await owner.Post("open-folder", new Ask())), Look.Button("Import page", "Small", () => Look.Browse(a.Key == "mal" ? "https://myanimelist.net/import.php" : "https://anilist.co/settings/import"))));

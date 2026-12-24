@@ -9,6 +9,7 @@ from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
 os.environ["OTIUM_GAMES"] = ""              # and never ask the real service
+os.environ["OTIUM_DOOR"] = ""
 os.environ.setdefault("EH_HOME", tempfile.mkdtemp(prefix="eh-test-"))          # never touch a real library
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
@@ -61,6 +62,14 @@ class Fill(unittest.TestCase):
         self.assertEqual({t: (f["year"], f["genres"], f.get("creator")) for t, f in got.items()}, {
             "Grand Theft Auto VI": (2026, ["Action", "Adventure"], "Rockstar Games"), "Rocket League": (2015, ["Racing", "Sports"], "Psyonix"),
             "Dispatch": (2025, ["Story Rich", "Adventure"], "AdHoc Studio"), "Borat": (2006, ["Comedy"], None)})
+
+    def test_looking_for_a_picture_does_not_lose_what_was_known(self):
+        it = {**core.make_item("epic", medium="game", title="Quiet Game", year=2017), "id": "q", "genres": ["Racing"]}
+        core.save_json(self.dir / "library.json", {"items": [it]})
+        core.save_json(facts.FILE, {"q": {"year": 2017, "genres": ["Racing"], "creator": "Quay", "tried": 1, "at": 0}})
+        facts.fill(lambda s: None)
+        got = core.load_json(facts.FILE, {})["q"]
+        self.assertEqual((got["year"], got["genres"], got["creator"], got["tried"]), (2017, ["Racing"], "Quay", facts.FORM))
 
     def test_another_edition_does_not_date_the_game(self):
         self.shop = [steam("Control Ultimate Edition", year=2020)]

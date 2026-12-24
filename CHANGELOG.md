@@ -3,8 +3,11 @@
 ## 3.5.0-beta.1
 - Games come from IGDB, the catalogue made for games. Console games and old ones have a proper page now, with descriptions, screenshots, artwork, trailers, scores of critics and players, the whole series and games like it. Wikipedia only helps out where IGDB has nothing.
 - How long a game takes, for the story and for everything, on the page of games from Steam too.
+- Games in your library that came without a cover, a year, a kind or a picture behind their page get them from IGDB, right after the shops. It is asked by the game's exact name or its number on Steam, so nothing is guessed.
+- A game that had a year and a kind but no picture behind its page could lose both when Otium looked for the picture. What is known about a title now stays, and a new search only adds to it or corrects it.
 - The search finds console games by themselves, also when a game on Steam has the same name.
-- For this Otium asks a small service of its own, which keeps the key IGDB wants. It is sent what you search for and which game you open, never who you are. The privacy policy says it in full.
+- For this Otium asks a small service of its own, which keeps the key IGDB wants. It is sent what you search for, which game you open and which of your games lack a cover or facts, never who you are. The privacy policy says it in full.
+- MyAnimeList connects with one click: press Connect, accept on their page, and your anime and manga are there. No files to download any more, and private lists work too. Sending your changes there is a separate switch, off until you want it.
 
 ## 3.4.0
 - The light theme is light everywhere. The bar at the top turned dark over every picture; now it is light glass, and the pictures, the Lounge and the games follow the theme too.

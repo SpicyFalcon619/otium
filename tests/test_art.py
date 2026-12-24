@@ -9,6 +9,7 @@ from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
 os.environ["OTIUM_GAMES"] = ""              # and never ask the real service
+os.environ["OTIUM_DOOR"] = ""
 os.environ.setdefault("EH_HOME", tempfile.mkdtemp(prefix="eh-test-"))          # never touch a real library
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
@@ -84,6 +85,10 @@ class Fill(unittest.TestCase):
     def test_a_wrong_picture_found_by_the_old_search_is_replaced(self):
         old = {"Grand Theft Auto VI": {"poster": "https://upload.wikimedia.org/Noun-artificial-intelligence.svg.png", "tried": 4}}
         self.assertEqual(self.run_on(("Grand Theft Auto VI", "game", None), cache=old)["Grand Theft Auto VI"], "Grand_Theft_Auto_VI.png")
+
+    def test_a_cover_is_not_lost_when_nobody_has_it_any_more(self):
+        old = {"Nowhere At All": {"poster": "https://x/right.jpg", "tried": 5}}
+        self.assertEqual(self.run_on(("Nowhere At All", "game", None), cache=old)["Nowhere At All"], "right.jpg")
 
     def test_a_name_in_capitals_is_looked_up_the_way_an_article_writes_it(self):
         self.assertEqual([art.calm(t) for t in ("DEATH STRANDING", "METAL GEAR SOLID V: GROUND ZEROES", "Grand Theft Auto VIII", "NBA 2K21")],

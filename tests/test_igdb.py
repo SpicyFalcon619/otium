@@ -2,6 +2,7 @@
 import json
 import shutil
 import subprocess
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -39,6 +40,7 @@ class Games(Clean):
 
     def setUp(self):
         super().setUp()
+        I.KNOWN.clear()
         for p in (mock.patch.object(I, "AT", self.at), mock.patch("urllib.request.urlopen", near)):
             p.start()
             self.addCleanup(p.stop)
@@ -142,6 +144,47 @@ class Games(Clean):
             catalog.ASKED.clear()
         self.assertEqual([c["key"] for c in got["items"] if c["medium"] == "game"], ["steam-777", "igdb-1"], "the old one is another game, the new one is on Steam")
         self.assertGreater(pages.fame(I.card({"id": 5, "name": "H", "hypes": 700})), pages.fame(I.card({"id": 6, "name": "H", "votes": 30})))
+
+    def test_a_library_game_without_a_cover_or_a_year_gets_them_from_there(self):
+        import art
+        import facts
+        import core
+        items = [{**core.make_item("epic", medium="game", title=t, year=y, ids=ids), "id": t} for t, y, ids in (("NIGHT HARBOR", 2023, {}), ("Harbor Lights: Gold Edition", None, {}), ("Sold Somewhere", None, {"steam": "777"}), ("Nowhere At All", None, {}), ("Harbor Lights Bonus Pack", None, {}))]
+        shut = lambda url, **k: json.dumps({"products": []}) if "gog" in url else json.loads("x") if "wikipedia" in url else REAL(url, timeout=20).read().decode()     # noqa: E731
+        def web(url, **k):
+            if url.startswith(self.at):
+                try:
+                    return shut(url)
+                except urllib.error.HTTPError as e:
+                    e.close()
+                    raise RuntimeError(f"HTTP {e.code} from here") from None
+            if "gog" in url:
+                return shut(url)
+            raise RuntimeError("HTTP 429 from there")
+        core.save_json(art.LIBRARY, {"items": items})
+        with mock.patch("connectors.http", web), mock.patch.object(catalog, "steam_find", lambda *a: []), mock.patch.object(W, "steam_items", lambda ids: []), mock.patch.object(art, "build_library"), mock.patch.object(facts, "build_library"), \
+                mock.patch.object(facts, "_scenes", lambda games: {}), mock.patch.object(art, "shown", lambda: []), mock.patch.object(art.time, "sleep"):
+            facts.fill(lambda s: None)
+            art.fill(lambda s: None)
+            got, covers = core.load_json(facts.FILE, {}), core.load_json(art.DATA / "cache" / "art.json", {})
+            self.assertEqual([(got[t].get("year"), got[t].get("creator"), covers[t]["poster"] and covers[t]["poster"].split("/")[-1]) for t in got],
+                             [(2023, "Quay", "co2.jpg"), (2026, None, "co5.jpg"), (2023, "Quay", "co2.jpg"), (None, None, None), (None, None, None)])
+            self.assertEqual(got["Harbor Lights Bonus Pack"].get("what"), "Add-on", "a pack is not the game")
+            self.assertNotIn("score", got["NIGHT HARBOR"], "what players say there is not what Steam says")
+            I.KNOWN.clear()
+            facts.FILE.unlink()
+            (art.DATA / "cache" / "art.json").unlink()
+            with mock.patch.object(I, "AT", "http://127.0.0.1:9"):
+                facts.fill(lambda s: None)
+                art.fill(lambda s: None)
+            later = time.time() + 2 * 86400
+            for name, cache, mod in (("facts", facts.FILE, facts), ("covers", art.DATA / "cache" / "art.json", art)):
+                self.assertEqual(len(mod.waiting(items, core.load_json(cache, {}), later)), len(items), f"{name}: it was away, so it is asked again soon")
+
+    def test_themes_leave_out_what_stands_above_them_as_a_kind(self):
+        card = {"key": "igdb-1", "medium": "game", "title": "Night Harbor", "year": 2023, "genres": ["Action", "Horror", "Sci-Fi"], "ids": {"igdb": "1"}}
+        with mock.patch.object(pages, "_find", lambda k: dict(card)), mock.patch.object(L, "title", lambda *a: {"card": dict(card), "themes": ["Action", "Horror", "Science fiction", "Open world"]}):
+            self.assertEqual(pages.title({"key": "igdb-1", "full": "1"})["themes"], "Open world")
 
     def test_a_steam_game_learns_how_long_it_takes(self):
         card = {"key": "steam-777", "medium": "game", "title": "Night Harbor", "year": 2023, "poster": "https://x/library_600x900.jpg", "ids": {"steam": "777"}, "labels": [], "genres": [], "overview": "", "creator": "Quay", "date": "2023-05-06"}

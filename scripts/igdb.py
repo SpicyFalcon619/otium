@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import os
 import re
+import threading
+import time
 import urllib.parse
 from datetime import datetime, timezone
 
@@ -50,6 +52,32 @@ def find(patience=20, **q):
         return _ask("one", patience, **{k: v for k, v in q.items() if v})
     except (RuntimeError, ValueError):
         return None
+
+
+KNOWN: dict = {}             # what was asked in the last hour: covers and facts are about the same titles
+TURN = threading.Semaphore(3)       # every copy of Otium shares the four questions a second IGDB allows
+
+
+def named(it, tries, fine=lambda n, name: True, patience=12):
+    """The game a title of the library is: (its card, found as itself and not as the game it is an edition of, an answer came)."""
+    if not AT:
+        return None, False, True
+    app = str((it.get("ids") or {}).get("steam") or (it.get("extra") or {}).get("steam_app") or "")
+    asks = [({"id": it["ids"]["igdb"]}, True)] if (it.get("ids") or {}).get("igdb") else [({"steam": app}, True)] if app.isdigit() else []
+    asks += [({"name": t, **({"year": it["year"]} if n == 0 and it.get("year") else {})}, n == 0) for n, t in enumerate(tries) if len(t) <= 120 and fine(n, t)]
+    for q, own in asks:
+        key = tuple(q.items())
+        if key not in KNOWN or time.time() - KNOWN[key][0] > 3600:
+            try:
+                with TURN:
+                    KNOWN[key] = (time.time(), page(_ask("one", patience, **q))["card"])
+            except (RuntimeError, ValueError) as e:
+                if not str(e).startswith(("HTTP 404", "HTTP 400")):
+                    return None, False, False
+                KNOWN[key] = (time.time(), None)
+        if KNOWN[key][1]:
+            return KNOWN[key][1], own, True
+    return None, False, True
 
 
 def _firms(names, n):
