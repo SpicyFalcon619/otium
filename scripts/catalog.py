@@ -18,6 +18,62 @@ import world as W
 from core import DATA, load_json, save_json
 
 CHARTS = DATA / "cache" / "charts"
+# Languages to browse films and series by: TMDB's letters, the name, and the numbers on Wikidata, which needs no key.
+TONGUES = {"bn": ("Bengali", "Q9610"), "hi": ("Hindi", "Q1568"), "ta": ("Tamil", "Q5885"), "te": ("Telugu", "Q8097"), "ml": ("Malayalam", "Q36236"), "kn": ("Kannada", "Q33673"), "mr": ("Marathi", "Q1571"), "pa": ("Punjabi", "Q58635"),
+           "ur": ("Urdu", "Q1617"), "ne": ("Nepali", "Q33823"), "si": ("Sinhala", "Q13267"), "ko": ("Korean", "Q9176"), "ja": ("Japanese", "Q5287"), "zh": ("Mandarin", "Q9192 Q7850"), "cn": ("Cantonese", "Q9186"), "th": ("Thai", "Q9217"),
+           "id": ("Indonesian", "Q9240"), "vi": ("Vietnamese", "Q9199"), "tl": ("Tagalog", "Q34057"), "es": ("Spanish", "Q1321"), "pt": ("Portuguese", "Q5146"), "fr": ("French", "Q150"), "de": ("German", "Q188"), "it": ("Italian", "Q652"),
+           "nl": ("Dutch", "Q7411"), "sv": ("Swedish", "Q9027"), "da": ("Danish", "Q9035"), "no": ("Norwegian", "Q9043"), "pl": ("Polish", "Q809"), "ru": ("Russian", "Q7737"), "el": ("Greek", "Q9129"), "tr": ("Turkish", "Q256"),
+           "ar": ("Arabic", "Q13955"), "fa": ("Persian", "Q9168"), "he": ("Hebrew", "Q9288")}
+FEW = ("bn", "ne", "si", "mr", "pa", "ur", "kn")             # hardly anybody votes on these at TMDB
+SPOKEN = {"BD": ("bn", "hi"), "IN": ("hi", "ta", "te", "ml", "bn"), "PK": ("ur", "pa", "hi"), "NP": ("ne", "hi"), "LK": ("si", "ta"), "KR": ("ko",), "JP": ("ja",), "CN": ("zh", "cn"), "TW": ("zh",), "HK": ("cn", "zh"), "TH": ("th",), "ID": ("id",),
+          "VN": ("vi",), "PH": ("tl",), "ES": ("es",), "MX": ("es",), "AR": ("es",), "CO": ("es",), "CL": ("es",), "PE": ("es",), "BR": ("pt",), "PT": ("pt",), "FR": ("fr",), "BE": ("fr", "nl"), "DE": ("de",), "AT": ("de",), "CH": ("de", "fr"), "IT": ("it",),
+          "NL": ("nl",), "SE": ("sv",), "DK": ("da",), "NO": ("no",), "PL": ("pl",), "RU": ("ru",), "GR": ("el",), "TR": ("tr",), "EG": ("ar",), "SA": ("ar",), "AE": ("ar",), "MA": ("ar", "fr"), "IR": ("fa",), "IL": ("he",)}
+CLOCKS = {"Bangladesh": "BD", "India": "IN", "Pakistan": "PK", "Nepal": "NP", "Sri Lanka": "LK", "Korea": "KR", "Tokyo": "JP", "China": "CN", "Taipei": "TW", "Turkey": "TR", "Iran": "IR", "Israel": "IL", "Egypt": "EG", "Arab": "SA", "Russian": "RU", "Morocco": "MA"}
+
+
+def spoken():
+    """The languages of where you are. Many leave Windows on "United States"; the clock is always set right."""
+    import lookup
+    zone = next((c for name, c in CLOCKS.items() if time.tzname[0].startswith(name)), None)
+    return list(dict.fromkeys(l for c in (zone, lookup.home_region()[0]) for l in SPOKEN.get(c, ())))
+
+
+def tongues():
+    """[(letters, name)], those of where you are first, the others from A to Z."""
+    home = spoken()
+    return [(l, TONGUES[l][0]) for l in home] + sorted(((l, n) for l, (n, _) in TONGUES.items() if l not in home), key=lambda x: x[1])
+
+
+SPARQL = """SELECT ?f ?l ?t (MIN(?d) AS ?day) (SAMPLE(?i) AS ?imdb) (SAMPLE(?m) AS ?tmdb) WHERE { VALUES ?lang { %s } VALUES ?what { %s } ?f wdt:P364 ?lang; wdt:P31 ?what; wikibase:sitelinks ?l. FILTER(?l > %d) MINUS { ?f wdt:P364 wd:Q1860 }
+ ?a schema:about ?f; schema:isPartOf <https://en.wikipedia.org/>; schema:name ?t. OPTIONAL { ?f wdt:%s ?d } OPTIONAL { ?f wdt:P345 ?i } OPTIONAL { ?f wdt:%s ?m } } GROUP BY ?f ?l ?t ORDER BY DESC(?l) LIMIT 150"""
+
+
+def spoken_in(lang, kind):
+    """The best known films or series in one language, for somebody without a TMDB key: Wikidata knows them, Wikipedia has their posters."""
+    def make():
+        what, day, tm, least = ("wd:Q11424", "P577", "P4947", 3) if kind == "movie" else ("wd:Q5398426 wd:Q1259759", "P580", "P4983", 1)
+        q = SPARQL % (" ".join("wd:" + x for x in TONGUES[lang][1].split()), what, least, day, tm)
+        rows = W._get("https://query.wikidata.org/sparql?" + _q(query=q, format="json"), timeout=40, retries=1)["results"]["bindings"]
+        rows, out = [{k: v["value"] for k, v in r.items()} for r in rows], []
+        by = {r["t"]: r for r in reversed(rows)}
+        names = list(dict.fromkeys(r["t"] for r in rows))
+
+        pages = {}
+        for n in range(0, len(names), 50):          # without their first lines fifty fit into one question: Wikipedia turns away whoever asks too often
+            d = W._get(WIKI + _q(action="query", format="json", prop="description|pageimages|pageprops", ppprop="wikibase_item", piprop="thumbnail", pithumbsize=500, pilicense="any", pilimit=50, titles="|".join(names[n:n + 50])), timeout=20, retries=2)
+            pages.update({p["title"]: p for p in ((d.get("query") or {}).get("pages") or {}).values() if p.get("pageid")})
+        for t in names:
+            c = pages.get(t) and wiki_card(pages[t], kind)
+            if c and c["poster"]:
+                r = by[t]
+                out.append({**c, "lang": lang, "year": int(r["day"][:4]) if r.get("day", "")[:4].isdigit() else c["year"], "date": r["day"][:10] if r.get("day") else None, "votes": int(r["l"]) * 40,
+                            "ids": {**c["ids"], **{k: r[k] for k in ("imdb", "tmdb") if r.get(k)}}})
+        if not out:
+            raise RuntimeError("no answer")
+        return out
+    return _kept(f"spoken-{kind}-{lang}", 20 * 24, make)
+
+
 SORTS = {"popular": "Most popular", "best": "Highest rated", "new": "Newest"}
 DECADES = (2020, 2010, 2000, 1990, 1980, 1970, 1960, 1950)
 
@@ -105,7 +161,15 @@ def maze_search(q):
 
 def simkl_pool(kind, lib):
     """What a person without a TMDB key gets: this month's charts, plus what Simkl's own users suggest after the ones they loved."""
-    out = simkl_chart(kind)
+    try:
+        out = simkl_chart(kind)
+    except RuntimeError:
+        out = []
+    for lang in (*spoken()[:2], "ko" if kind == "tv" else "fr"):       # the charts are mostly American: some of what is known where you are, and from further away
+        try:
+            out += [{**c, "tags": ["abroad"]} for c in spoken_in(lang, kind)[:60] if c["overview"] or c["votes"]]
+        except (RuntimeError, KeyError, ValueError):
+            pass
     loved = [i for i in lib.get("items", []) if i["medium"] == kind and i["ids"].get("simkl") and ((i.get("rating") or 0) >= 8 or i.get("favorite"))]
     loved.sort(key=lambda i: -(i.get("rating") or 9))
 
@@ -129,9 +193,10 @@ def wiki_kind(desc):
     return next((k for k, p in IS if re.search(p, desc, re.I)), None)
 
 
-def wiki_card(p):
+def wiki_card(p, kind=None):
+    """`kind`: when it is known already, whatever the line under the title says."""
     desc = p.get("description") or ""
-    kind = wiki_kind(desc)
+    kind = kind or wiki_kind(desc)
     if not kind:
         return None
     year = re.search(r"\b(1[89]\d\d|20\d\d)\b", desc)
@@ -169,13 +234,29 @@ def wiki_ids(qid):
 
 # ------------------------------------------------------------------ browsing: any page of any catalogue
 
-def _screen(kind, genre, sort, decade, page, key):
+def _screen(kind, genre, sort, decade, page, key, lang=None):
     if not key:
-        rows = [c for c in simkl_chart(kind) if (not genre or genre in c["genres"]) and (not decade or decade <= (c["year"] or 0) < decade + 10)]
-        rows.sort(key=lambda c: {"best": -(c["score"] or 0) if c["votes"] > 200 else 0, "new": -int((c["date"] or "0").replace("-", "") or 0)}.get(sort, 0))
+        try:
+            rows = simkl_chart(kind)
+        except RuntimeError:
+            if not lang:
+                raise
+            rows = []
+        rows = [c for c in rows if not lang or c.get("lang") == lang]
+        if lang:
+            have = {v for c in rows for k, v in c["ids"].items() if k == "imdb"}
+            rows += [c for c in spoken_in(lang, kind) if c["ids"].get("imdb") not in have]
+        rows = [c for c in rows if (not genre or genre in c["genres"]) and (not decade or decade <= (c["year"] or 0) < decade + 10)]
+        rows.sort(key=lambda c: {"best": -(c["score"] or 0) if c["votes"] > 200 else 0, "new": -int((c.get("date") or "0").replace("-", "") or 0)}.get(sort, 0))
         return rows[(page - 1) * 60:page * 60], len(rows) > page * 60
     day, names = ("primary_release_date", W.G_MOVIE) if kind == "movie" else ("first_air_date", W.G_TV)
-    q = {"popular": {"sort_by": "popularity.desc", "vote_count__gte": 40}, "best": {"sort_by": "vote_average.desc", "vote_count__gte": 500}, "new": {"sort_by": f"{day}.desc", "vote_count__gte": 15}}[sort]
+    q = {"popular": {"sort_by": "popularity.desc", "vote_count__gte": 40}, "best": {"sort_by": "vote_average.desc", "vote_count__gte": 500}, "new": {"sort_by": f"{day}.desc", "vote_count__gte": 15},
+         "known": {"sort_by": "vote_count.desc", "vote_average__gte": 6 if lang else 7}}[sort]
+    if lang:                                    # fewer people vote on a film from Dhaka than on one from Hollywood
+        few = lang in FEW
+        q.update(with_original_language=lang, vote_count__gte={"popular": 4 if few else 25, "best": 10 if few else 150, "new": 1 if few else 5, "known": 4 if few else 60}[sort])
+        if few and sort == "popular":           # with so few looking, a handful of clicks makes a film popular there
+            q["sort_by"] = "vote_count.desc"
     if genre:
         q["with_genres"] = "|".join(str(i) for i, n in names.items() if genre in W.canon([n]))
     if decade:
@@ -223,6 +304,15 @@ def steam_ids(page=1, size=50, **q):
     """The shop's own result page, for the orders the query above does not offer."""
     d = W._get("https://store.steampowered.com/search/results/?" + _q(query="", start=(page - 1) * size, count=size, infinite=1, cc="us", l="english", category1=998, **q), timeout=20)
     return list(dict.fromkeys(int(i) for i in re.findall(r'data-ds-appid="(\d+)"', d.get("results_html") or ""))), (d.get("total_count") or 0) > page * size
+
+
+def played():
+    """What most people on Steam are playing, without the tools they leave running and without what sells well for one week."""
+    ids = [r["appid"] for r in W._get("https://api.steampowered.com/ISteamChartsService/GetMostPlayedGames/v1/", timeout=15)["response"]["ranks"]]
+    W.steam_tags()
+    by = {x["appid"]: x for x in W.steam_items(ids)}
+    cards = [W.steam_card(by[i]) for i in ids if i in by and by[i].get("name")]
+    return [c for c in cards if c and c.get("poster") and (c.get("votes") or 0) >= 20000 and (c.get("score") or 0) >= 7]
 
 
 def _steam(genre, sort, page):
@@ -286,12 +376,12 @@ PAGES: dict = {}                                          # pages of a catalogue
 FRESH = 20 * 60
 
 
-def browse(kind, genre=None, sort="popular", decade=None, page=1, key=None):
-    sort = sort if sort in SORTS else "popular"
-    ask = kind, genre, sort, decade, page, bool(key)
+def browse(kind, genre=None, sort="popular", decade=None, page=1, key=None, lang=None):
+    sort, lang = sort if sort in SORTS or sort == "known" and key and kind in ("movie", "tv") else "popular", lang if lang in TONGUES and kind in ("movie", "tv") else None
+    ask = kind, genre, sort, decade, page, bool(key), lang
     if (old := PAGES.get(ask)) and time.monotonic() - old[0] < FRESH:
         return [dict(c) for c in old[1]], old[2]
-    got, more = {"movie": lambda: _screen(kind, genre, sort, decade, page, key), "tv": lambda: _screen(kind, genre, sort, decade, page, key), "anime": lambda: _anilist(kind, genre, sort, decade, page),
+    got, more = {"movie": lambda: _screen(kind, genre, sort, decade, page, key, lang), "tv": lambda: _screen(kind, genre, sort, decade, page, key, lang), "anime": lambda: _anilist(kind, genre, sort, decade, page),
                  "manga": lambda: _anilist(kind, genre, sort, decade, page), "game": lambda: _steam(genre, sort, page), "book": lambda: _books(genre, sort, decade, page), "music": lambda: _music(genre, page)}[kind]()
     got = [c for c in got if c and c.get("poster")]
     if got:
@@ -412,13 +502,16 @@ def search(q, key, have, kind=None, patience=20.0):
             return [W.tmdb_card(r, kind if kind in ("movie", "tv") else None) for r in rows if kind or r.get("media_type") in ("movie", "tv")]
         from connectors import http, simkl_token
         token, out = simkl_token(_cid()), []
-        for k in ("movie", "tv"):
-            if token and kind in (None, k):
+        for k in ("movie", "tv") if token else ():
+            if kind in (None, k):
                 rows = json.loads(http(f"https://api.simkl.com/search/{k}?" + _q(q=q, limit=20, extended="full", client_id=_cid()), headers={"Authorization": f"Bearer {token}", "simkl-api-key": _cid()}, timeout=8, retries=0) or "[]")
                 out += [simkl_card(x, k) for x in rows or []]
         if not out:                               # no key and no sign-in: the charts on disk, TVmaze for series, then Wikipedia (below)
             words = W.norm_title(q).split()
-            out = [c for k in ("movie", "tv") if kind in (None, k) for c in simkl_chart(k) if all(w in W.norm_title(c["title"]) for w in words)][:12]
+            try:
+                out = [c for k in ("movie", "tv") if kind in (None, k) for c in simkl_chart(k) if all(w in W.norm_title(c["title"]) for w in words)][:12]
+            except RuntimeError:                  # one of them being away leaves the others
+                pass
             if kind in (None, "tv"):
                 have_ = {(c["ids"].get("imdb"), c["medium"]) for c in out}
                 try:

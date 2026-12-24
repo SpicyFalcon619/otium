@@ -44,7 +44,7 @@ public sealed partial class TitleView : UserControl, IScreen
         {
             hero.Fit(e.NewSize.Height); if (narrow != (narrow = e.NewSize.Width < 980)) Sides();
         };
-        hero.Painted += () => { root.Background = new SolidColorBrush(hero.Ground); if (data is not null) own?.Show(data); Moved?.Invoke(); };
+        hero.Painted += () => { root.Background = new SolidColorBrush(hero.Ground); if (data is not null) own?.Show(data); Moved?.Invoke(); }; hero.SizeChanged += (_, _) => Moved?.Invoke();
         Look.Hold(scroll); foreach (var part in new UIElement[] { songs, eps, feats, reviews, foot }) part.CanBeScrollAnchor = true; feats.Came += () => { if (!asleep && data is { } d) Shelves(d); };
         var small = t.Shape is "wide" or "thumb" or "chip" ? null : t.Picture; var shape = t.Shape;
         Loaded += (_, _) => { if (arrived) return; arrived = true; hero.Follow(scroll); hero.Start(small); UpdateLayout(); if (!hero.Land(shape)) Motion.Give("cover", null); };

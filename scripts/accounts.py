@@ -22,7 +22,7 @@ from datetime import date, datetime
 
 import connectors as C
 import crosssync
-from core import CONFIG, DATA, EXPORTS, SOURCES, STORE, SYNC_LOG, build_library, load_config, load_json, now_iso, save_json
+from core import CONFIG, DATA, EXPORTS, SOURCES, STORE, SYNC_LOG, build_library, load_config, load_json, now_iso, save_config, save_json
 
 SENT = DATA / "sent.json"
 BUSY: dict = {}                       # service -> what is happening now
@@ -72,7 +72,7 @@ def _config(change):
     with LOCK:
         cfg = load_json(CONFIG, {}) or {}
         change(cfg)
-        save_json(CONFIG, cfg)
+        save_config(cfg)
 
 
 def plain(service, why):

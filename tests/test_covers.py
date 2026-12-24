@@ -64,7 +64,7 @@ class Covers(unittest.TestCase):
         V.FILE.parent.mkdir(parents=True, exist_ok=True)
         V.FILE.write_text("[{", encoding="utf-8")
         self.assertEqual(S.from_item(item())["poster"], item()["poster"])
-        self.assertTrue(V.FILE.with_name("covers.damaged.json").is_file())
+        self.assertTrue(list((core.BACKUPS / "damaged").glob("covers-*.json")))
 
     def test_it_is_kept_on_disk_and_read_again(self):
         V.choose(item(), None, None, "poster", NEW)

@@ -32,7 +32,7 @@ public sealed partial class FunView : UserControl, IScreen
         var words = new StackPanel { Children = { new StackPanel { Margin = new(56, 62, 56, 0), Spacing = 14, Children = { Look.Across(others), Look.Across(tools) } }, new Border { Height = 18 }, reel, new Border { Height = 12 }, new Border { Padding = new(56, 0, 56, 0), Child = about }, new Border { Height = 14 }, acts, new Border { Height = 34 } } };
         back.Fill = scene; stage.Children.Add(back); stage.Children.Add(new Microsoft.UI.Xaml.Shapes.Rectangle { IsHitTestVisible = false, Fill = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(0, 1), GradientStops = { top, middle, end } } }); stage.Children.Add(words);
         for (var i = 0; i < 3; i++) cards.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); games.Children.Add(new TextBlock { Text = "Something short", Style = Look.Of("Head") }); games.Children.Add(cards); Look.Show(games, false);
-        rows.ItemsSource = lines; scroll.Content = new StackPanel { Children = { stage, games, rows, new Border { Height = 30 } } }; root.Children.Add(scroll); Content = root; scroll.ViewChanged += (_, _) => Moved?.Invoke();
+        rows.ItemsSource = lines; scroll.Content = new StackPanel { Children = { stage, games, rows, new Border { Height = 30 } } }; root.Children.Add(scroll); Content = root; scroll.ViewChanged += (_, _) => Moved?.Invoke(); stage.SizeChanged += (_, _) => Moved?.Invoke();
         reel.Chosen += Open; SizeChanged += (_, _) => Snug(); SizeChanged += (_, e) => reel.Fit(Math.Clamp((e.NewSize.Height - 440) / 1.16, 170, 330)); reel.Fit(279); Paint(Prefs.Read("#8A8A98")); Say(null); reel.Blank(list?.Contains("kind=music") == true); _ = Load();
     }
     void Paint(Color c)

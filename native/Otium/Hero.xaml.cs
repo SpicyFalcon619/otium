@@ -138,7 +138,7 @@ public sealed partial class Hero : UserControl
         if (Prefs.Plain) c = Prefs.Read(Prefs.Now.Accent); var g = Prefs.Under(c);
         Color A(byte a) => Color.FromArgb(a, g.R, g.G, g.B);
         L0.Color = A(0xE6); L1.Color = A(0x99); L2.Color = A(0); B0.Color = A(0); B1.Color = A(0xD9); B2.Color = g;
-        (Scrim, Ground, Accent) = (g, Prefs.Ground(c), c);
+        (Scrim, Ground, Accent) = (g, Prefs.Ground(c), c); Root.Background = new SolidColorBrush(g);       // its own dark ground: while a picture is on its way, a light page would shine through
         var b = new SolidColorBrush(c); Eyebrow.Foreground = b; Why.Foreground = b;
         Dress(); Painted?.Invoke();
     }

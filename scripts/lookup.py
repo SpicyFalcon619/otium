@@ -18,7 +18,7 @@ from core import DATA, load_json, save_json
 
 DETAILS = DATA / "cache" / "title"
 KEEP = 5 * 86400
-FORM = 7                              # what a page on disk looks like; an older one is read again
+FORM = 8                              # what a page on disk looks like; an older one is read again
 
 
 def _q(**kw):
@@ -412,6 +412,9 @@ def _wiki(pid):
     if c["medium"] == "game":
         import gamebook
         return gamebook.page(pid)
+    if c["medium"] in ("movie", "tv"):
+        import filmbook
+        return filmbook.page(pid)
     c["overview"] = (p.get("extract") or "").strip()
     return {"card": c, "facts": [("About", (lambda s: s[:1].upper() + s[1:])(p.get("description") or "")), ("By", c.get("creator"))], "similar": []}
 
@@ -462,6 +465,10 @@ def spare(it):
     """The usual site does not answer: a series is also on TVmaze, by its number or else by the same name and year."""
     it = it or {}
     ids, name, year = it.get("ids") or {}, W.norm_title(it.get("title") or ""), it.get("year")
+    if it.get("medium") == "movie":
+        import filmbook
+        pid = filmbook.by_number(ids, "movie")
+        return title(f"wiki-{pid}", None) if pid else None
     if it.get("medium") != "tv":
         return None
     if ids.get("imdb") or ids.get("tvdb"):
@@ -531,6 +538,7 @@ def seek(it, tmdb_key):
             if c:
                 return c["key"]
         mine = {k: str(ids[k]) for k in ("imdb", "tmdb", "tvdb") if ids.get(k)}
+        import filmbook
         chart = _quiet(catalog.simkl_chart, kind) or []
         c = next((c for c in chart if any(str(c["ids"].get(k)) == v for k, v in mine.items())), None) or same(chart)
         if c:
@@ -540,7 +548,8 @@ def seek(it, tmdb_key):
             c = f"maze-tv-{show['id']}" if show else (same(catalog.maze_search(name)) or {}).get("key")
             if c:
                 return c
-        return (same(catalog.wiki_search(name, [kind])) or {}).get("key")
+        pid = _quiet(filmbook.by_number, ids, kind)
+        return f"wiki-{pid}" if pid else (same(catalog.wiki_search(name, [kind])) or {}).get("key")
 
     def song():
         clean = re.sub(r"\s*[(\[].*|\s+-\s.*", "", name).replace('"', "").strip() or name

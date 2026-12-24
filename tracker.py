@@ -13,7 +13,6 @@ import threading
 import time
 import webbrowser
 from contextlib import redirect_stdout
-from datetime import date
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -45,8 +44,8 @@ import shelves  # noqa: E402
 import sync  # noqa: E402
 import updates  # noqa: E402
 import world  # noqa: E402
-from core import (CONFIG, DATA, EXPORTS, HOME, LIBRARY, MANUAL, OVERRIDES, SYNC_LOG, VERSION, build_library, load_config,  # noqa: E402
-                  load_json, now_iso, save_json)
+from core import (CONFIG, DATA, EXPORTS, HOME, LIBRARY, SYNC_LOG, VERSION, build_library, load_config,  # noqa: E402
+                  keep_copies, load_json, look_over, mended, now_iso, save_config, save_json)
 
 PORT = int(os.environ.get("EH_PORT", "8765"))
 APP = ROOT / "app"
@@ -128,7 +127,7 @@ def app_state(q=None):
     log = (load_json(SYNC_LOG, []) or [{}])[0]
     return {**prefs.who(cfg), "kinds": prefs.kinds(cfg), "look": prefs.look(cfg), "rows": [{"key": k, "label": t, "kind": kind} for k, t, kind in prefs.HOME], "img": str(images.DIR), "cloud": bool(cloud.app_id()), "home": str(HOME), "version": VERSION, "count": len(lib["items"]),
             "fresh": not (cfg.get("profile") or {}).get("welcomed") and not any(s["count"] for s in lib["sources"] if s["name"] not in FOUND_ALONE),
-            "busy": JOB["running"] or bool(accounts.BUSY), "building": bool(world.STATE["running"]), "bad": sum(1 for a in accounts.overview() if a["state"] == "bad") if q and q.get("full") else 0, "todo": outbox.count(lib) if q and q.get("full") else 0, "news": notices.unread() if q and q.get("full") else 0, "at": log.get("at") or ""}
+            "busy": JOB["running"] or bool(accounts.BUSY), "building": bool(world.STATE["running"]), "bad": sum(1 for a in accounts.overview() if a["state"] == "bad") if q and q.get("full") else 0, "todo": outbox.count(lib) if q and q.get("full") else 0, "news": notices.unread() if q and q.get("full") else 0, "at": log.get("at") or "", "mended": mended() if q and q.get("said") else ""}
 
 
 def list_page(q):
@@ -220,7 +219,7 @@ def set_look(b):
     return {"ok": True}
 
 
-READ = {"/api/shelves": shelf_page, "/api/state": app_state, "/api/list": list_page, "/api/page": lambda q: pages.title(q, accounts.places), "/api/find": lambda q: pages.search(q, lambda: world.read(library(), me.load())), "/api/profile": lambda q: pages.profile(accounts.overview()),
+READ = {"/api/shelves": shelf_page, "/api/state": app_state, "/api/list": list_page, "/api/first": pages.first, "/api/page": lambda q: pages.title(q, accounts.places), "/api/find": lambda q: pages.search(q, lambda: world.read(library(), me.load())), "/api/profile": lambda q: pages.profile(accounts.overview()),
         "/api/accounts": lambda q: {"accounts": accounts.overview()}, "/api/preview": lambda q: {"url": lookup.preview(q["id"])}, "/api/episodes": lambda q: episodes.page(q, pages.tmdb_key()), "/api/feats": lambda q: feats.page(q, library()), "/api/known": pages.known, "/api/covers": pages.cover_page, "/api/also": pages.also, "/api/fun": lambda q: fun.front(library(), prefs.kinds()), "/api/spin": fun_spin, "/api/duel": lambda q: fun.duel(q, library(), prefs.kinds()),
         "/api/quiz": lambda q: fun.quiz(q, library(), prefs.kinds(), pages.tmdb_key()), "/api/songs": lambda q: fun.songs(q, library()), "/api/update": updates.page, "/api/outbox": outbox.page, "/api/notices": notices.page, "/api/cloud": cloud.page,
         "/api/logo": lambda q: {"url": shelves.logo(q["key"], (load_config().get("tmdb") or {}).get("api_key"))}}
@@ -551,7 +550,7 @@ class Handler(SimpleHTTPRequestHandler):
             if svc == "letterboxd" and "letterboxd.com/" in value:
                 value = value.rstrip("/").rsplit("/", 1)[-1]
             cfg.setdefault(svc, {})[field] = value
-            save_json(CONFIG, cfg)
+            save_config(cfg)
             self._json({"ok": True, "services": service_status()})
         else:
             self._json({"error": "not found"}, 404)
@@ -563,22 +562,29 @@ def prewarm_images():
     images.prewarm((load_json(LIBRARY, {}) or {}).get("items") or [])
 
 
-def auto_sync():
-    """Sync by itself when the tracker starts and the last sync is over 12 hours old (Spotify captures excepted).
-    Sooner than that, only covers and missing facts are looked for, and only if some are waiting: after an update with a better search, say."""
+def sync_age():
+    """Hours since your lists were last read."""
     from datetime import datetime, timezone
     last = (load_json(SYNC_LOG, []) or [{}])[0].get("at")
     try:
-        age = (datetime.now(timezone.utc) - datetime.fromisoformat(last)).total_seconds() / 3600 if last else 999
+        return (datetime.now(timezone.utc) - datetime.fromisoformat(last)).total_seconds() / 3600 if last else 999
     except ValueError:
-        age = 999
+        return 999
+
+
+def auto_sync(again=()):
+    """Sync by itself when the tracker starts and the last sync is over 12 hours old (Spotify captures excepted).
+    Sooner than that, only covers and missing facts are looked for, and only if some are waiting: after an update with a better search, say."""
+    age = sync_age()
     if age < 12:
-        if art.waiting() or facts.waiting():
+        if not again and (art.waiting() or facts.waiting()):
             run_job(sync.finish)
-        return
+        if not again:
+            return
+    names = list(again) if age < 12 else None               # lists that were damaged are read again at once, the others when it is time
 
     def job(say):
-        res = sync.run(None, say=say)
+        res = sync.run(names, say=say)
         threading.Thread(target=prewarm_images, daemon=True).start()
         return res
     run_job(job)
@@ -619,19 +625,26 @@ def bring_over(first=40, every=600):
         time.sleep(every)
 
 
-def backup_edits():
-    """Keep the last 10 daily copies of what a sync cannot rebuild: your edits, your diary and queue, and titles you added."""
-    import shutil
-    d = HOME / "backups"
-    d.mkdir(parents=True, exist_ok=True)
-    for name, path in (("edits", OVERRIDES), ("personal", me.FILE), ("added", MANUAL)):
-        if not path.exists() or path.stat().st_size < 3:
-            continue
-        target = d / f"{name}-{date.today().isoformat()}.json"
-        if not target.exists():
-            shutil.copy2(path, target)
-        for old in sorted(d.glob(f"{name}-*.json"))[:-10]:
-            old.unlink()
+def sound():
+    """Before anything is shown: damaged files are mended, sign-ins are locked, and today's copies are made. Returns the sites to read again."""
+    again = []
+    for step in (look_over, cloud.after_mending, keep_copies):
+        try:
+            again = step() or again
+        except (Exception, SystemExit) as e:    # a full disk, say, or something nobody thought of: the other steps still happen and the library still opens
+            print(f"at the start: {e!r}")
+    return again
+
+
+def stay_fresh(every=3600):
+    """An app that stays open for days: what happens at the start happens again when it is time."""
+    while not LEAVING.wait(every):
+        try:
+            keep_copies()
+            if sync_age() >= 12:
+                auto_sync()
+        except Exception as e:              # the next hour tries again
+            print(f"staying fresh: {e}")
 
 
 class Server(ThreadingHTTPServer):
@@ -681,8 +694,7 @@ def follow_parent(srv):
 
 
 def main():
-    if not notices.CLOSED:
-        backup_edits()
+    again = [] if notices.CLOSED else sound()
     if not LIBRARY.exists():
         with redirect_stdout(io.StringIO()):
             build_library()
@@ -691,10 +703,11 @@ def main():
     if not notices.CLOSED:                      # started for a moment to look for news: nothing else is done then
         threading.Thread(target=prewarm_images, daemon=True).start()
     if not os.environ.get("EH_NO_AUTOSYNC") and not notices.CLOSED:
-        threading.Timer(3, auto_sync).start()
+        threading.Timer(3, auto_sync, (again,)).start()
         threading.Thread(target=look_again, daemon=True).start()
         threading.Thread(target=bring_over, daemon=True).start()
         threading.Thread(target=sort_songs, daemon=True).start()
+        threading.Thread(target=stay_fresh, daemon=True).start()
     if not notices.CLOSED and (cloud.TEST or not os.environ.get("EH_NO_AUTOSYNC")):
         threading.Thread(target=cloud.keep_up, args=(LEAVING,), daemon=True).start()
     if not notices.CLOSED:

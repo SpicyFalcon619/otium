@@ -84,7 +84,7 @@ public sealed partial class MainWindow : Window
     }
     public async Task Refresh()
     {
-        if (await Engine.Get("state", Wire.Default.AppState) is not { } s) return;
+        if (await Engine.Get("state?said=1", Wire.Default.AppState) is not { } s) return; if (s.Mended != "") _ = Tidied(s.Mended);
         State = s; Art.Folder = s.Img; await Prefs.Take(s); face.Show(); List<(string Key, string Label)> tabs = [.. s.Kinds.Select(k => Sections.First(x => x.Key == k))]; if (s.Look.Fun) tabs.Add(("fun", "Lounge"));
         if (Tabs.Children.Count > 0 && Tabs.Children.Cast<RadioButton>().Skip(1).Select(t => (string)t.Tag).SequenceEqual(tabs.Select(t => t.Key))) return;       // the same tabs stay where they are
         Tabs.Children.Clear();
@@ -344,6 +344,8 @@ public sealed partial class MainWindow : Window
     /// What was said has been overtaken by what is on the screen now.
     public void Hush() { hush.Stop(); undo = null; said++; Toast.Visibility = Visibility.Collapsed; }
     void Quiet() { hush.Stop(); undo = null; var me = said; Motion.Leave(Toast, 0, 50, () => { if (me == said) Toast.Visibility = Visibility.Collapsed; }); }
+    /// A damaged file was mended. Said once the first screen stands, and long enough to be read.
+    async Task Tidied(string text) { await Task.Delay(1500); Say(text); hush.Stop(); hush.Interval = TimeSpan.FromSeconds(14); hush.Start(); hush.Interval = TimeSpan.FromSeconds(6); }
     async void OnToast(object sender, RoutedEventArgs e) { var u = undo; Quiet(); if (u is not null) await u(); }
     /// After adding: say so, and offer to take it back.
     public void Added(Answer a, string title, string kind, string? say = null, string? key = null, Action? after = null, UserControl? shown = null)

@@ -47,7 +47,7 @@ public sealed partial class Reel : UserControl
         {
             var (t, pic) = tiles[i]; var img = new Image { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             var name = new TextBlock { Text = t.Title, FontFamily = Look.Poster, FontSize = 25, LineHeight = 26, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextWrapping = TextWrapping.Wrap, MaxLines = 5, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new(14, 0, 12, 16), VerticalAlignment = VerticalAlignment.Bottom };
-            var el = new Grid { Width = Wide, Height = High, CornerRadius = new(10), Background = t.Paint, IsHitTestVisible = false, Children = { name, img } };
+            var el = new Grid { Width = Wide, Height = High, CornerRadius = new(10), Background = t.Paint, RequestedTheme = ElementTheme.Dark, IsHitTestVisible = false, Children = { name, img } };
             Canvas.SetLeft(el, i * Step - Wide / 2); Canvas.SetTop(el, up); strip.Children.Add(el); var card = new Card(t, el, name, img, !square); card.Wear(pic); all.Add(card);
             var v = ElementCompositionPreview.GetElementVisual(el); v.CenterPoint = new((float)Wide / 2, (float)High / 2, 0); static string N(double v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture); var off = $"({N(i * Step)} - p.X) / {N(Step)}"; var far = $"Abs({off})";
             ElementCompositionPreview.SetIsTranslationEnabled(el, true); var aside = engine.CreateExpressionAnimation($"Vector3({N(Wide * 0.11)} * Clamp({off}, -1, 1), 0, 0)"); aside.SetReferenceParameter("p", at); v.StartAnimation("Translation", aside);       // the one in the middle is larger, so the others make room

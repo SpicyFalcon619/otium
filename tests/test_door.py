@@ -90,7 +90,7 @@ class Door(Clean):
         # neither the secret nor the permission nor the bare code ever stands in an address that reaches this PC
         self.assertNotIn("SECRET", " ".join(way))
         self.assertNotIn("CODE", way[-1])
-        self.assertNotIn(self.path.read_text(encoding="utf-8").split('"access_token": "')[1].split('"')[0] + "&", " ".join(way))
+        self.assertNotIn(core.load_json(self.path)["access_token"] + "&", " ".join(way))
 
     def test_a_permission_that_ran_out_is_renewed(self):
         core.save_json(self.path, {"access_token": "old", "refresh_token": "R1", "expires_at": 1})

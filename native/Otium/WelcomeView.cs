@@ -92,15 +92,16 @@ public sealed partial class WelcomeView : UserControl, IScreen
         stage.Child = new ScrollViewer { Content = all, IsTabStop = false };
         MainWindow.Now.Choose = t => { if (t.Key is not { } k) return; if (!picked.Remove(k)) picked.Add(k); t.Loved = picked.Contains(k); go.Content = picked.Count > 0 ? $"Start with {picked.Count}" : "Start"; };
         grid.ItemsSource = tiles;
-        var rest = new List<List<Tile>>();
+        var rest = new List<List<Tile>>(); var told = new HashSet<string>();
         for (var n = 0; n < 20 && tiles.Count == 0; n++)
         {
-            var wait = kinds.Where(k => k != "music" || kinds.Count == 1).Select(k => Engine.Get($"list?kind={k}&src=all&sort={(k is "movie" or "tv" ? "best" : "popular")}", Wire.Default.ListData)).ToList();
+            var wait = kinds.Where(k => k != "music" || kinds.Count == 1).Select(k => Engine.Get($"first?kind={k}", Wire.Default.ListData)).ToList();
             while (wait.Count > 0)                      // whichever catalogue answers first is shown first
             {
                 var one = await Task.WhenAny(wait); wait.Remove(one);
                 if (await one is not { Error: null } l || !grid.IsLoaded && tiles.Count > 0) continue;
-                var good = l.Tiles.Where(t => t.Key is not null).ToList(); foreach (var t in good) t.Shape = t.Kind == "music" ? "square" : "tall";
+                var good = l.Tiles.Where(t => t.Key is not null && told.Add(t.Saga ?? t.Key)).ToList();         // a story is there once: not as an anime and as a manga again
+                 foreach (var t in good) t.Shape = t.Kind == "music" ? "square" : "tall";
                 note.Visibility = Visibility.Collapsed; frames.Done(); foreach (var t in good.Take(14)) tiles.Add(t); rest.Add([.. good.Skip(14).Take(30)]);
             }
             if (tiles.Count == 0) { note.Text = "Still looking. Check that you are online, or press Start to go on without."; await Task.Delay(3000); if (!IsLoaded) return; }

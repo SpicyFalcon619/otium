@@ -34,6 +34,8 @@ import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
+import vault
+
 ROOT = Path(__file__).resolve().parent.parent   # the program: code and app files only
 
 
@@ -133,46 +135,246 @@ def patient(do, tries=40):
             time.sleep(min(0.002 * (i + 1), 0.03))
 
 
+# ---------------------------------------------------------------- files: read, written, and mended when they are damaged
+#
+# A power cut can leave a file full of nothing. What only you have (your diary, your changes, the titles you added, your choices) has
+# copies in backups/: the state before the last change, and one a day for ten days. Everything else can be read or built again.
+
+LOCKED = DATA / "secrets"                               # every file in here is locked by vault.py, whoever writes it
+BACKUPS = HOME / "backups"
+MENDED = DATA / "mended.json"                           # what was repaired, until the window has said so
+UNSURE = DATA / "cloud" / "mended"                      # online sync must not take what a mended file lacks for something you deleted
+MENDING = threading.RLock()
+WHOLE = {"library.json", "personal.json", "overrides.json", "manual.json", "fun.json", "outbox.json", "config.json"}      # one object each; covers.json is a list
+KEYS = (("steam", "api_key"), ("tmdb", "api_key"))      # the parts of the settings that are locked too
+
+
+def _kept():
+    """The files that have copies: name of the copy -> (file, what it is called when the window speaks of it)."""
+    out = {"personal": (DATA / "personal.json", "your diary and plans"), "edits": (OVERRIDES, "your ratings and changes"), "added": (MANUAL, "the titles you added"),
+           "covers": (DATA / "covers.json", "the covers you chose"), "fun": (DATA / "fun.json", "your scores in the Lounge"), "sites": (DATA / "outbox.json", "your list for other sites")}
+    if CONFIG == HOME / "config.json":                  # settings from somewhere else (EH_CONFIG) are only read
+        out["settings"] = (CONFIG, "your settings")
+    return out
+
+
+def _same_file(a, b):
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
+def _inside(path, folder):
+    return os.path.normcase(os.path.abspath(path)).startswith(os.path.normcase(os.path.abspath(folder)) + os.sep)
+
+
+def _fits(path, obj):
+    """Readable is not enough: a file with the wrong thing in it stops the app just as well. Returns what was read; ValueError: it does not belong there."""
+    name = os.path.basename(path)                       # by name first: the settings are read many times a second
+    if obj and (name in WHOLE and not isinstance(obj, dict) or name == "covers.json" and not isinstance(obj, list) or name == LIBRARY.name and not isinstance(obj.get("items"), list)
+                or name == OVERRIDES.name and not all(isinstance(v, dict) for v in obj.values())) and (_inside(path, DATA) or _same_file(path, CONFIG)):
+        raise ValueError("something else is in it")
+    return obj
+
+
+def _read(path):
+    """The file as it is. ValueError: it is damaged."""
+    with _turn(path):
+        raw = patient(lambda: Path(path).read_bytes())
+    return _fits(path, json.loads(raw.decode("utf-8")))
+
+
 def load_json(path: Path, default=None):
     try:
-        with _turn(path):
-            text = patient(lambda: Path(path).read_text(encoding="utf-8"))
-        return json.loads(text)
+        obj = _read(path)
     except FileNotFoundError:
         return default
-    except json.JSONDecodeError as e:
-        raise SystemExit(f"{path} is not valid JSON ({e}). Fix or delete it, then run again.")
+    except ValueError as e:
+        return _mend(Path(path), default, e)
+    if _inside(path, LOCKED) and isinstance(obj, dict) and "locked" in obj:
+        try:
+            return json.loads(vault.unlock(obj["locked"]) or "null") or default       # locked on another PC: sign in again
+        except ValueError:
+            return default
+    return obj
 
 
-def load_side(path, default):
-    """For files that are only an extra (covers you chose, scores): a damaged one is put aside, never a reason for a page not to open."""
+def load_side(path: Path, default=None):
+    """For a file the app can do without, wherever it is: one that cannot be read is as good as none."""
     try:
         return load_json(path, default)
     except SystemExit:
-        with contextlib.suppress(OSError):              # another page met it first and has put it aside already
-            patient(lambda: path.replace(path.with_name(path.stem + ".damaged" + path.suffix)))
         return default
 
 
+def _mend(path, default, why):
+    """A damaged file: put aside, and the last good copy takes its place. A page opens either way."""
+    if not _inside(path, DATA) and not _same_file(path, HOME / "config.json"):
+        raise SystemExit(f"{path} is not valid JSON ({why}). Fix or delete it, then run again.")
+    with MENDING:
+        try:
+            _read(path)
+            return load_json(path, default)             # somebody else has mended it meanwhile
+        except FileNotFoundError:
+            gone = True
+        except ValueError:
+            gone = False
+        if not gone:
+            got = _put_aside(path)
+    if _same_file(path, LIBRARY):
+        return build_library()                          # outside the lock: building reads files that may need mending as well
+    return default if gone or got is None else got
+
+
+def _put_aside(path):
+    """The damaged file goes to backups/damaged, and its last good copy, if it has one, is put in its place and returned."""
+    if _inside(path, LOCKED):
+        patient(lambda: path.unlink(missing_ok=True))
+        return None
+    aside = BACKUPS / "damaged"
+    aside.mkdir(parents=True, exist_ok=True)
+    patient(lambda: os.replace(path, aside / f"{path.stem}-{datetime.now():%Y-%m-%d-%H%M%S}.json"))
+    for old in sorted(aside.glob("*.json"), key=lambda p: p.stat().st_mtime)[:-10]:
+        old.unlink(missing_ok=True)
+    name, label = next(((n, what) for n, (f, what) in _kept().items() if _same_file(f, path)), (None, None))
+    got, when = None, None
+    for copy in [BACKUPS / f"{name}-last.json", *sorted(BACKUPS.glob(f"{name}-[0-9]*.json"), reverse=True)] if name else []:
+        try:
+            got = _fits(path, _read(copy))
+        except (OSError, ValueError):
+            continue
+        when = "last" if copy.stem.endswith("-last") else copy.stem[-10:]
+        save_json(path, got)
+        break
+    if name:
+        UNSURE.parent.mkdir(parents=True, exist_ok=True)
+        UNSURE.touch()
+    source = path.stem.split("~")[0] if _inside(path, SOURCES) and not name else None
+    if name or source or _same_file(path, LIBRARY):
+        save_json(MENDED, [*_told(), {"file": label or "", "source": source, "when": when, "library": _same_file(path, LIBRARY)}])
+    print(f"mended {path.name}: {'the copy of ' + when if when else 'no copy'}")
+    return got
+
+
+def look_over():
+    """At the start, before anything is shown: every file that cannot be fetched again is opened once, and sign-ins from before they were
+    locked are locked. Returns the sites whose list has to be read again."""
+    for path, _ in _kept().values():
+        load_json(path)
+    for path in [*SOURCES.glob("*.json"), LIBRARY]:
+        load_json(path)
+    for path in LOCKED.glob("*.json") if LOCKED.is_dir() else []:
+        doc = load_json(path)
+        if isinstance(doc, dict) and doc and "locked" not in (_read(path) or {}):
+            save_json(path, doc)
+    if CONFIG == HOME / "config.json" and CONFIG.exists():
+        raw = _read(CONFIG)
+        if isinstance(raw, dict) and any(isinstance(v := (raw.get(a) or {}).get(b), str) and v and not v.startswith(vault.MARK) for a, b in KEYS):
+            save_config(raw)
+    return sorted({m["source"] for m in _told() if m.get("source")})
+
+
+def _told():
+    try:
+        rows = _read(MENDED)
+    except (OSError, ValueError):
+        return []
+    return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+
+
+def mended():
+    """What the window should say about repaired files. Said once."""
+    with MENDING:
+        rows = _told()
+        MENDED.unlink(missing_ok=True)
+    if not rows:
+        return ""
+    back = [r for r in rows if r.get("file") and r.get("when")]
+    lost = [r["file"] for r in rows if r.get("file") and not r.get("when")]
+    names = lambda xs: xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]         # noqa: E731
+    out = []
+    if back:
+        days = sorted({r["when"] for r in back if r["when"] != "last"})
+        out.append(f"A damaged file was repaired. Otium brought back {names(list(dict.fromkeys(r['file'] for r in back)))}" + (f" from {int(days[0][8:])} {datetime.fromisoformat(days[0]):%B}." if days else "."))
+    if lost:
+        out.append(f"A file was damaged and there was no copy of {names(list(dict.fromkeys(lost)))} yet. The damaged file is in backups, damaged.")
+    if not out and any(r.get("source") for r in rows):
+        out.append("A damaged list was put aside and is being read again from its site.")
+    return " ".join(out) or "A damaged file was repaired. Nothing of yours is missing."
+
+
+def keep_copies():
+    """Once a day: a copy of what no site can give back. The last ten days are kept. A damaged file never becomes a copy."""
+    BACKUPS.mkdir(parents=True, exist_ok=True)
+    for name, (path, _) in _kept().items():
+        if not path.exists() or path.stat().st_size < 3:
+            continue
+        target = BACKUPS / f"{name}-{datetime.now():%Y-%m-%d}.json"
+        if not target.exists():
+            load_json(path)
+            shutil.copy2(path, target)
+        for old in sorted(BACKUPS.glob(f"{name}-[0-9]*.json"))[:-10]:
+            old.unlink()
+
+
 def save_json(path: Path, obj) -> None:
-    """Write atomically, so a crash never leaves a half-written file."""
+    """Write atomically, so a crash never leaves a half-written file. What only you have is on the disk before the old one goes, and the old one is kept."""
+    path = Path(path)
+    if _inside(path, LOCKED):
+        shut = vault.lock(json.dumps(obj, ensure_ascii=False))
+        obj = {"locked": shut} if shut.startswith(vault.MARK) else obj
+    name = next((n for n, (f, _) in _kept().items() if _same_file(f, path)), None)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name, suffix=".tmp")
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(obj, f, ensure_ascii=False, indent=2)
+        if name or _inside(path, LOCKED):
+            f.flush()
+            os.fsync(f.fileno())
     try:
         with _turn(path):
+            if name:
+                _keep_last(name, path)
             patient(lambda: os.replace(tmp, path))
     except OSError:
         Path(tmp).unlink(missing_ok=True)
         raise
 
 
+def _keep_last(name, path):
+    with contextlib.suppress(OSError, ValueError):      # no copy is no reason not to save
+        raw = path.read_bytes()
+        was = _fits(path, json.loads(raw.decode("utf-8")))
+        if name == "settings":                          # a key from before they were locked is not left lying in a copy
+            raw = json.dumps(_lock_keys(was), ensure_ascii=False, indent=2).encode("utf-8")
+        BACKUPS.mkdir(parents=True, exist_ok=True)
+        part = BACKUPS / f"{name}-last.part"
+        part.write_bytes(raw)
+        os.replace(part, BACKUPS / f"{name}-last.json")
+
+
 def load_config() -> dict:
     cfg = load_json(CONFIG, None)
-    if cfg is None:
+    if not isinstance(cfg, dict):
         cfg = load_json(ROOT / "config.example.json", {}) or {}
+    for a, b in KEYS:
+        if isinstance(cfg.get(a), dict) and isinstance(v := cfg[a].get(b), str) and v.startswith(vault.MARK):
+            if (was := vault.unlock(v)) is None:
+                cfg[a].pop(b)                           # locked on another PC: it has to be entered again
+            else:
+                cfg[a][b] = was
     return cfg
+
+
+def _lock_keys(cfg):
+    out = dict(cfg)
+    for a, b in KEYS:
+        if isinstance(cfg.get(a), dict) and isinstance(v := cfg[a].get(b), str) and v:
+            out[a] = {**cfg[a], b: vault.lock(v)}
+    return out
+
+
+def save_config(cfg: dict) -> None:
+    """The settings, with the keys in them locked."""
+    save_json(CONFIG, _lock_keys(cfg))
 
 
 def clean_title(t: str) -> str:
@@ -180,11 +382,16 @@ def clean_title(t: str) -> str:
 
 
 def norm_title(t: str) -> str:
-    t = unicodedata.normalize("NFKD", clean_title(t)).encode("ascii", "ignore").decode().lower()
+    said = clean_title(t)
+    t = unicodedata.normalize("NFKD", said).encode("ascii", "ignore").decode().lower()
     t = t.replace("&", " and ")
     t = re.sub(r"^(the|a|an)\s+", "", t)
-    t = re.sub(r"[^a-z0-9]+", " ", t)
-    return t.strip()
+    t = re.sub(r"[^a-z0-9]+", " ", t).strip()
+    if said.isascii() or re.search(r"[a-z]", t):
+        return t
+    # a name in Bengali, Hindi, Japanese, Korean: its own letters, with the signs that belong to them. Without this it would have no name at all
+    own = "".join(c if unicodedata.category(c)[0] in "LMN" else " " for c in unicodedata.normalize("NFKC", said).casefold())
+    return " ".join(own.split()) or t
 
 
 def make_item(source: str, **kw) -> dict:

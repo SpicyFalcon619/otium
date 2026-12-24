@@ -36,7 +36,7 @@ import fun
 import me
 import outbox
 import prefs
-from core import CONFIG, DATA, MANUAL, OVERRIDES, SOURCES, VERSION, build_library, load_config, load_json, load_side, make_item, patient, save_json, stable_id
+from core import CONFIG, DATA, MANUAL, OVERRIDES, SOURCES, UNSURE, VERSION, build_library, load_config, load_json, load_side, make_item, patient, save_json, stable_id
 
 OWN = load_side(Path(__file__).with_name("google-app.json"), {}) or {}          # Otium's registration at Google. Never in the public code (Google's rule): native/google_app.py puts it here, the installer brings it along.
 APP_ID = OWN.get("id") or ""            # empty: online sync is not offered
@@ -534,6 +534,25 @@ def _state():
     return d
 
 
+def _trust_entries(st, now):
+    """After a damaged file was mended: what it lacks was not deleted by you, and an older copy of it is no change of yours. So everything
+    online sync knows wins this once and comes back, and only what it has never seen is new."""
+    if st["last"] is not None:
+        st["last"] = {k: v for k, (v, _) in now.items() if k in st["entries"]}
+
+
+def after_mending():
+    """At the start, before anybody can click: from here on every change is yours again."""
+    if not UNSURE.exists():
+        return
+    with LOCK:
+        st = _state()
+        _trust_entries(st, flat())
+        if st["last"] is not None:
+            save_json(FILE, st)
+        UNSURE.unlink(missing_ok=True)
+
+
 def _mine():
     """Every file a click can change, so a round is only made when one did."""
     out = []
@@ -573,6 +592,8 @@ def round_():
             with covers.LOCK, fun.LOCK:
                 _give_uids()
                 now, entries = flat(), dict(st["entries"])
+                if UNSURE.exists():
+                    _trust_entries(st, now)
                 stamp(now, st["last"], entries, others, int(time.time() * 1000))
                 for doc in others.values():
                     for k, e in good(doc.get("entries")).items():
@@ -582,6 +603,7 @@ def round_():
                 diff = {k[0] for k in {*now, *then} if (k in now) != (k in then) or k in now and not _same(now[k][0], then[k][0])}
                 st["entries"], st["last"] = entries, {k: v for k, (v, _) in then.items()}
                 save_json(FILE, st)                             # known before it is handed over: a line that drops here loses nothing
+                UNSURE.unlink(missing_ok=True)
         moved = any([place_lists(got["lists"]), place_facts(got["facts"])])
         if moved or diff & {"o", "k", "m"}:
             build_library()

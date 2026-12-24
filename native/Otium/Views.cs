@@ -29,7 +29,7 @@ public sealed partial class SectionView : UserControl, IScreen
     readonly StackPanel shortcuts = new() { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new(56, 6, 56, 26) };
     readonly ItemsRepeater rows = new() { ItemTemplate = Look.RowT, VerticalCacheLength = 0.5, Layout = new Shelving() };
     readonly TextBlock message = new() { FontSize = 17, TextWrapping = TextWrapping.Wrap, MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center };
-    readonly Grid root = new();
+    readonly Grid root = new(); readonly StackPanel page = new();
     readonly System.Collections.ObjectModel.ObservableCollection<Row> lines = [];
     readonly Waiting wait = Waiting.Rows("wide", "tall", "tall"); readonly TextBlock first = new() { FontFamily = Look.Poster, FontSize = 54, LineHeight = 58, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextWrapping = TextWrapping.Wrap, Margin = new(56, 86, 56, 0), Visibility = Visibility.Collapsed }, firstMore = new() { Style = Look.Of("Soft"), FontSize = 15, Margin = new(56, 6, 56, 22), Visibility = Visibility.Collapsed };
     Section? data; List<Tile> features = []; Tile? shown; int asked; bool asleep; double wasAt;
@@ -43,11 +43,11 @@ public sealed partial class SectionView : UserControl, IScreen
     public SectionView(string mode)
     {
         this.mode = mode;
-        var page = new StackPanel(); page.Children.Add(hero); page.Children.Add(Look.Under()); page.Children.Add(first); page.Children.Add(firstMore); page.Children.Add(Look.Across(shortcuts)); page.Children.Add(rows); page.Children.Add(wait); page.Children.Add(new Border { Height = 40 });
+        page.Children.Add(hero); page.Children.Add(Look.Under()); page.Children.Add(first); page.Children.Add(firstMore); page.Children.Add(Look.Across(shortcuts)); page.Children.Add(rows); page.Children.Add(wait); page.Children.Add(new Border { Height = 40 });
         scroll.Content = page; root.Children.Add(scroll); root.Children.Add(message); Content = root;
         scroll.ViewChanged += (_, _) => Moved?.Invoke(); Look.Hold(scroll);
         SizeChanged += (_, e) => hero.Fit(e.NewSize.Height);
-        hero.Painted += () => { root.Background = new SolidColorBrush(hero.Ground); Moved?.Invoke(); };
+        hero.Painted += () => { root.Background = new SolidColorBrush(hero.Ground); Moved?.Invoke(); }; hero.SizeChanged += (_, _) => Moved?.Invoke();      // whether the bar stands on a picture is only known once that has a height
         hero.Buttons.Add(main = Look.Button("", "Act", Main)); hero.Lead = main;
         hero.Buttons.Add(info = Look.Button("More about it", "Act", () => { if (shown is { } t) MainWindow.Now.Page(t); }));
         hero.Buttons.Add(hear = Look.Button("Hear 30 seconds", "Act", () => Sound.Toggle(shown?.Hear)));
@@ -81,6 +81,7 @@ public sealed partial class SectionView : UserControl, IScreen
         if (rows.ItemsSource is null) rows.ItemsSource = lines;
         hero.Visibility = features.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         var early = got.Building && got.Rows.Count < 4 && features.Count == 0; Look.Put(first, early ? "Finding things you might like" : null); Look.Put(firstMore, early ? "The first time takes about a minute. Whatever is found shows up here by itself." : null);
+        page.Padding = new(0, features.Count > 0 || early ? 0 : 84, 0, 0);          // nothing big at the top: the page begins below the bar
         if (got.Building && got.Rows.Count < 4) { wait.Margin = new(0, 0, 0, 0); wait.Show(); } else wait.Done();
         message.Text = got.Rows.Count > 0 || got.Building ? "" : "Nothing here yet. Connect an account in Settings, or use the search to add something.";
         if (features.Count > 0) { if (!features.SequenceEqual(before)) hero.Thumbs(features.Count > 1 ? features : null); await Feature(shown is not null && features.Contains(shown) ? shown : features[Math.Clamp(shown is null ? 0 : before.IndexOf(shown), 0, features.Count - 1)], quiet); }

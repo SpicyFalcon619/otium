@@ -131,13 +131,40 @@ def listing(q, cards, limit=PAGE):
     if kind not in ("music", "game"):
         pick("decade", "From", [("", "Any year")] + [(str(d), f"{d}s") for d in catalog.DECADES], str(decade or ""))
     where = {"movie": "TMDB" if tmdb_key() else "Simkl", "tv": "TMDB" if tmdb_key() else "Simkl", "anime": "AniList", "manga": "AniList", "game": "Steam", "book": "Open Library", "music": "Deezer"}[kind]
-    head = {"title": f"{genre} {many}" if genre else f"All {'TV' if kind == 'tv' else label.lower()}", "note": f"the whole {where} catalogue", "shape": shape, "groups": groups}
+    lang = q.get("lang") if kind in ("movie", "tv") and q.get("lang") in catalog.TONGUES else ""
+    if kind in ("movie", "tv"):
+        pick("lang", "Language", [("", "Any language"), *catalog.tongues()], lang)
+        many = f"{many} in {catalog.TONGUES[lang][0]}" if lang else many
+    head = {"title": (f"{genre} {many}" if genre else many[0].upper() + many[1:]) if lang else f"{genre} {many}" if genre else f"All {'TV' if kind == 'tv' else label.lower()}", "note": f"the whole {where} catalogue", "shape": shape, "groups": groups}
     if q.get("head"):                                     # what the page can show while the catalogue is still being asked
         return {**head, "tiles": [], "more": False}
-    got, more = catalog.browse(kind, genre or None, sort, decade, page, tmdb_key())
+    got, more = catalog.browse(kind, genre or None, sort, decade, page, tmdb_key(), lang or None)
     no = me.turned_down()
     tiles = [_tile({**W.dress(c, taste), "in": have.find(c)}, by_id, taste) for c in got if c["key"] not in no or have.find(c)]
     return {**head, "tiles": tiles, "more": more}
+
+
+def first(q):
+    """Titles to choose from on the first evening: what nearly everybody knows, and of each story only one, so a row is no list of seasons."""
+    kind = q.get("kind")
+    if kind not in W.KINDS:
+        raise ValueError("unknown list")
+    if kind == "game":
+        cards = catalog.played()
+    else:
+        cards, more = catalog.browse(kind, None, ("known" if tmdb_key() else "best") if kind in ("movie", "tv") else "popular", None, 1, tmdb_key())
+        if kind == "anime" and more:                # a third of the first page are later seasons
+            cards = cards + (lookup._quiet(catalog.browse, kind, None, "popular", None, 2, tmdb_key()) or ([], 0))[0]
+    if kind in ("movie", "tv"):                     # and what is known where you are
+        for n, lang in enumerate(catalog.spoken()[:2]):
+            near = (lookup._quiet(catalog.browse, kind, None, "known", None, 1, tmdb_key(), lang) or ([], 0))[0]
+            late = [c for c in near if (c.get("year") or 0) >= 2005]
+            near = list({c["key"]: c for two in zip(late, near) for c in two}.values()) if late else near
+            for i, c in enumerate(near[:6]):        # one from lately, one of all time, and so on
+                cards.insert(3 + n + i * 5, c)
+        cards = [c for c in cards if not (c.get("lang") == "ja" and "Animation" in (c.get("genres") or []))]        # those are asked about as anime
+    cards = W.one_each({c["key"]: c for c in cards}.values())
+    return {"title": "", "shape": "square" if kind == "music" else "tall", "tiles": [{**S.slim(S.from_card(c)), "saga": W.saga(c["title"])} for c in cards[:44]], "more": False}
 
 
 # ------------------------------------------------------------------ search
@@ -388,8 +415,10 @@ def title(q, places=None):
     kind, whole = (it or card)["medium"], full or {}
     ex = (it or {}).get("extra") or {}
     t = S.from_item(it, ((load_json(radar.FILE, {}) or {}).get("aired") or {}).get(it["id"])) if it else S.from_card(W.dress(card, taste))
-    out = {**{k: v for k, v in t.items() if k not in ("eyebrow", "act", "sub")}, "key": key, "text": S.html.unescape((card or {}).get("overview") or ex.get("overview") or ""), "status": it["status"] if it else "", "sub": t.get("sub")}
+    out = {**{k: v for k, v in t.items() if k not in ("eyebrow", "act", "sub")}, "key": key, "text": S.html.unescape(ex.get("overview") if ex.get("overview") and (card or {}).get("source") == "Wikipedia" else (card or {}).get("overview") or ex.get("overview") or ""), "status": it["status"] if it else "", "sub": t.get("sub")}
     genres = (card or {}).get("genres") or W.canon((it or {}).get("genres"))
+    if it and (card or {}).get("source") == "Wikipedia":          # read out of a sentence there: what your sites say is better
+        genres = W.canon(it.get("genres")) or genres
     year = (it or {}).get("year") or (card or {}).get("year")
     out["meta"] = S._line(S.one(it) if it else S.ONE.get(kind), year, (card or it).get("creator") if kind in ("music", "book") else None, *(whole.get("bits") or []))
     out["url"] = t.get("url") or (card or {}).get("url")

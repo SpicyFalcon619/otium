@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.5.0-beta.2
+- "Choose a few you love", on the first evening, shows every story once. It listed season after season of the same anime, six books of one series, and the same title as an anime and as a manga. Games there are those people really play, and films and series from where you live are among them.
+- A later season is only suggested to somebody who saw the one before it, and never two seasons at once. "The best anime of all time" names each show once.
+- Films and series from everywhere. "Browse by language" has 34 languages, those of where you are first, and there are rows of their own for them, such as "Films in Bengali". It works without a TMDB key too.
+- The page of a film has its cast with pictures, who made it, its length, cost, awards and critics' scores without a TMDB key as well. It was nearly empty before.
+- Names in Bengali, Hindi, Japanese, Korean and other scripts are found when you type them, in your library and everywhere else.
+- When one source of the search does not answer, the others still do.
+- A damaged file no longer costs you anything. After a power cut or a crash Otium puts the broken file aside, brings back the last good copy and tells you, also when a file can be read but has the wrong thing in it. Your diary, ratings, added titles, covers, Lounge scores and settings all have copies now: the state before the last change, and one a day for ten days. A damaged list from one of your sites is read again by itself.
+- A repair on one PC never deletes anything on your others when you use online sync.
+- Your sign-ins and keys are locked with Windows' own protection. A copy of the file is of no use on another PC or under another account. You stay signed in. Only if you go back to an older version do you have to connect your sites again.
+- Your lists are read every 12 hours while Otium stays open too, not only when it starts, and the daily copies are made then as well.
+- In the light theme, names on tiles without a cover could not be read in the Lounge, a big picture that was still loading left half of the page white, and the bar at the top was dark until it came.
+- On the first evening a section without a big picture began under the bar at the top.
+
 ## 3.5.0-beta.1
 - Games come from IGDB, the catalogue made for games. Console games and old ones have a proper page now, with descriptions, screenshots, artwork, trailers, scores of critics and players, the whole series and games like it. Wikipedia only helps out where IGDB has nothing.
 - How long a game takes, for the story and for everything, on the page of games from Steam too.

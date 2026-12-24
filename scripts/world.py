@@ -184,6 +184,33 @@ def taste(lib, me=None):
     return {"mean": mean, "aff": aff, "play": play, "avg": {g: (sum(rs) / len(rs), len(rs)) for g, rs in sums.items()}}
 
 
+LATER = re.compile(r"\s*[-:\u2013\u2014(]*\s*\b(?:(?:the\s+)?final\s+season|season\s+\d+|\d+(?:st|nd|rd|th)\s+(?:season|stage)|(?:second|third|fourth|fifth|sixth)\s+season|part\s+(?:\d+|two|three|four|five|[ivx]+)|cour\s+\d+|recap|vol(?:ume|\.)?\s*\d+)\b.*$|\s+(?:[ivx]{2,4}|\d)\s*$", re.I)
+SMALL = {"the", "a", "an", "of", "and", "to", "in", "on", "with", "for", "s"}
+
+
+def saga(title):
+    """What all parts of one story are called: "Attack on Titan Season 3 Part 2" and "Attack on Titan" are the same, "Harry Potter and the ..." are one."""
+    t = re.split(r":\s|\s[-\u2013\u2014]\s?", title or "")[0]
+    t = LATER.sub("", t) if len(LATER.sub("", t).strip()) > 1 else t
+    words = [w for w in norm_title(t).split() if w not in SMALL]
+    return " ".join(words[:2]) or norm_title(title)
+
+
+def one_each(cards):
+    """One card for each story, in the order they came: the first one of it that is no later part, or else the first."""
+    best: dict = {}
+    for c in cards:
+        k = saga(c["title"])
+        if k not in best or late(best[k]) and not late(c):
+            best[k] = c                             # takes the place of the part that came first
+    return list(best.values())
+
+
+def late(c):
+    """Whether something comes before it that has to be seen first. AniList says so for anime; everything else is judged by its name."""
+    return bool(c["needs"]) if "needs" in c else bool(LATER.search(c["title"]))
+
+
 def distinct(titles):
     """Three seasons of one show are one reason, not three."""
     out, seen = [], set()
@@ -280,8 +307,12 @@ def pool_screen(kind, lib, t, key, rnd):
         disc(["wild"], 5, with_genres=g, vote_count__gte=250, vote_average__gte=7.1, sort_by="vote_count.desc")
     for d in rnd.sample([1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020], 5):
         disc([], 4 if d >= 1980 else 2, **{f"{day}.gte": f"{d}-01-01", f"{day}.lte": f"{d + 9}-12-31"}, vote_count__gte=250, vote_average__gte=7.2, sort_by="vote_count.desc")
-    for lang in {"es", "de", "bn", "hi", *rnd.sample(LANGS, 6)}:
-        disc(["abroad"], 1 if lang == "bn" else 3, with_original_language=lang, vote_count__gte=10 if lang == "bn" else 70, vote_average__gte=6.8, sort_by="vote_count.desc")
+    import catalog
+    home = catalog.spoken()[:3]
+    for lang in {*home, "es", "de", "hi", *rnd.sample(LANGS, 6)}:
+        small = lang in catalog.FEW
+        for sort in ("vote_count.desc", "popularity.desc") if lang in home else ("vote_count.desc",):       # where you are: the well known ones, and what is new
+            disc(["abroad"], 1 if small else 3, with_original_language=lang, vote_count__gte=5 if small else 70, vote_average__gte=6 if lang in home else 6.8, sort_by=sort)
     disc(["wild"], 90, vote_count__gte=200, vote_average__gte=6.5, sort_by="popularity.desc")
     disc(["wild"], 90, vote_count__gte=200, vote_average__gte=6.5, sort_by="popularity.desc")
     if kind == "movie":
@@ -317,7 +348,16 @@ def pool_screen(kind, lib, t, key, rnd):
 
 AL = "https://graphql.anilist.co"
 AL_F = """id idMal siteUrl type format episodes duration chapters seasonYear startDate{year month day} averageScore popularity genres isAdult countryOfOrigin
- description(asHtml:false) bannerImage coverImage{extraLarge large} title{romaji english}"""
+ description(asHtml:false) bannerImage coverImage{extraLarge large} title{romaji english} relations{edges{relationType(version:2) node{id type format}}}"""
+
+
+def _before(m):
+    """The numbers of what has to be seen first. A film or an extra that was made about a series earlier does not count, only the season before.
+    "~" is any part of the same story: for a "Season 2" that follows an extra there."""
+    own, name, before = m.get("format"), m["title"].get("english") or m["title"].get("romaji") or "", [e for e in (m.get("relations") or {}).get("edges") or [] if e["relationType"] == "PREQUEL"]
+    got = [str(e["node"]["id"]) for e in (m.get("relations") or {}).get("edges") or [] if (e.get("node") or {}).get("type") == "ANIME" and m.get("type") == "ANIME"
+            and (e["relationType"] == "PREQUEL" and (e["node"].get("format") in ("TV", "TV_SHORT") or e["node"].get("format") == own) or e["relationType"] == "PARENT" and own not in ("TV", "TV_SHORT") and e["node"].get("format") in ("TV", "TV_SHORT"))]
+    return got or (["~"] if before and m.get("type") == "ANIME" and LATER.search(name) else [])
 
 
 def al_card(m, tags=(), because=None):
@@ -331,7 +371,7 @@ def al_card(m, tags=(), because=None):
             "bd": m.get("bannerImage"), "overview": _short(re.sub(r"\(Source:.*?\)", "", m.get("description") or "")), "score": round((m.get("averageScore") or 0) / 10, 1) or None,
             "votes": m.get("popularity") or 0, "genres": canon(m.get("genres")), "lang": {"KR": "ko", "CN": "zh"}.get(m.get("countryOfOrigin"), "ja"), "url": m.get("siteUrl"),
             "source": "AniList", "ids": {k: str(v) for k, v in (("anilist", m["id"]), ("mal", m.get("idMal"))) if v}, "mins": mins or None,
-            "fmt": (m.get("format") or "").replace("_", " ").title().replace("Tv", "TV") or None, "eps": m.get("episodes") or m.get("chapters"),
+            "fmt": (m.get("format") or "").replace("_", " ").title().replace("Tv", "TV") or None, "eps": m.get("episodes") or m.get("chapters"), **({"needs": _before(m)} if m.get("relations") else {}),
             "tags": list(tags) + (["short"] if 0 < mins <= 330 or m.get("format") == "ONE_SHOT" else []), "because": [because] if because else []}
 
 
@@ -769,6 +809,8 @@ def stale():
 def read(lib, me):
     """Every card you could be shown, scored, with its reason. Library titles and turned-down ones are left out here."""
     have, t, fb, out, books = Have(lib), taste(lib, me), (me or {}).get("feedback") or {}, [], set()
+    seen = [i for i in lib.get("items") or [] if i["medium"] == "anime" and i["status"] != "planned"]
+    known, sagas, parts = {i["ids"]["anilist"] for i in seen if i["ids"].get("anilist")}, {saga(i["title"]) for i in seen}, {}
     for kind in KINDS:
         for c in ((load_json(pool_path(kind), {}) or {}).get("cards") or {}).values():
             if c["key"] in fb and fb[c["key"]].get("v") == "no" or have.find(c):
@@ -778,12 +820,24 @@ def read(lib, me):
                 if n in books:
                     continue
                 books.add(n)
+            if kind == "anime" and late(c):      # season 3 is only for somebody who saw season 2, and never together with season 4
+                if not (saga(c["title"]) in sagas if c.get("needs") in (None, ["~"]) else set(c["needs"]) & known):
+                    continue
+                k = saga(c["title"])
+                if k in parts:
+                    if (c.get("year") or 9999) < (parts[k].get("year") or 9999):
+                        out.remove(parts[k])
+                    else:
+                        continue
+                parts[k] = c = dress(c, t)
+                out.append(c)
+                continue
             out.append(dress(c, t))
     return out
 
 
 def dress(c, t):
-    return {**{k: v for k, v in c.items() if v not in (None, [], "") and k not in ("at", "artist_id")}, "s": score(c, t), "why": reason(c, t)}
+    return {**{k: v for k, v in c.items() if v not in (None, [], "") and k not in ("at", "artist_id", "needs")}, "s": score(c, t), "why": reason(c, t)}
 
 
 def daily(cards, me, today=None):

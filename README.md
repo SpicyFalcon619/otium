@@ -78,7 +78,7 @@ Press your picture (top right), then **Accounts**. Otium never asks for the pass
 | Epic Games | Nothing to do: it is read from the Epic launcher on this PC | Your games |
 | Spotify | One click when Spotify is on this PC, or paste the link to your profile | Public playlists |
 | Duolingo | Type your name there | Courses and XP |
-| TMDB (optional) | Paste a free key | More about films and people, and where to watch |
+| TMDB (optional) | Paste a free key | The whole catalogue in every language, more about people, trailers, and where to watch |
 
 ### When you change something in Otium
 
@@ -97,6 +97,7 @@ Everything you add, rate or finish is saved in Otium at once. Where it goes from
 ## Privacy
 
 - Your library, settings and sign-ins are in `%APPDATA%\Otium` on your computer. There are no accounts at Otium, no statistics and no ads.
+- Sign-ins and keys are locked with Windows' own protection. What only you can make (ratings, diary, added titles, settings) has daily copies in `backups`, and a damaged file is repaired from them by itself.
 - Online sync is off until you sign in with Google. It then keeps a copy in a hidden folder of your own Google Drive, which only Otium can open. Your sign-ins and keys stay on each PC.
 - Otium talks to the accounts you connect, to public catalogues and their picture servers, and to GitHub to look for a new version. The catalogues receive what you search for or open: a name, a tag or a public number.
 - Games are looked up at IGDB through a small service of Otium, because IGDB wants a key that cannot be put in an app. It is sent what you type in the search and the name or number of a game you open, and nothing about you. Its code is in `service/`.
@@ -128,6 +129,7 @@ A game controller works everywhere as well.
 ```
 python -m unittest discover -s tests     run the tests (no internet, no real library)
 native/Otium/build.ps1                   build the app into native/out/app
+python tests/window.py <build> <pics>    open every screen of a debug build in both themes (works on a locked PC)
 python native/pack.py                    build the installer into native/out
 python native/store.py                   then the Microsoft Store package from the same files
 python scripts/sync.py                   update the library from the command line

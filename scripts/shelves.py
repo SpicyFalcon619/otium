@@ -206,6 +206,10 @@ class Page:
         return bool(r)
 
     # ---- yours
+    def known(self, words, *kinds):
+        """Where suggestions come from, said only to somebody who has given them something to go by."""
+        return words if sum(1 for i in self.items if i["medium"] in kinds and (_hours(i) if i["medium"] == "game" else i.get("rating") or i.get("favorite") or i["status"] == "completed")) >= 3 else ""
+
     def mine(self, kind, *status):
         kinds = (kind,) if isinstance(kind, str) else kind
         return sorted((i for i in self.items if i["medium"] in kinds and (not status or i["status"] in status)), key=last, reverse=True)
@@ -276,9 +280,22 @@ class Page:
             out.append(_clean({"title": g, "kind": kind, "wide": face and (face.get("bd") or face.get("poster")), "key": "genre-" + g, "more": ask(kind=kind, src="all", genre=g)}))
         return out
 
+    def tongues(self, kind):
+        """Browse by language, that of where you are first."""
+        out, taken = [], set()
+        for l in list(dict.fromkeys([*catalog.spoken()[:3], *LANGS]))[:14]:
+            name = catalog.TONGUES[l][0]
+            face = next((c for c in sorted((c for c in self.cards if c["medium"] == kind and c.get("lang") == l and c["key"] not in taken), key=lambda c: -(c.get("votes") or 0)) if c.get("bd") or c.get("poster")), None)
+            if face:
+                taken.add(face["key"])
+            out.append(_clean({"title": name, "kind": kind, "wide": face and (face.get("bd") or face.get("poster")), "key": "lang-" + l, "more": ask(kind=kind, src="all", lang=l)}))
+        return out
+
     def top(self, kind, which, n=30):
         """What everyone is into. Yours are in it too, with a tick: this is the general list, not a suggestion."""
         name, cards = next(((name, cards) for w, name, cards in catalog.tops(kind) if w == which), (None, []))
+        if which == "best" and kind in ("anime", "manga"):                         # five seasons of one show are not five of the best shows
+            cards = W.one_each(cards)
         if not cards:
             return False
         self.have = getattr(self, "have", None) or W.Have({"items": self.items})
@@ -321,14 +338,21 @@ class Page:
         return [_clean({"id": d["id"], "kind": "game", "title": d["title"], "sub": f"{d['off']}% off, {d['price']}", "poster": from_item(self.by_id[d["id"]]).get("poster") if d["id"] in self.by_id else d.get("poster")}) for d in self.radar.get("deals") or []]
 
 
+LANGS = ("hi", "ko", "ja", "es", "fr", "bn", "ta", "te", "zh", "it", "de", "tr", "ml", "pt", "fa", "th", "sv", "da")
+
+
 def _screen_page(p, kind):
     many = MANY[kind]
     p.add("Carry on", "", "wide", p.going(kind), more=ask(kind=kind, src="mine", status="in_progress"))
     p.top(kind, "hot")
-    p.new("Picked for you", "from what you rate highly", kind, spread=True, n=30, more=ask(kind=kind, src="find"))
+    p.new("Picked for you", p.known("from what you rate highly", kind), kind, spread=True, n=30, more=ask(kind=kind, src="find"))
     p.top(kind, "now")
     p.because(kind, 2)
     p.add("Browse by genre", "", "chip", p.chips(kind), least=4)
+    if kind != "anime":
+        for l in catalog.spoken()[:2]:
+            p.new(f"{'Films' if kind == 'movie' else 'Series'} in {catalog.TONGUES[l][0]}", "", kind, keep=lambda c, l=l: c.get("lang") == l, order=lambda c: -solid(c, 60), more=ask(kind=kind, src="all", lang=l))
+        p.add("Browse by language", "", "chip", p.tongues(kind), least=4)
     p.add("On your plan", "", "tall", [p.tile(i) for i in p.mine(kind, "planned")], n=30, more=ask(kind=kind, src="mine", status="planned"))
     gs = p.genres(kind)
     for g in gs[:3]:
@@ -354,7 +378,7 @@ def _game_page(p):
     played = sorted((i for i in games if _hours(i)), key=lambda i: -_hours(i))
     p.add("Lately played", "", "wide", [p.tile(i) for i in sorted((i for i in played if (i.get("dates") or {}).get("last")), key=lambda i: i["dates"]["last"], reverse=True)], n=12)
     p.top("game", "hot")
-    p.new("Picked for you", "from what you put hours into", "game", spread=True, n=30, more=ask(kind="game", src="find"))
+    p.new("Picked for you", p.known("from what you put hours into", "game"), "game", spread=True, n=30, more=ask(kind="game", src="find"))
     p.top("game", "now")
     p.add("Free to keep", "", "wide", p.free())
     p.add("Browse by genre", "", "chip", p.chips("game"), least=4)
@@ -379,7 +403,7 @@ def _game_page(p):
 def _read_page(p, kind):
     p.add("Carry on", "", "tall", p.going(kind), more=ask(kind=kind, src="mine", status="in_progress"))
     p.top(kind, "hot")
-    p.new("Picked for you", "from what you watch and rate" if kind == "manga" else "", kind, spread=True, n=30, more=ask(kind=kind, src="find"))
+    p.new("Picked for you", p.known("from what you watch and rate", "anime", "manga") if kind == "manga" else "", kind, spread=True, n=30, more=ask(kind=kind, src="find"))
     p.because(kind, 2)
     p.add("Browse by genre", "", "chip", p.chips(kind), least=4)
     p.add("On your plan", "", "tall", [p.tile(i) for i in p.mine(kind, "planned")], more=ask(kind=kind, src="mine", status="planned"))

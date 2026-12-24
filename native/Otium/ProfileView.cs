@@ -23,7 +23,7 @@ public sealed partial class ProfileView : UserControl, IScreen
     {
         var all = new StackPanel(); all.Children.Add(head); all.Children.Add(body); all.Children.Add(rows); all.Children.Add(new Border { Height = 40 });
         head.Doors.Children.Add(Look.Button("Edit profile", "Act", () => MainWindow.Now.Settings("profile"))); head.Doors.Children.Add(Look.Button("Settings", "Act", () => MainWindow.Now.Settings("look")));
-        head.Painted += () => { root.Background = new SolidColorBrush(head.Ground); Moved?.Invoke(); };
+        head.Painted += () => { root.Background = new SolidColorBrush(head.Ground); Moved?.Invoke(); }; head.SizeChanged += (_, _) => Moved?.Invoke();
         scroll.Content = all; root.Background = new SolidColorBrush(Ground); root.Children.Add(scroll); Content = root;
         scroll.ViewChanged += (_, _) => Moved?.Invoke(); rows.ElementPrepared += Look.RowReady; SizeChanged += (_, _) => { if (halves is not null) Fold(halves); }; _ = Load();
     }

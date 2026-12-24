@@ -10,7 +10,7 @@ Otium has no account of its own, and your library is not on any server of ours. 
 
 Your library, ratings, notes, settings, profile picture and saved covers are files in a folder on your own PC. **Settings**, **Your data and about**, **Open** shows it.
 
-If you connect a site that uses a sign-in, the permission it gives (a token) is saved in the same folder, protected by your Windows account like your other files. Otium never asks for or stores the password of another site. **Settings**, **Accounts** disconnects a site and removes its token.
+If you connect a site that uses a sign-in, the permission it gives (a token) is saved in the same folder, locked with Windows' own protection, and so are the keys you enter. Only programs that run under your Windows account on this PC can open them; a copy of the file is of no use on another PC or to another account. Otium never asks for or stores the password of another site. **Settings**, **Accounts** disconnects a site and removes its token.
 
 Some sites only let you download your lists as a file. When you press **Get my lists** for one of them, Otium watches your Downloads folder for up to 15 minutes, takes a copy of the files from that site, and leaves the originals where they are. It goes by the names of the files; for IMDb, whose files have no fixed name, it reads the first line of new CSV files to see whether they are IMDb's. At any other time it does not look in that folder.
 

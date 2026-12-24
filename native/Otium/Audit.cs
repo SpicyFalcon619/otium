@@ -42,6 +42,29 @@ public sealed partial class MainWindow
         });
         var parts = Environment.GetEnvironmentVariable("EH_AUDIT_PARTS")?.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? [];
         if (only?.Contains("acts") == true) await Part("acts", () => Acts(parts)); if (only?.Contains("scroll") == true) await Part("scroll", () => Wheels(parts));       // these change the library or need a mouse, so only when asked for
+        // The short run after every push: every main screen opens and has words on it, in both themes, and the window closes by itself.
+        if (only?.Contains("smoke") == true)
+        {
+            Pic? before = null;
+            foreach (var theme in parts.Length > 0 ? parts : ["dark", "light"])
+            {
+                Prefs.Set(new Ask { Theme = theme }); await Task.Delay(1200); if (Prefs.Light != (theme == "light")) Note("broke", "theme", "the theme did not change to " + theme);
+                foreach (var s in State.Kinds.Prepend("home").Append("fun").ToList()) await See(s, () => Go(s));
+                await See("accounts", Accounts); await See("profile", Profile); await See("settings", () => Settings("look")); await See("notifications", Notices); await See("search", () => Push(() => new SearchView("")));
+                if ((await Engine.Get("list?kind=movie&src=mine", Wire.Default.ListData))?.Tiles.FirstOrDefault() is { } film) await See("a title", () => Page(film)); else Note("broke", "list", "the list of films is empty");
+                async Task See(string name, Action go)
+                {
+                    try
+                    {
+                        go(); for (var i = 0; i < 20 && Told() < 3; i++) await Task.Delay(250); await Task.Delay(700); looked++; var p = await Shoot(); await Save(p, $"{name} {theme}");
+                        if (Told() < 3) Note("broke", name + theme, $"{name}, {theme}: nothing to read on it"); if (Empty(p)) Note("broke", name + theme + "x", $"{name}, {theme}: nothing is drawn"); if (before is { } b && b.Px.AsSpan().SequenceEqual(p.Px)) Note("broke", name + theme + "=", $"{name}, {theme}: the same picture as the screen before it"); before = p; TopOf($"{name}, {theme}", p);
+                    }
+                    catch (Exception e) { Note("broke", name + theme, $"{name}, {theme}: {e.GetType().Name} {e.Message}"); }
+                    await Clean();
+                }
+                int Told() => Under<TextBlock>(view).Count(t => t.ActualHeight > 0 && t.Text.Trim() != "");
+            }
+        }
         await Part("sections", async () => { foreach (var s in kinds.Prepend("home")) { Go(s); await Task.Delay(3500); await Walk(s, 2); } });
         await Part("bar", async () =>
         {
@@ -137,7 +160,8 @@ public sealed partial class MainWindow
         });
         var text = new StringBuilder().AppendLine($"{looked} pictures, {kindsSeen.Count} kinds of control: {string.Join(", ", kindsSeen.Order())}");
         foreach (var g in faults.OrderBy(f => f.Key)) text.AppendLine($"{g.Value.N,4}x {g.Value.Line}");
-        await File.WriteAllTextAsync(Path.Combine(folder, "report.txt"), text.ToString()); TerminateProcess(GetCurrentProcess(), 0);
+        await File.WriteAllTextAsync(Path.Combine(folder, "report.txt"), text.ToString());
+        if (only?.Contains("smoke") == true) await Leave(); TerminateProcess(GetCurrentProcess(), 0);
     }
 
     static IEnumerable<T> Under<T>(DependencyObject? at) where T : DependencyObject
@@ -166,6 +190,9 @@ public sealed partial class MainWindow
                 else if (r.ItemsSource is IEnumerable<Tile> tiles && c is Button b && tiles.ElementAtOrDefault(at)?.Title is { Length: > 0 } title && Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(b) is { Length: > 0 } says && says != title) Note("wrong", "tile" + name + at, $"{name}: place {at} should be {title} and shows {says}");
             }
     }
+    /// In the light theme no part of the bar at the top may be dark, whatever picture lies behind it.
+    void TopOf(string name, Pic p) { if (Prefs.Light && over is null && Bar.Visibility == Visibility.Visible) for (var x = 4.0; x < Root.ActualWidth - 30; x += 24) if (Read(p, new(x, 2, 20, 5)) is { } top && Lum(top.Ground) < 0.45) { Note("broke", "bar" + name, $"{name}: the bar is dark, {Hex(top.Ground)} at {x:0}"); break; } }
+
     async Task Look_(string name)
     {
         looked++; var pops = VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Where(p => p.Child is FrameworkElement { ActualWidth: > 20 }).ToList();
@@ -175,8 +202,7 @@ public sealed partial class MainWindow
         foreach (var c in ctl) kindsSeen.Add(c.GetType().Name);
         foreach (var t in parts.OfType<TextBlock>().Where(t => t.ActualHeight > 0 && (t.Text.Contains("could not be read") || t.Text.Contains("did not answer")))) Note("broke", name + t.Text, $"{name}: \"{t.Text}\"");
         var rest = await Shoot(); await Save(rest, name); Words_(name, parts, stage, rest);
-        // in the light theme no part of the bar at the top may be dark, whatever picture lies behind it
-        if (Prefs.Light && over is null && Bar.Visibility == Visibility.Visible) for (var x = 4.0; x < Root.ActualWidth - 30; x += 24) if (Read(rest, new(x, 2, 20, 5)) is { } top && Lum(top.Ground) < 0.45) { Note("dark bar", name, $"{name}: {Hex(top.Ground)} at {x:0}"); break; } Stale(name, parts);
+        TopOf(name, rest); Stale(name, parts);
         foreach (var state in new[] { "PointerOver", "Pressed", "Focused" })
         {
             var mine = ctl.Where(c => Has(c, state)).ToList(); if (mine.Count == 0) continue;
@@ -222,10 +248,10 @@ public sealed partial class MainWindow
             await Save(await Alone((FrameworkElement)pops[0].Child), $"{name} - {state}"); foreach (var c in mine) Compare(name, c, state, rest[c], await Alone(c), new(0, 0, c.ActualWidth, c.ActualHeight)); foreach (var c in mine) To(c, null);
         }
     }
-    static async Task<Pic> Alone(FrameworkElement e)
+    static async Task<Pic> Alone(FrameworkElement e, bool bare = false)
     {
         var t = new RenderTargetBitmap(); await t.RenderAsync(e); if (t.PixelWidth == 0 && e is ContentControl { Content: FrameworkElement inner }) await t.RenderAsync(inner); var px = (await t.GetPixelsAsync()).ToArray(); byte[] ground = Prefs.Light ? [255, 255, 255] : [0x22, 0x1C, 0x1C];
-        for (var i = 0; i + 3 < px.Length; i += 4) { var a = 255 - px[i + 3]; for (var c = 0; c < 3; c++) px[i + c] = (byte)Math.Min(255, px[i + c] + ground[c] * a / 255); px[i + 3] = 255; }
+        if (!bare) for (var i = 0; i + 3 < px.Length; i += 4) { var a = 255 - px[i + 3]; for (var c = 0; c < 3; c++) px[i + c] = (byte)Math.Min(255, px[i + c] + ground[c] * a / 255); px[i + 3] = 255; }
         return new(px, t.PixelWidth, t.PixelHeight, e.XamlRoot.RasterizationScale);
     }
 
@@ -289,8 +315,11 @@ public sealed partial class MainWindow
     static double Far(Pic a, Pic b, Rect r) { var (x0, y0, x1, y1) = Cut(a, r); double sum = 0; var n = 0; for (var y = y0; y < y1; y++) for (var x = x0; x < x1; x++) { var i = (y * a.W + x) * 4; if (i + 2 >= b.Px.Length) continue; sum += Math.Abs(a.Px[i] - b.Px[i]) + Math.Abs(a.Px[i + 1] - b.Px[i + 1]) + Math.Abs(a.Px[i + 2] - b.Px[i + 2]); n++; } return n == 0 ? 99 : sum / n / 3; }
     static double Blue(Pic p, Rect r) { var (x0, y0, x1, y1) = Cut(p, r); int n = 0, all = 0; for (var y = y0; y < y1; y++) for (var x = x0; x < x1; x++) { var i = (y * p.W + x) * 4; int b = p.Px[i], g = p.Px[i + 1], d = p.Px[i + 2]; all++; if (b > 150 && b - d > 90 && g > 90) n++; } return all == 0 ? 0 : (double)n / all; }
 
+    /// With the PC locked and its screen off, Windows goes on handing out the last picture it made. The desktop that takes the keys is not ours then.
+    static bool Locked() { var d = OpenInputDesktop(0, false, 1); if (d == 0) return true; CloseDesktop(d); return false; }
     async Task<Pic> Shoot()
     {
+        if (Environment.GetEnvironmentVariable("EH_AUDIT_DRAW") is not null || Locked()) return await Drawn();
         var scale = Root.XamlRoot.RasterizationScale;
         var h = WinRT.Interop.WindowNative.GetWindowHandle(this); GetWindowRect(h, out var o); var at = new P(); ClientToScreen(h, ref at); int w = o.Right - o.Left, e = o.Bottom - o.Top, dx = at.X - o.Left, dy = at.Y - o.Top;
         var all = await Task.Run(() =>
@@ -300,7 +329,24 @@ public sealed partial class MainWindow
         });
         int cw = (int)Math.Round(Root.ActualWidth * scale), ch = (int)Math.Round(Root.ActualHeight * scale); var cut = new byte[cw * ch * 4];
         for (var y = 0; y < ch && y + dy < e; y++) Array.Copy(all, ((y + dy) * w + dx) * 4, cut, y * cw * 4, Math.Min(cw, w - dx) * 4); for (var i = 3; i < cut.Length; i += 4) cut[i] = 255;
-        return new(cut, cw, ch, scale);
+        var seen = new Pic(cut, cw, ch, scale); return Empty(seen) ? await Drawn() : seen;
+    }
+    /// Nothing but one colour below the bar: with the PC locked and its screen off, or on a machine without one, Windows hands out a picture with only the three window buttons in it.
+    static bool Empty(Pic p) { var o = (int)(48 * p.Scale) * p.W * 4; for (var i = o + 4; i + 2 < p.Px.Length; i += 4) if (Math.Abs(p.Px[i] - p.Px[o]) + Math.Abs(p.Px[i + 1] - p.Px[o + 1]) + Math.Abs(p.Px[i + 2] - p.Px[o + 2]) > 12) return false; return true; }
+    /// Then the window draws itself, with whatever is open on top. Blurs and shadows are missing, words, pictures and places are right.
+    async Task<Pic> Drawn()
+    {
+        var glass = Shade.Background; if (glass == frost) Shade.Background = new SolidColorBrush(frost.TintColor);        // frosted glass is made by the screen, so here it is plain
+        var all = await Alone(Root); Shade.Background = glass; var scale = all.Scale;
+        foreach (var p in VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Reverse()) if (p.Child is FrameworkElement { ActualWidth: > 1 } c)
+        {
+            var at = c.TransformToVisual(Root).TransformPoint(new()); var one = await Alone(c, true); int x0 = (int)Math.Round(at.X * scale), y0 = (int)Math.Round(at.Y * scale);
+            for (var y = Math.Max(0, -y0); y < one.H && y + y0 < all.H; y++) for (var x = Math.Max(0, -x0); x < one.W && x + x0 < all.W; x++)
+            {
+                int i = (y * one.W + x) * 4, o = ((y + y0) * all.W + x + x0) * 4, a = 255 - one.Px[i + 3]; for (var k = 0; k < 3; k++) all.Px[o + k] = (byte)Math.Min(255, one.Px[i + k] + all.Px[o + k] * a / 255);
+            }
+        }
+        return all;
     }
     async Task Save(Pic p, string name)
     {
@@ -310,7 +356,7 @@ public sealed partial class MainWindow
         await File.WriteAllBytesAsync(Path.Combine(folder, $"{looked:000} {string.Concat(name.Select(c => char.IsLetterOrDigit(c) || c is ' ' or '-' ? c : '_'))}.jpg"), b);
     }
     struct P { public int X, Y; } struct Edge { public int Left, Top, Right, Bottom; } struct Info { public int Size, W, H; public short Planes, Bits; public int Kind, Bytes, Px, Py, Used, Main; }
-    [DllImport("user32.dll")] static extern bool GetWindowRect(nint h, out Edge r); [DllImport("user32.dll")] static extern bool ClientToScreen(nint h, ref P p); [DllImport("user32.dll")] static extern bool PrintWindow(nint h, nint dc, uint how);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(nint h, out Edge r); [DllImport("user32.dll")] static extern bool ClientToScreen(nint h, ref P p); [DllImport("user32.dll")] static extern nint OpenInputDesktop(uint flags, bool inherit, uint access); [DllImport("user32.dll")] static extern bool CloseDesktop(nint d); [DllImport("user32.dll")] static extern bool PrintWindow(nint h, nint dc, uint how);
     [DllImport("gdi32.dll")] static extern nint CreateCompatibleDC(nint dc); [DllImport("gdi32.dll")] static extern nint CreateDIBSection(nint dc, ref Info i, uint use, out nint bits, nint s, uint o); [DllImport("gdi32.dll")] static extern nint SelectObject(nint dc, nint o); [DllImport("gdi32.dll")] static extern bool DeleteObject(nint o); [DllImport("gdi32.dll")] static extern bool DeleteDC(nint dc);
 }
 #endif

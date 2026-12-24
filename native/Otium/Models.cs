@@ -55,6 +55,7 @@ public sealed partial class Tile : INotifyPropertyChanged
     public string? Full { get; set; }                   // the picture in its own size, for keeping
     public string? Tube { get; set; }
     public string? Stream { get; set; }
+    public string? Saga { get; set; }                   // on the first evening: what all parts of one story share
 
     [JsonIgnore] public Action<Tile>? Do;               // what choosing it does, when that is not "open its page"
     [JsonIgnore] public bool Shown;                     // it has made its entrance
@@ -161,7 +162,7 @@ public sealed class Section { public List<Tile> Features { get; set; } = []; pub
 public sealed class AppState
 {
     public string Name { get; set; } = ""; public List<string> Kinds { get; set; } = []; public string Img { get; set; } = ""; public string Version { get; set; } = "";
-    public int Count { get; set; } public bool Fresh { get; set; } public bool Busy { get; set; } public bool Building { get; set; } public int Bad { get; set; } public int Todo { get; set; } public int News { get; set; } public bool Cloud { get; set; } public string Home { get; set; } = "";
+    public int Count { get; set; } public bool Fresh { get; set; } public bool Busy { get; set; } public bool Building { get; set; } public int Bad { get; set; } public int Todo { get; set; } public int News { get; set; } public bool Cloud { get; set; } public string Home { get; set; } = ""; public string Mended { get; set; } = "";
     public string Bio { get; set; } = ""; public string Pic { get; set; } = ""; public string Banner { get; set; } = "auto"; public LookData Look { get; set; } = new(); public List<HomeRow> Rows { get; set; } = [];
 }
 /// What was chosen in Settings. The engine keeps it and sees to it that every value is a good one.
