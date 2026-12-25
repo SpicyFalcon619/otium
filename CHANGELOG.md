@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.5.2
+- The installer is the kind you know: a page at a time, with the licence, a folder of your choice, the shortcuts, a progress bar and a last page that opens Otium. Updates from inside the app still go in by themselves, without any questions.
+
 ## 3.5.1
 - The light theme is as rich as the dark one. The big picture runs up behind the bar, keeps its colours and melts into the light page on every side. It used to end in a hard black edge, with everything on it still dark.
 - The same goes for the banner of your profile, the best result of a search, the genre tiles, the cards in the Lounge and covers drawn from a name.

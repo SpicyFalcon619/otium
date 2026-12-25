@@ -80,9 +80,9 @@ Your films, series, anime, games, books and music in one library, kept on your P
 
 watchlist, movie tracker, tv tracker, anime list, game library, media library, episode tracker
 
-## Why runFullTrust is needed
+## Why runFullTrust is needed (at most 500 characters)
 
-Otium is a desktop app (WinUI 3, Win32). It starts its own helper process, included in the package, which reads the lists the user connects and keeps the library, and which only this app talks to on 127.0.0.1. When the user presses the button for it, it takes the list they just downloaded from IMDb or Letterboxd out of the Downloads folder. It also reads which games Steam and Epic Games have installed on this PC, to show them in the library. It needs no administrator rights, installs no service or driver and changes no system settings.
+Otium is a desktop app (WinUI 3, Win32). It starts its own helper process, included in the package, which keeps the library and which only this app talks to on 127.0.0.1. It reads which games Steam and Epic Games have installed, to show them. When the user presses the button for it, it takes the list they downloaded from IMDb or Letterboxd out of Downloads. No administrator rights, no service or driver, no changes to system settings.
 
 ## Notes for the testers
 

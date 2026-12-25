@@ -3,7 +3,7 @@ using System.Runtime.InteropServices.Marshalling;
 
 namespace Otium.Setup;
 
-/// Windows' own dialogs: a question, a message and a progress bar.
+/// Windows' own dialogs: a question and a message.
 static unsafe partial class Box
 {
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -17,36 +17,19 @@ static unsafe partial class Box
     [LibraryImport("user32.dll")] private static partial nint SendMessageW(nint h, uint m, nint w, nint l);
     [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)] private static partial nint GetModuleHandleW(string? name);
 
-    static int Show(string title, string main, string text, string? go, string? tick, ref bool ticked, uint flags, nint icon, delegate* unmanaged<nint, uint, nint, nint, nint, int> call)
+    static int Show(string title, string main, string text, string? go, string? tick, ref bool ticked, uint flags, nint icon)
     {
         fixed (char* t = title, m = main, x = text, g = go, v = tick)
         {
             var b = new Choice { Id = 100, Text = (nint)g }; int hit = 0, on = 0;
-            var c = new Config { Size = (uint)sizeof(Config), Flags = flags | (ticked && tick is not null ? 0x100u : 0) | 0x1000000u, Common = go is null ? 8u : 8u, Title = (nint)t, Icon = icon, Main = (nint)m, Content = (nint)x, ButtonCount = go is null ? 0u : 1u, Buttons = (nint)(&b), Default = go is null ? 0 : 100, Verify = (nint)v, Callback = call, Instance = GetModuleHandleW(null) };
-            if (go is null && call is null) c.Common = 1;
+            var c = new Config { Size = (uint)sizeof(Config), Flags = flags | (ticked && tick is not null ? 0x100u : 0) | 0x1000000u, Common = go is null ? 1u : 8u, Title = (nint)t, Icon = icon, Main = (nint)m, Content = (nint)x, ButtonCount = go is null ? 0u : 1u, Buttons = (nint)(&b), Default = go is null ? 0 : 100, Verify = (nint)v, Instance = GetModuleHandleW(null) };
             var r = TaskDialogIndirect(&c, &hit, null, &on); if (r != 0) Marshal.ThrowExceptionForHR(r);
             ticked = on != 0; return hit;
         }
     }
     const nint Ours = 32512;                            // the program's own icon
-    public static bool Ask(string title, string main, string text, string go, string? tick, ref bool ticked) => Show(title, main, text, go, tick, ref ticked, 0x8, Ours, null) == 100;
-    public static void Tell(string title, string main, string text, bool bad) { var no = false; Show(title, main, text, null, null, ref no, 0x8, bad ? 65535 : Ours, null); }
-
-    static Action<Action<int>>? work; static volatile int at; static volatile bool done;
-    public static void Progress(string title, string main, Action<Action<int>> job)
-    {
-        work = job; at = 0; done = false; var no = false;
-        Show(title, main, "This takes a few seconds.", null, null, ref no, 0x200 | 0x800, Ours, &Tick);          // progress bar, timer
-    }
-    [UnmanagedCallersOnly]
-    static int Tick(nint h, uint what, nint w, nint l, nint data)
-    {
-        const uint Position = 0x400 + 106, Enable = 0x400 + 111, Click = 0x400 + 102;
-        if (what == 0) { SendMessageW(h, Enable, 2, 0); new Thread(() => { work!(n => at = n); done = true; }) { IsBackground = false }.Start(); }
-        else if (what == 4) { SendMessageW(h, Position, at, 0); if (done) { SendMessageW(h, Enable, 2, 1); SendMessageW(h, Click, 2, 0); } }
-        else if (what == 2 && !done) return 1;          // it cannot be closed half way
-        return 0;
-    }
+    public static bool Ask(string title, string main, string text, string go, string? tick, ref bool ticked) => Show(title, main, text, go, tick, ref ticked, 0x8, Ours) == 100;
+    public static void Tell(string title, string main, string text, bool bad) { var no = false; Show(title, main, text, null, null, ref no, 0x8, bad ? 65535 : Ours); }
 }
 
 [GeneratedComInterface, Guid("000214F9-0000-0000-C000-000000000046")]

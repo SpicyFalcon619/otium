@@ -26,4 +26,9 @@
     <Product>Otium</Product>
     <AssemblyTitle>Otium Setup</AssemblyTitle>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="side.png" LogicalName="side.png" />
+    <EmbeddedResource Include="corner.png" LogicalName="corner.png" />
+    <EmbeddedResource Include="..\..\LICENSE" LogicalName="LICENSE" />
+  </ItemGroup>
 </Project>
