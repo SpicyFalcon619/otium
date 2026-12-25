@@ -25,7 +25,10 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-![The home screen of Otium: a big picture of the next episode, and a row of series to carry on with](docs/home.jpg)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/light-home.jpg">
+  <img src="docs/home.jpg" alt="The home screen of Otium: a big picture of the next episode, and a row of series to carry on with">
+</picture>
 
 ---
 
@@ -127,9 +130,15 @@ Lists are read again once they are 12 hours old, when Otium starts and while it 
 |---|---|
 | ![The page of a film with your rating](docs/film.jpg) | ![The page of an album with its songs](docs/album.jpg) |
 
-| The Lounge, when you cannot decide | The light theme |
+| A game, also one Steam does not sell | The Lounge, when you cannot decide |
 |---|---|
-| ![The shuffle has picked a title](docs/lounge.jpg) | ![The anime section in the light theme](docs/light.jpg) |
+| ![The page of a game with scores and trailers](docs/game.jpg) | ![The shuffle has picked a title](docs/lounge.jpg) |
+
+**The light theme.** As rich as the dark one: the picture melts into a light page.
+
+| A section | A title |
+|---|---|
+| ![The anime section in the light theme](docs/light.jpg) | ![The page of a series in the light theme](docs/light-series.jpg) |
 
 ---
 
