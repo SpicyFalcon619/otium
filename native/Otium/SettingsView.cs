@@ -261,7 +261,7 @@ public sealed partial class SettingsView : UserControl, IScreen
         yield return new StackPanel { Spacing = 16, Children = {
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Children = { Look.Mark(44), new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = "Otium", FontFamily = Look.Poster, FontSize = 34, LineHeight = 34, LineStackingStrategy = LineStackingStrategy.BlockLineHeight }, Soft($"Version {s.Version}. Latin for time that is your own.") } } } },
             Soft("This product uses the TMDB API but is not endorsed or certified by TMDB. Titles, episodes, covers and descriptions also come from Simkl, TVmaze (CC BY-SA), AniList, Kitsu, IGDB, Steam, GOG, Open Library, Apple Music and Apple Books, Deezer, MangaDex and Wikipedia. Trailers are played by YouTube and Steam. Each belongs to its owner."),
-            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { Look.Button("The project on GitHub", "Small", () => Look.Browse("https://github.com/SpicyFalcon619/otium")), Look.Button("Report a problem", "Small", () => Look.Browse("https://github.com/SpicyFalcon619/otium/issues")) } } } };
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { Look.Button("The project on GitHub", "Small", () => Look.Browse("https://github.com/otium-library/otium")), Look.Button("Report a problem", "Small", () => Look.Browse("https://github.com/otium-library/otium/issues")) } } } };
     }
 
     public async Task Fresh() { if (open == "profile") await Card(); }

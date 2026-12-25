@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 
 from core import CONFIG, DATA, ROOT, STORE, VERSION, load_config, load_json, save_json
 
-REPO = "SpicyFalcon619/otium"
+REPO = "otium-library/otium"
 TEST = os.environ.get("OTIUM_FEED")                       # tests bring their own feed
 FEED = TEST or f"https://api.github.com/repos/{REPO}/releases?per_page=20"
 HOSTS = ("github.com", "githubusercontent.com")

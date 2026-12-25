@@ -198,7 +198,7 @@ static unsafe class Program
         if (Test) return;
         using var k = Registry.CurrentUser.CreateSubKey(Key); var un = Path.Combine(Home, "Uninstall.exe");
         k.SetValue("DisplayName", Name); k.SetValue("DisplayVersion", version); k.SetValue("Publisher", "Ahmad Maruf Hossain"); k.SetValue("DisplayIcon", exe); k.SetValue("InstallLocation", Home);
-        k.SetValue("UninstallString", $"\"{un}\""); k.SetValue("QuietUninstallString", $"\"{un}\" /S"); k.SetValue("URLInfoAbout", "https://github.com/SpicyFalcon619/otium");
+        k.SetValue("UninstallString", $"\"{un}\""); k.SetValue("QuietUninstallString", $"\"{un}\" /S"); k.SetValue("URLInfoAbout", "https://github.com/otium-library/otium");
         k.SetValue("EstimatedSize", (int)(total / 1024), RegistryValueKind.DWord); k.SetValue("NoModify", 1, RegistryValueKind.DWord); k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
     }
 

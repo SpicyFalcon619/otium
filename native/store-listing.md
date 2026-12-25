@@ -2,9 +2,9 @@
 
 What goes into Partner Center, field by field. Keep it true to the version that is submitted.
 
-**Category:** Entertainment. **Price:** free. **Markets:** all. **Website:** https://github.com/SpicyFalcon619/otium
-**Privacy policy:** https://github.com/SpicyFalcon619/otium/blob/main/docs/PRIVACY.md
-**Support:** https://github.com/SpicyFalcon619/otium/issues
+**Category:** Entertainment. **Price:** free. **Markets:** all. **Website:** https://github.com/otium-library/otium
+**Privacy policy:** https://github.com/otium-library/otium/blob/main/docs/PRIVACY.md
+**Support:** https://github.com/otium-library/otium/issues
 
 ## Description
 

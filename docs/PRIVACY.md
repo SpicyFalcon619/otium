@@ -42,4 +42,4 @@ Otium is not directed at children under 13 and collects no information from anyo
 
 ## Questions and changes
 
-Ask at [github.com/SpicyFalcon619/otium/issues](https://github.com/SpicyFalcon619/otium/issues). That page is public, so leave out anything private. Changes to this policy appear on this page with a new date.
+Ask at [github.com/otium-library/otium/issues](https://github.com/otium-library/otium/issues). That page is public, so leave out anything private. Changes to this policy appear on this page with a new date.

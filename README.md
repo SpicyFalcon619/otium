@@ -5,7 +5,7 @@
 <p align="center">Everything you watch, play, read and hear, in one place on your PC.</p>
 
 <p align="center">
-  <a href="https://github.com/SpicyFalcon619/otium/releases/latest"><b>Download for Windows</b></a>
+  <a href="https://github.com/otium-library/otium/releases/latest"><b>Download for Windows</b></a>
   &nbsp;&middot;&nbsp; <a href="https://apps.microsoft.com/detail/9P35J2MG8DQH"><b>Microsoft Store</b></a>
   &nbsp;&middot;&nbsp; <a href="CHANGELOG.md">What is new</a>
   &nbsp;&middot;&nbsp; <a href="#privacy">Privacy</a>
@@ -53,7 +53,7 @@ There are two ways, and both are free:
 
 Choose one of them: each keeps a library of its own.
 
-Download `Otium-Setup-<version>.exe` from the [latest release](https://github.com/SpicyFalcon619/otium/releases/latest) and run it.
+Download `Otium-Setup-<version>.exe` from the [latest release](https://github.com/otium-library/otium/releases/latest) and run it.
 
 - 64-bit Windows 10 (version 2004 or newer) or Windows 11, about 100 MB of disk space.
 - No administrator rights, and nothing else to install first.
@@ -151,6 +151,8 @@ Building needs Windows, Python 3.10 or newer, the .NET 10 SDK and the C++ build 
 | `app/` | The browser version from before 3.0. It still runs on the same engine |
 
 `EH_HOME` moves the data folder, `EH_PORT` the port, and `EH_NO_AUTOSYNC=1` keeps a test copy quiet.
+
+Want to help? [CONTRIBUTING.md](CONTRIBUTING.md) says how.
 
 ## Licence
 

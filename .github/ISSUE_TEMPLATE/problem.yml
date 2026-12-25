@@ -1,0 +1,40 @@
+name: Report a problem
+description: Something does not work, looks wrong or is missing
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: This page is public. Please leave out anything private.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you got instead. A screenshot helps.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Otium
+      description: Settings, Updates
+      placeholder: 3.5.2
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Where did you get it?
+      options: [Installer from GitHub, Microsoft Store, Built it myself]
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Version of Windows
+      placeholder: Windows 11, 25H2
+  - type: textarea
+    id: log
+    attributes:
+      label: The last lines of the log
+      description: "%APPDATA%\\Otium\\app.log for the installer version"
+      render: text

@@ -1,0 +1,15 @@
+name: Suggest something
+description: An idea for Otium, or a site it should read
+labels: [enhancement]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: What would you like to do?
+      description: The situation you are in matters more than the button you imagine.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you manage today?
